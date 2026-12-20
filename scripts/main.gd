@@ -6,6 +6,7 @@ var garage := Vector3(-2.4,0.87,25.0)
 var pickup := Vector3(-2.4,0.87,-35.0)
 var dropoff := Vector3(-2.4,0.87,-105.0)
 var stream: WorldStream
+var traffic: TrafficAI
 var _target_label: Label3D
 var _ground: MeshInstance3D
 var _last_cell := Vector2i(2147483647,2147483647)
@@ -62,6 +63,10 @@ func _open_real_region() -> bool:
 	_update_tiles()
 	player.ground_height = stream.surface_height
 	player.drive_allowed = stream.can_drive_at
+	if traffic == null:
+		traffic = TrafficAI.new()
+		add_child(traffic)
+	traffic.configure(stream,player)
 	for stop in ["garage","pickup","dropoff"]:
 		var pos: Vector3 = get(stop)
 		pos.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(Vector2(pos.x,pos.z))
@@ -79,6 +84,8 @@ func _update_tiles() -> void:
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(xz)
+		if traffic != null:
+			traffic.rebuild()
 		if _ground != null:
 			_ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
 
@@ -155,4 +162,6 @@ func _select_vehicle(id: String) -> void:
 
 func _apply_graphics_profile(low: bool) -> void:
 	$Sun.shadow_enabled = not low
+	if traffic != null:
+		traffic.set_low_graphics(low)
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0

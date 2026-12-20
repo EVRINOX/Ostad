@@ -4,6 +4,7 @@ extends Node3D
 @onready var player: DriverVehicle = $Vehicle
 @onready var hud: CanvasLayer = $HUD
 var ground: MeshInstance3D
+var traffic: TrafficAI
 var _ready_region: bool = false
 var _last_cell := Vector2i(2147483647,2147483647)
 
@@ -35,6 +36,10 @@ func _open_region(folder: String) -> void:
 	_update_tiles()
 	player.ground_height = stream.surface_height
 	player.drive_allowed = stream.can_drive_at
+	if traffic == null:
+		traffic = TrafficAI.new()
+		add_child(traffic)
+	traffic.configure(stream,player)
 	player.position.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(stream.spawn_xz)
 
 func _process(_delta: float) -> void:
@@ -49,9 +54,13 @@ func _update_tiles() -> void:
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(region_pos)
+		if traffic != null:
+			traffic.rebuild()
 		if ground != null:
 			ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
 
 func _apply_graphics_profile(low: bool) -> void:
 	$Sun.shadow_enabled = not low
+	if traffic != null:
+		traffic.set_low_graphics(low)
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0

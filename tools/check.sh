@@ -16,4 +16,5 @@ godot --headless --path . --script res://tests/inventory_test.gd
 godot --headless --path . --script res://tests/real_job_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
+godot --headless --path . --script res://tests/traffic_test.gd
 bash tools/check_export.sh

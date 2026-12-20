@@ -11,6 +11,7 @@ var region_name: String = ""
 var bounds_m: Rect2 = Rect2()
 var terrain := TerrainGrid.new()
 var _bridges: Dictionary = {}
+var _road_cache: Dictionary = {}
 var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
 var _ground_material: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95)
 var _directory: String
@@ -42,6 +43,7 @@ func open_region(directory: String) -> bool:
 		child.queue_free()
 	_loaded.clear()
 	_bridges.clear()
+	_road_cache.clear()
 	_available.clear()
 	chunk_size = size
 	_directory = directory
@@ -81,6 +83,7 @@ func update_center(region_position: Vector2) -> void:
 			_loaded[tile].queue_free()
 			_loaded.erase(tile)
 			_bridges.erase(tile)
+			_road_cache.erase(tile)
 	for tile in wanted:
 		if not _loaded.has(tile):
 			var node := _build_chunk(tile,wanted[tile])
@@ -106,6 +109,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var bridge_count: int = 0
 	var tile_origin := Vector2(tile)*chunk_size
 	_bridges[tile] = []
+	_road_cache[tile] = []
 	for road in data["roads"]:
 		if not road is Dictionary or not road.get("a") is Array or not road.get("b") is Array:
 			continue
@@ -116,6 +120,9 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		if not a.is_finite() or not b.is_finite() or a.distance_to(b) < 0.001:
 			continue
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
+		_road_cache[tile].append({"a":a+tile_origin,"b":b+tile_origin,
+			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
+			"class":String(road.get("class","residential"))})
 		var offset: Array = road.get("deck_offset",[0.0,0.0])
 		var bridge: bool = bool(road.get("bridge",false))
 		if bridge:
@@ -315,3 +322,10 @@ func surface_height(xz: Vector2) -> float:
 
 func can_drive_at(xz: Vector2) -> bool:
 	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5
+
+func active_roads() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for roads: Array in _road_cache.values():
+		for road: Dictionary in roads:
+			result.append(road)
+	return result
