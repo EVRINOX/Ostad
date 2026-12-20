@@ -12,6 +12,9 @@ var bounds_m: Rect2 = Rect2()
 var terrain := TerrainGrid.new()
 var _bridges: Dictionary = {}
 var _road_cache: Dictionary = {}
+var _footprints: Dictionary = {}
+var _scenery: StreetScenery
+var _shop: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/shopfront.png"))
 var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
 var _ground_material: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95)
 var _directory: String
@@ -22,7 +25,12 @@ var _wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets
 var _marking: StandardMaterial3D = Geometry.material(Color("#b9b4a0"),0.98)
 var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/concrete.png"))
 
+func _ready() -> void:
+	_scenery = StreetScenery.new()
+	add_child(_scenery)
+
 func open_region(directory: String) -> bool:
+	_shop.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -44,6 +52,9 @@ func open_region(directory: String) -> bool:
 	_loaded.clear()
 	_bridges.clear()
 	_road_cache.clear()
+	_footprints.clear()
+	if _scenery != null:
+		_scenery.reset()
 	_available.clear()
 	chunk_size = size
 	_directory = directory
@@ -84,11 +95,21 @@ func update_center(region_position: Vector2) -> void:
 			_loaded.erase(tile)
 			_bridges.erase(tile)
 			_road_cache.erase(tile)
+			_footprints.erase(tile)
 	for tile in wanted:
 		if not _loaded.has(tile):
 			var node := _build_chunk(tile,wanted[tile])
 			if node != null:
 				_loaded[tile] = node
+	refresh_scenery(region_position)
+
+func refresh_scenery(center: Vector2) -> void:
+	if _scenery == null or _scenery._center.distance_to(center) < 65.0:
+		return
+	var footprints: Array = []
+	for values: Array in _footprints.values():
+		footprints.append_array(values)
+	_scenery.refresh(center,active_roads(),footprints,terrain,bounds_m)
 
 func loaded_count() -> int:
 	return _loaded.size()
@@ -101,6 +122,9 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = 0
+	var sidewalks := SurfaceTool.new()
+	sidewalks.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sidewalk_count: int = 0
 	var markings := SurfaceTool.new()
 	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var marking_count: int = 0
@@ -122,12 +146,12 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
 		_road_cache[tile].append({"a":a+tile_origin,"b":b+tile_origin,
 			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
-			"class":String(road.get("class","residential"))})
+			"class":String(road.get("class","residential")),"bridge":bool(road.get("bridge",false))})
 		var offset: Array = road.get("deck_offset",[0.0,0.0])
 		var bridge: bool = bool(road.get("bridge",false))
 		if bridge:
 			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
-		var parts: int = maxi(1,ceili(a.distance_to(b)/10.0)) if terrain.available() or bridge else 1
+		var parts: int = maxi(1,ceili(a.distance_to(b)/5.0)) if terrain.available() or bridge else 1
 		for part in parts:
 			var t0: float = float(part)/parts
 			var t1: float = float(part+1)/parts
@@ -142,6 +166,15 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 				surface.set_uv((v+tile_origin)/4.0)
 				surface.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.16+(h1 if i in [1,4,5] else h0),v.y))
 				count += 1
+			if not bridge and road.get("class") in ["secondary","primary","tertiary"] and side.length()>=2.8:
+				for sign_value in [-1.0,1.0]:
+					var inner := side*float(sign_value)
+					var outer := inner+inner.normalized()*1.1
+					for v: Vector2 in [p0+inner,p1+inner,p0+outer,p0+outer,p1+inner,p1+outer]:
+						sidewalks.set_normal(Vector3.UP)
+						sidewalks.set_uv((v+tile_origin)/2.0)
+						sidewalks.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.10,v.y))
+						sidewalk_count += 1
 			if bridge:
 				for sign in [-1.0,1.0]:
 					var left := p0+side*float(sign)
@@ -212,6 +245,14 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		roads.mesh = surface.commit()
 		roads.material_override = _asphalt
 		chunk.add_child(roads)
+	if sidewalk_count > 0:
+		var sidewalk := MeshInstance3D.new()
+		sidewalk.name = "Sidewalks"
+		sidewalks.index()
+		sidewalk.mesh = sidewalks.commit()
+		sidewalk.material_override = _roof
+		sidewalk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.add_child(sidewalk)
 	if marking_count > 0:
 		var lane_markings := MeshInstance3D.new()
 		lane_markings.name = "LaneMarkings"
@@ -231,6 +272,12 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	var walls := SurfaceTool.new()
 	var roofs := SurfaceTool.new()
+	var shops := SurfaceTool.new()
+	shops.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shop_count: int = 0
+	var tile_origin := Vector2(chunk.position.x,chunk.position.z)
+	var tile := Vector2i((tile_origin/chunk_size).round())
+	_footprints[tile] = []
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = 0
@@ -249,6 +296,10 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 		if indices.is_empty():
 			continue
 		var height: float = clampf(float(item.get("height",5.5)),2.5,100.0)
+		var world_polygon := PackedVector2Array()
+		for point in polygon:
+			world_polygon.append(point+tile_origin)
+		_footprints[tile].append(world_polygon)
 		var base: float = terrain.height_at(polygon[0]+Vector2(chunk.position.x,chunk.position.z))
 		var shades: Array[Color] = [Color("#ffffff"),Color("#d5c3a9"),Color("#cbc9c0"),Color("#b5aba0"),Color("#e1dbcf")]
 		var shade: Color = shades[posmod(String(item.get("way","")).hash(),shades.size())]
@@ -262,21 +313,31 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 			var b: Vector2 = polygon[(i+1)%polygon.size()]
 			var normal2 := (b-a).orthogonal().normalized()
 			var length: float = a.distance_to(b)
-			var vertices := [Vector3(a.x,base,a.y),Vector3(b.x,base,b.y),Vector3(a.x,base+height,a.y),Vector3(a.x,base+height,a.y),Vector3(b.x,base,b.y),Vector3(b.x,base+height,b.y)]
-			var uvs := [Vector2.ZERO,Vector2(length/3.0,0),Vector2(0,height/3.0),Vector2(0,height/3.0),Vector2(length/3.0,0),Vector2(length/3.0,height/3.0)]
-			for j in vertices.size():
-				walls.set_normal(Vector3(normal2.x,0,normal2.y))
-				walls.set_color(shade)
-				walls.set_uv(uvs[j])
-				walls.add_vertex(vertices[j])
+			var commercial: bool = false
+			if length >= 2.8 and height>=3.0 and posmod(String(item.get("way","")).hash(),3) != 0:
+				var mid := (a+b)*0.5+tile_origin
+				for road: Dictionary in _road_cache.get(tile,[]):
+					if road["class"] in ["secondary","primary","tertiary"] and Geometry2D.get_closest_point_to_segment(mid,road["a"],road["b"]).distance_to(mid) < 18.0:
+						commercial = true
+						break
+			var lower: float = minf(height,3.0) if commercial else 0.0
+			if commercial:
+				_add_facade(shops,a,b,base,base+lower,length/5.0,1.0,normal2,Color.WHITE)
+				shop_count += 6
+			if height > lower:
+				_add_facade(walls,a,b,base+lower,base+height,length/3.0,(height-lower)/3.0,normal2,shade)
 		count += 1
 	if count == 0:
 		return
 	var wall_mesh := MeshInstance3D.new()
 	wall_mesh.name = "BuildingWalls"
 	walls.index()
+	walls.set_material(_wall)
 	wall_mesh.mesh = walls.commit()
-	wall_mesh.material_override = _wall
+	if shop_count > 0:
+		shops.index()
+		shops.set_material(_shop)
+		shops.commit(wall_mesh.mesh)
 	chunk.add_child(wall_mesh)
 	wall_mesh.create_trimesh_collision()
 	var roof_mesh := MeshInstance3D.new()
@@ -367,3 +428,12 @@ func _bridge_pier(surface: SurfaceTool, point: Vector2, base: float, height: flo
 			surface.set_uv(Vector2(v.x,v.y)/3.0)
 			surface.add_vertex(v)
 	return 24
+
+func _add_facade(surface: SurfaceTool, a: Vector2, b: Vector2, low: float, high: float, u: float, v: float, normal: Vector2, shade: Color) -> void:
+	var points := [Vector3(a.x,low,a.y),Vector3(b.x,low,b.y),Vector3(a.x,high,a.y),Vector3(a.x,high,a.y),Vector3(b.x,low,b.y),Vector3(b.x,high,b.y)]
+	var uv := [Vector2(0,v),Vector2(u,v),Vector2.ZERO,Vector2.ZERO,Vector2(u,v),Vector2(u,0)]
+	for i in points.size():
+		surface.set_normal(Vector3(normal.x,0,normal.y))
+		surface.set_color(shade)
+		surface.set_uv(uv[i])
+		surface.add_vertex(points[i])

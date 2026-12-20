@@ -12,5 +12,5 @@ func _run() -> void:
 		assert(scene.stream.open_region("res://world/regions/"+folder))
 		scene.stream.update_center(scene.stream.spawn_xz)
 		assert(scene.stream.terrain.available() and scene.stream.loaded_count()>0)
-	print("PASS: exported resource pack boots all three real maps and five vehicle assets")
+	print("PASS: exported resource pack boots all three real maps and five development vehicle assets")
 	quit()

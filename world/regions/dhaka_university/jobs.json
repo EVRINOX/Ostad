@@ -1,8 +1,28 @@
 {
   "description": "Fictional gameplay stops on the actual eastbound Nilkhet Road centerline; not real garage or commercial pickup locations.",
   "osm_way": "223073602",
-  "garage": [-175.0, 18.9439813831],
-  "pickup": [-35.0, -2.5737947426],
-  "dropoff": [105.0, -23.8973355752],
-  "yaw": -1.4058939045
+  "garage": [
+    -175.0,
+    18.9439813831
+  ],
+  "pickup": [
+    -35.0,
+    -2.5737947426
+  ],
+  "dropoff": [
+    105.0,
+    -23.8973355752
+  ],
+  "yaw": -1.4058939045,
+  "return_route": {
+    "osm_way": "142214368",
+    "pickup": [
+      150,
+      -21.7221
+    ],
+    "dropoff": [
+      -175,
+      29.4528
+    ]
+  }
 }

@@ -58,3 +58,31 @@ func settle() -> bool:
 	fares_bdt = 0
 	active = false
 	return true
+
+
+# An abandoned shift still owes the owner the contracted rent; negative wallet is virtual debt.
+func settle_early() -> bool:
+	if not active:
+		return false
+	wallet_bdt += fares_bdt-rent_bdt
+	fares_bdt = 0
+	active = false
+	return true
+
+func snapshot() -> Dictionary:
+	return {"active":active,"rent":rent_bdt,"day":day,"wallet":wallet_bdt,
+		"fares":fares_bdt,"meters":meters_since_charge}
+
+func restore(data: Dictionary) -> bool:
+	for key in ["rent","day","wallet","fares","meters"]:
+		if not data.has(key) or not (data[key] is float or data[key] is int) or not is_finite(float(data[key])):
+			return false
+	if not data.get("active") is bool or int(data["rent"]) not in [800,900,950,1000] or int(data["day"]) < 0 or int(data["fares"]) < 0 or float(data["meters"]) < 0.0 or float(data["meters"]) > RANGE_METERS:
+		return false
+	active = data["active"]
+	rent_bdt = int(data["rent"])
+	day = int(data["day"])
+	wallet_bdt = int(data["wallet"])
+	fares_bdt = int(data["fares"])
+	meters_since_charge = float(data["meters"])
+	return true

@@ -23,5 +23,5 @@ func _run() -> void:
 	assert(scene.shift.complete_trip(1500))
 	assert(scene.shift.settle())
 	assert(scene.shift.wallet_bdt == 600)
-	print("PASS: five real inventory models, profiles, rental prices, locked active shift")
+	print("PASS: five loadable development inventory models, profiles, rental prices, locked active shift")
 	quit()

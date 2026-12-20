@@ -12,11 +12,12 @@ func _ready() -> void:
 	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	hud.enable_map_preview()
 	hud.region_requested.connect(_open_region)
+	hud.modal_changed.connect(func(open: bool): player.input_locked = open)
+	hud.camera_requested.connect(player.toggle_camera)
+	hud.mute_requested.connect(player.audio.set_muted)
 	var args := OS.get_cmdline_user_args()
 	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
 	_open_region(folder)
-	if OS.has_feature("android"):
-		hud._toggle_graphics()
 
 func _open_region(folder: String) -> void:
 	if not stream.open_region(folder):
@@ -53,6 +54,8 @@ func _update_tiles() -> void:
 	stream.keep_in_region(player)
 	var region_pos := Vector2(player.position.x,player.position.z)
 	var cell := Vector2i(floori(region_pos.x/stream.chunk_size),floori(region_pos.y/stream.chunk_size))
+	if cell == _last_cell:
+		stream.refresh_scenery(region_pos)
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(region_pos)

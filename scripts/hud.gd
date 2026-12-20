@@ -1,147 +1,389 @@
 extends CanvasLayer
 
-const INK: Color = Color("#14221f")
-const PAPER: Color = Color("#f4f1e7")
-const ACCENT: Color = Color("#c7d65d")
+const INK := Color("#14221f")
+const PAPER := Color("#f4f1e7")
+const ACCENT := Color("#c7d65d")
+const REGIONS: Array[String] = ["dhaka_university","padma_bridge","chattogram"]
+const DRIVE_ACTIONS: Array[StringName] = [&"steer_left",&"steer_right",&"reverse",&"brake",&"accelerate"]
 
 signal action_requested
 signal vehicle_requested(id: String)
 signal return_requested
+signal early_return_requested
 signal low_graphics_requested(enabled: bool)
 signal region_requested(path: String)
-const REGIONS: Array[String] = ["dhaka_university","padma_bridge","chattogram"]
+signal modal_changed(open: bool)
+signal horn_requested
+signal camera_requested
+signal mute_requested(enabled: bool)
+
 var map_button: Button
 var region_picker: OptionButton
-
+var graphics_button: Button
+var return_button: Button
+var action_button: Button
+var inventory_button: Button
+var settings_button: Button
+var camera_button: Button
 var info: Label
 var attribution_label: Label
-var action_button: Button
-var vehicle_picker: OptionButton
-var return_button: Button
-var graphics_button: Button
-var _low_graphics: bool = false
 var controls: Array[TouchScreenButton] = []
+var _low_graphics: bool = false
+var _muted: bool = false
+var _minimal: bool = false
+var _preview: bool = false
+var _active: bool = false
+var _returning: bool = false
+var _selected: String = "cng"
+var _inspect: String = "cng"
+var _instrument: PanelContainer
+var _route: PanelContainer
+var _route_text: Label
+var _nav_icon: TextureRect
+var _message: Label
+var _message_time: float = 0.0
+var _last_message: String = ""
+var _garage: PanelContainer
+var _settings: PanelContainer
+var _rent_button: Button
+var _early_button: Button
+var _explore_button: Button
+var _garage_label: Label
+var _vehicle_rows: Array[Button] = []
+var _confirm: ConfirmationDialog
+var _horn: TouchScreenButton
 
 func _ready() -> void:
-	var panel := PanelContainer.new()
-	panel.position = Vector2(18, 18)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(INK, 0.94)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", style)
-	add_child(panel)
-	var content := VBoxContainer.new()
-	panel.add_child(content)
-	info = Label.new()
-	info.add_theme_color_override("font_color", PAPER)
-	info.add_theme_font_size_override("font_size", 23)
-	content.add_child(info)
-	attribution_label = Label.new()
-	attribution_label.add_theme_font_size_override("font_size",15)
-	attribution_label.add_theme_color_override("font_color",PAPER)
-	content.add_child(attribution_label)
-	vehicle_picker = OptionButton.new()
-	vehicle_picker.custom_minimum_size = Vector2(280,48)
-	vehicle_picker.add_theme_font_size_override("font_size",20)
-	for i in VehicleCatalog.VEHICLES.size():
-		var entry: Dictionary = VehicleCatalog.VEHICLES[i]
-		vehicle_picker.add_item("%s · Tk %d/day" % [entry["label"],entry["rent"]],i)
-	vehicle_picker.item_selected.connect(func(i: int): vehicle_requested.emit(VehicleCatalog.VEHICLES[i]["id"]))
-	content.add_child(vehicle_picker)
-	action_button = Button.new()
-	action_button.custom_minimum_size = Vector2(250, 48)
-	action_button.add_theme_font_size_override("font_size", 20)
-	action_button.pressed.connect(func(): action_requested.emit())
-	content.add_child(action_button)
-	return_button = Button.new()
-	return_button.text = "GARAGE"
-	return_button.custom_minimum_size = Vector2(250,42)
-	return_button.pressed.connect(func(): return_requested.emit())
-	content.add_child(return_button)
-	graphics_button = Button.new()
-	graphics_button.text = "Graphics: Balanced"
-	graphics_button.custom_minimum_size = Vector2(200,44)
-	graphics_button.pressed.connect(_toggle_graphics)
-	add_child(graphics_button)
-	map_button = Button.new()
-	map_button.text = "Explore map"
-	map_button.custom_minimum_size = Vector2(200,48)
-	map_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/map_preview.tscn"))
+	_instrument = _panel(0.82)
+	add_child(_instrument)
+	var instrument_box := VBoxContainer.new()
+	instrument_box.add_theme_constant_override("separation",1)
+	_instrument.add_child(instrument_box)
+	info = _label("0 km/h",32)
+	instrument_box.add_child(info)
+	_route = _panel(0.82)
+	add_child(_route)
+	var route_box := HBoxContainer.new()
+	_route.add_child(route_box)
+	_nav_icon = TextureRect.new()
+	_nav_icon.texture = _icon("nav")
+	_nav_icon.custom_minimum_size = Vector2(44,44)
+	_nav_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_nav_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	route_box.add_child(_nav_icon)
+	_route_text = _label("Garage",20)
+	_route_text.custom_minimum_size = Vector2(255,0)
+	route_box.add_child(_route_text)
+	_message = _label("",20)
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.add_theme_color_override("font_shadow_color",Color.BLACK)
+	_message.add_theme_constant_override("shadow_offset_x",2)
+	_message.add_theme_constant_override("shadow_offset_y",2)
+	_message.hide()
+	add_child(_message)
+	attribution_label = _label("© OpenStreetMap contributors · Elevation: Mapzen / AWS",12)
+	attribution_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	attribution_label.add_theme_color_override("font_shadow_color",Color.BLACK)
+	attribution_label.add_theme_constant_override("shadow_offset_y",1)
+	add_child(attribution_label)
+	inventory_button = _icon_button("garage","Vehicle inventory")
+	inventory_button.pressed.connect(func(): open_inventory(not _garage.visible))
+	add_child(inventory_button)
+	settings_button = _icon_button("settings","Settings")
+	settings_button.pressed.connect(func(): _open_settings(not _settings.visible))
+	add_child(settings_button)
+	camera_button = _icon_button("camera","Change camera")
+	camera_button.pressed.connect(func(): camera_requested.emit())
+	add_child(camera_button)
+	map_button = _icon_button("map","Explore map")
+	map_button.pressed.connect(_explore)
 	add_child(map_button)
 	region_picker = OptionButton.new()
-	region_picker.custom_minimum_size = Vector2(220,48)
+	region_picker.custom_minimum_size = Vector2(240,52)
 	for title in ["Dhaka / Nilkhet","Padma Bridge","Chattogram hills"]:
 		region_picker.add_item(title)
 	region_picker.item_selected.connect(func(i: int): region_requested.emit("res://world/regions/"+REGIONS[i]))
 	add_child(region_picker)
 	region_picker.hide()
-	_make_control("steer_left", "LEFT")
-	_make_control("steer_right", "RIGHT")
-	_make_control("reverse", "REV")
-	_make_control("brake", "BRAKE")
-	_make_control("accelerate", "GO")
+	action_button = _button("Board passenger",Vector2(260,64),true)
+	action_button.icon = _icon("person")
+	action_button.pressed.connect(func(): action_requested.emit())
+	add_child(action_button)
+	action_button.hide()
+	for i in DRIVE_ACTIONS.size():
+		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
+	_horn = _touch(&"horn","horn")
+	_horn.pressed.connect(func(): horn_requested.emit())
+	_build_inventory()
+	_build_settings()
 	get_viewport().size_changed.connect(_layout_controls)
 	_layout_controls()
 
-func _make_control(action_name: StringName, caption: String) -> void:
+func _panel(alpha: float = 0.97) -> PanelContainer:
+	var node := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(INK,alpha)
+	style.border_color = Color(0.68,0.76,0.66,0.22)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	node.add_theme_stylebox_override("panel",style)
+	return node
+
+func _label(value: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_color_override("font_color",PAPER)
+	label.add_theme_font_size_override("font_size",font_size)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+func _icon(name: String) -> Texture2D:
+	return load("res://assets/ui/%s.png" % name) as Texture2D
+
+func _button(value: String, dimensions: Vector2, primary: bool = false) -> Button:
+	var node := Button.new()
+	node.text = value
+	node.custom_minimum_size = dimensions
+	node.add_theme_font_size_override("font_size",20)
+	node.add_theme_color_override("font_color",INK if primary else PAPER)
+	node.add_theme_color_override("font_hover_color",INK if primary else PAPER)
+	node.add_theme_color_override("font_pressed_color",INK if primary else PAPER)
+	for state in ["normal","hover","pressed","disabled"]:
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(10)
+		style.bg_color = Color("#82904b") if state == "disabled" and primary else (ACCENT if primary else Color("#283c35"))
+		if state == "pressed" or state == "hover":
+			style.bg_color = style.bg_color.lightened(0.12)
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
+		node.add_theme_stylebox_override(state,style)
+	node.add_theme_constant_override("icon_max_width",42)
+	return node
+
+func _icon_button(icon_name: String, tooltip: String) -> Button:
+	var node := _button("",Vector2(64,64))
+	node.icon = _icon(icon_name)
+	node.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.expand_icon = true
+	node.tooltip_text = tooltip
+	return node
+
+func _touch(action_name: StringName, icon_name: String) -> TouchScreenButton:
 	var control := TouchScreenButton.new()
 	control.action = action_name
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(116, 78)
+	shape.size = Vector2(108,108)
 	control.shape = shape
-	control.texture_normal = _texture(Color(INK, 0.86))
-	control.texture_pressed = _texture(ACCENT.darkened(0.25))
+	control.shape_centered = true
+	control.passby_press = true
+	control.texture_normal = _icon(icon_name)
+	control.texture_pressed = _icon(icon_name+"_pressed")
 	add_child(control)
-	var label := Label.new()
-	label.text = caption
-	label.size = Vector2(116,78)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 20)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	control.add_child(label)
-	controls.append(control)
+	return control
 
-func _texture(color: Color) -> ImageTexture:
-	var image := Image.create(116,78,false,Image.FORMAT_RGBA8)
-	image.fill(color)
-	return ImageTexture.create_from_image(image)
+func _build_inventory() -> void:
+	_garage = _panel()
+	add_child(_garage)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation",7)
+	_garage.add_child(list)
+	var header := HBoxContainer.new()
+	list.add_child(header)
+	var title := _label("GARAGE",30)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := _icon_button("close","Close inventory")
+	close.custom_minimum_size = Vector2(44,44)
+	close.pressed.connect(func(): open_inventory(false))
+	header.add_child(close)
+	_garage_label = _label("Choose your vehicle",19)
+	_garage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_garage_label.custom_minimum_size = Vector2(350,64)
+	list.add_child(_garage_label)
+	for profile in VehicleCatalog.VEHICLES:
+		var id: String = profile["id"]
+		var item := _button("%s   ·   Tk %d/day" % [profile["label"],profile["rent"]],Vector2(365,48))
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.toggle_mode = true
+		item.pressed.connect(func(): _inspect_vehicle(id))
+		list.add_child(item)
+		_vehicle_rows.append(item)
+	_rent_button = _button("Rent vehicle",Vector2(365,56),true)
+	_rent_button.pressed.connect(func(): action_requested.emit())
+	list.add_child(_rent_button)
+	return_button = _button("Drive to garage",Vector2(365,50))
+	return_button.pressed.connect(func():
+		return_requested.emit()
+		open_inventory(false))
+	list.add_child(return_button)
+	_early_button = _button("End rental early",Vector2(365,48))
+	_early_button.pressed.connect(func(): _confirm.popup_centered(Vector2i(480,210)))
+	list.add_child(_early_button)
+	_explore_button = _button("Free drive / regions",Vector2(365,50))
+	_explore_button.pressed.connect(_explore)
+	list.add_child(_explore_button)
+	_confirm = ConfirmationDialog.new()
+	_confirm.title = "End rental?"
+	_confirm.dialog_text = "Return the vehicle now. Daily rent is charged; any shortfall becomes virtual wallet debt. An incomplete trip earns nothing."
+	_confirm.ok_button_text = "End rental"
+	_confirm.confirmed.connect(func(): early_return_requested.emit())
+	add_child(_confirm)
+	_garage.hide()
+	_refresh_inventory()
+
+func _build_settings() -> void:
+	_settings = _panel()
+	add_child(_settings)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",12)
+	_settings.add_child(column)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var title := _label("Settings",28)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var close := _icon_button("close","Close settings")
+	close.pressed.connect(func(): _open_settings(false))
+	row.add_child(close)
+	graphics_button = _button("Graphics: Balanced",Vector2(290,52))
+	graphics_button.pressed.connect(_toggle_graphics)
+	column.add_child(graphics_button)
+	var sound := _button("Sound: On",Vector2(290,52))
+	sound.pressed.connect(func():
+		_muted = not _muted
+		sound.text = "Sound: Off" if _muted else "Sound: On"
+		mute_requested.emit(_muted))
+	column.add_child(sound)
+	var minimal := _button("HUD: Compact",Vector2(290,52))
+	minimal.pressed.connect(func():
+		_minimal = not _minimal
+		minimal.text = "HUD: Hidden" if _minimal else "HUD: Compact"
+		_instrument.visible = not _minimal
+		_route.visible = not _minimal)
+	column.add_child(minimal)
+	var credit := _label("Map: OpenStreetMap contributors\nElevation: Mapzen / AWS Terrain Tiles",14)
+	column.add_child(credit)
+	_settings.hide()
+
+func _inspect_vehicle(id: String) -> void:
+	_inspect = id
+	if not _active:
+		_selected = id
+		vehicle_requested.emit(id)
+	_refresh_inventory()
+
+func _refresh_inventory() -> void:
+	if _garage_label == null:
+		return
+	var profile := VehicleCatalog.get_vehicle(_inspect)
+	_garage_label.text = "%s\nTk %d / day  •  Tk %d / job" % [profile["label"],profile["rent"],profile["fare"]]
+	for i in _vehicle_rows.size():
+		_vehicle_rows[i].set_pressed_no_signal(VehicleCatalog.VEHICLES[i]["id"] == _inspect)
+	_rent_button.text = "Current rental: "+String(VehicleCatalog.get_vehicle(_selected)["label"]) if _active else "Rent selected vehicle"
+	_rent_button.disabled = _active
+	return_button.visible = _active
+	return_button.text = "Resume jobs" if _returning else "Drive to garage"
+	_early_button.visible = _active
+	_explore_button.visible = not _active
+
+func open_inventory(open: bool) -> void:
+	if _preview:
+		return
+	if open:
+		_settings.hide()
+		_inspect = _selected
+		_refresh_inventory()
+	_garage.visible = open
+	_modal_state()
+
+func _open_settings(open: bool) -> void:
+	if open:
+		_garage.hide()
+	_settings.visible = open
+	_modal_state()
+
+func _modal_state() -> void:
+	var open: bool = _garage.visible or _settings.visible
+	for control in controls:
+		control.visible = not open
+	_horn.visible = not open
+	for action in DRIVE_ACTIONS:
+		# Clear driving actions on both open and close.
+		Input.action_release(action)
+	Input.action_release("horn")
+	action_button.visible = false
+	modal_changed.emit(open)
+
+func _explore() -> void:
+	if _preview:
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+	elif not _active:
+		get_tree().change_scene_to_file("res://scenes/map_preview.tscn")
 
 func _layout_controls() -> void:
-	var screen := get_viewport().get_visible_rect().size
-	graphics_button.position = Vector2(screen.x-218.0,18.0)
-	map_button.position = Vector2(screen.x-218.0,72.0)
-	region_picker.position = Vector2(screen.x-238.0,126.0)
+	var size := get_viewport().get_visible_rect().size
+	_instrument.position = Vector2(16,16)
+	_route.position = Vector2((size.x-338)/2,16)
+	_message.position = Vector2(0,105)
+	_message.size = Vector2(size.x,36)
+	attribution_label.position = Vector2(0,size.y-22)
+	attribution_label.size = Vector2(size.x,20)
+	for i in 4:
+		var node: Button = [camera_button,map_button,settings_button,inventory_button][i]
+		node.position = Vector2(size.x-16-(4-i)*70,16)
+	region_picker.position = Vector2(size.x/2-120,16)
+	action_button.position = Vector2((size.x-260)/2,size.y-170)
+	var positions: Array[Vector2] = [Vector2(24,size.y-138),Vector2(144,size.y-138),
+		Vector2(size.x-348,size.y-138),Vector2(size.x-228,size.y-138),Vector2(size.x-108-16,size.y-248)]
+	# Brake/reverse/accelerator are separated, with the accelerator higher on the right.
+	positions[3] = Vector2(size.x-124,size.y-138)
 	for i in controls.size():
-		var x: float = 22.0 + i * 126.0 if i < 2 else screen.x - 22.0 - (5-i)*126.0 + 10.0
-		controls[i].position = Vector2(x,screen.y-100)
+		controls[i].position = positions[i]
+	_horn.position = Vector2(size.x-248,size.y-248)
+	_horn.scale = Vector2(0.82,0.82)
+	_garage.position = Vector2(18,92)
+	_settings.position = Vector2(size.x-335,92)
 
-func update_stats(speed: float, distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, region_label: String, heading: String, attribution: String, can_return: bool, returning: bool) -> void:
-	info.text = "OSTAD  /  %s\n%02d km/h  ·  %.2f km  ·  %d%% charge\nDay %d  |  Wallet Tk %d\nFares Tk %d  |  Garage due Tk %d\n%s  ·  %dm %s\n%s" % [
-		region_label, roundi(absf(speed) * 3.6), distance/1000.0, roundi(shift.remaining_charge()*100.0),
-		shift.day, shift.wallet_bdt, shift.fares_bdt, shift.rent_bdt if shift.active else 0,
-		task, roundi(target_m), heading, message]
-	attribution_label.text = attribution
-	attribution_label.visible = not attribution.is_empty()
-	vehicle_picker.visible = not shift.active
-	map_button.visible = not shift.active
-	return_button.visible = shift.active and can_return
-	return_button.text = "CONTINUE JOBS" if returning else "GO TO GARAGE"
+func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, can_return: bool, returning: bool, target_angle: float = 0.0) -> void:
+	info.text = "%02d  km/h\n%d%% charge   ·   Tk %d" % [roundi(absf(speed)*3.6),roundi(shift.remaining_charge()*100.0),shift.wallet_bdt+shift.fares_bdt]
+	info.add_theme_font_size_override("font_size",23)
+	_route_text.text = "%s\n%dm  ·  %s" % [task,roundi(target_m),heading] if shift.active else "Choose a vehicle"
+	_nav_icon.pivot_offset = Vector2(22,22)
+	_nav_icon.rotation = target_angle
+	if _active != shift.active or _returning != returning:
+		_active = shift.active
+		_returning = returning
+		_refresh_inventory()
+	return_button.disabled = not can_return
+	_early_button.disabled = not shift.active
+	map_button.disabled = shift.active
 	action_button.text = action_label
+	action_button.icon = _icon("person" if "BOARD" in action_label or "PICK" in action_label else "pin")
 	action_button.disabled = not enabled
+	action_button.visible = enabled and not _garage.visible and not _settings.visible
+	if message != _last_message:
+		_last_message = message
+		_message.text = message
+		_message_time = 4.0
+		_message.show()
 
-func update_preview(speed: float, distance: float, source: String, attribution: String, count: int) -> void:
+func _process(delta: float) -> void:
+	if _message_time > 0.0:
+		_message_time -= delta
+		if _message_time <= 0:
+			_message.hide()
+
+func update_preview(speed: float, _distance: float, source: String, _attribution: String, _count: int) -> void:
+	info.text = "%02d  km/h\n%s" % [roundi(absf(speed)*3.6),source]
+	info.add_theme_font_size_override("font_size",19)
+	_route.hide()
 	action_button.hide()
-	vehicle_picker.hide()
-	return_button.hide()
-	attribution_label.text = attribution
-	attribution_label.visible = not attribution.is_empty()
-	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s" % [
-		roundi(absf(speed)*3.6), distance/1000.0, count, source]
 
 func _toggle_graphics() -> void:
 	_low_graphics = not _low_graphics
@@ -149,8 +391,8 @@ func _toggle_graphics() -> void:
 	low_graphics_requested.emit(_low_graphics)
 
 func enable_map_preview() -> void:
-	map_button.text = "Back to rental"
-	for connection in map_button.pressed.get_connections():
-		map_button.pressed.disconnect(connection["callable"])
-	map_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	_preview = true
+	_route.hide()
+	inventory_button.hide()
+	map_button.tooltip_text = "Return to rental"
 	region_picker.show()
