@@ -1,0 +1,58 @@
+class_name ShiftLedger
+extends RefCounted
+
+const RENT_BDT: int = 1000
+const RANGE_METERS: float = 100000.0
+const REWARDED_AD_BDT: int = 200
+
+var active: bool = false
+var day: int = 0
+var wallet_bdt: int = 0
+var fares_bdt: int = 0
+var meters_since_charge: float = 0.0
+var _reward_ids: Dictionary = {}
+
+func rent() -> bool:
+	if active:
+		return false
+	active = true
+	day += 1
+	fares_bdt = 0
+	meters_since_charge = 0.0
+	return true
+
+func record_distance(meters: float) -> void:
+	if active and is_finite(meters) and meters > 0.0:
+		meters_since_charge = minf(RANGE_METERS, meters_since_charge + meters)
+
+func remaining_charge() -> float:
+	return 1.0 - meters_since_charge / RANGE_METERS
+
+func complete_trip(fare_bdt: int) -> bool:
+	if not active or fare_bdt <= 0:
+		return false
+	fares_bdt += fare_bdt
+	return true
+
+# Called only by a future platform adapter after a verified rewarded video callback.
+func record_verified_reward(reward_id: String) -> bool:
+	if not active or reward_id.is_empty() or _reward_ids.has(reward_id):
+		return false
+	_reward_ids[reward_id] = true
+	fares_bdt += REWARDED_AD_BDT
+	return true
+
+func recharge() -> void:
+	if active:
+		meters_since_charge = 0.0
+
+func can_settle() -> bool:
+	return active and wallet_bdt + fares_bdt >= RENT_BDT
+
+func settle() -> bool:
+	if not can_settle():
+		return false
+	wallet_bdt += fares_bdt - RENT_BDT
+	fares_bdt = 0
+	active = false
+	return true

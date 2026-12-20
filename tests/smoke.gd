@@ -7,6 +7,8 @@ func _run() -> void:
 	var scene: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(scene)
 	var vehicle: DriverVehicle = scene.get_node("Vehicle")
+	scene.shift.rent()
+	await process_frame
 	var frames: int = 0
 	var start: Vector3 = vehicle.position
 	Input.action_press("accelerate")
