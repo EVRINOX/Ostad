@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/map_preview.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/vehicle.tscn" id="2"]
@@ -11,6 +11,9 @@ background_color = Color(0.68,0.78,0.835,1)
 ambient_light_source = 2
 ambient_light_color = Color(0.64,0.71,0.77,1)
 ambient_light_energy = 0.7
+fog_enabled = true
+fog_light_color = Color(0.72,0.82,0.86,1)
+fog_density = 0.0018
 
 [node name="MapPreview" type="Node3D"]
 script = ExtResource("1")

@@ -34,6 +34,8 @@ func _ready() -> void:
 	_marker = Geometry.cylinder(self, garage - Vector3(0,0.78,0), 2.8, 0.025,
 		Geometry.material(Color("#c7d65d")))
 	player.power_available = false
+	if OS.has_feature("android"):
+		hud._toggle_graphics()
 	_target_label = Label3D.new()
 	_target_label.font_size = 56
 	_target_label.pixel_size = 0.015
@@ -161,6 +163,7 @@ func _select_vehicle(id: String) -> void:
 		_message = "%s · Tk %d/day · Tk %d/job" % [profile["label"],profile["rent"],profile["fare"]]
 
 func _apply_graphics_profile(low: bool) -> void:
+	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	$Sun.shadow_enabled = not low
 	if traffic != null:
 		traffic.set_low_graphics(low)

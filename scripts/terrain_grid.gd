@@ -89,4 +89,5 @@ func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false) -> 
 	if vertices == 0:
 		return null
 	surface.generate_normals()
+	surface.index()
 	return surface.commit()

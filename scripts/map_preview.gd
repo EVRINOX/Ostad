@@ -15,6 +15,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
 	_open_region(folder)
+	if OS.has_feature("android"):
+		hud._toggle_graphics()
 
 func _open_region(folder: String) -> void:
 	if not stream.open_region(folder):
@@ -60,6 +62,7 @@ func _update_tiles() -> void:
 			ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
 
 func _apply_graphics_profile(low: bool) -> void:
+	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	$Sun.shadow_enabled = not low
 	if traffic != null:
 		traffic.set_low_graphics(low)

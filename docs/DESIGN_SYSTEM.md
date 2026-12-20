@@ -20,4 +20,14 @@ Start with Compatibility renderer. Keep PBR materials simple, use shared materia
 ## Pilot visuals
 The real Dhaka pilot uses mapped building footprints, estimated or tagged heights, shared asphalt, concrete facade, rooftop and ground textures (four 256×256 RGB maps), subtle lane markings on wider mapped roads, natural diffuse daylight and a short-range directional shadow. Lane markings, facades, ground and roof appearance are illustrative, not survey data. Models are original beveled Blender meshes: 4,084–6,356 triangles per vehicle and 8–9 material slots.
 
-Choose Balanced for short-range shadows, or Low to disable dynamic shadows and reduce camera far distance. Compatibility is always used. Each of 9 retained road tiles contains up to four static render batches (roads, lane marks, walls, roofs) and one building wall collision mesh. The headless test at the initial spawn verifies 36 world meshes and 5,267 world triangles; vehicle meshes and HUD are separate. This is a geometry budget, not an FPS or RAM benchmark. Measure on actual target Android hardware before introducing more effects or raising budgets.
+Balanced uses short-range shadows, 350 m camera distance, full 3D resolution and up to 8 local traffic vehicles. Low is Android's default: no dynamic shadows, 240 m camera distance, 75% 3D resolution and up to 4 NPC vehicles. UI remains full resolution. A procedural daylight sky, textured batched roads and building meshes, indexed meshes, and 25 m terrain grids avoid expensive reflections or per-building materials. Traffic uses three shared MultiMesh batches, not full player-grade models.
+
+Headless geometry measurements at the bundled initial spawns (excludes player, traffic and HUD):
+
+| Region | Loaded tiles | Static mesh batches | Triangles | Indexed vertices |
+|---|---:|---:|---:|---:|
+| Dhaka | 9 | 45 | 8,429 | 12,354 |
+| Padma Bridge | 9 | 27 | 35,563 | 25,410 |
+| Chattogram | 9 | 44 | 49,735 | 81,716 |
+
+Bridge supports/rails, water cells and visual building details are simplified. These are geometry budgets, not measured FPS, RAM or photorealism. Profile on physical Android devices before changing budgets.

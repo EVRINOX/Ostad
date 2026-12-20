@@ -153,6 +153,15 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 						bridge_surface.set_uv(Vector2(vertex.x,vertex.y)/2.0)
 						bridge_surface.add_vertex(vertex)
 						bridge_count += 1
+		if bridge and absf(b.y-a.y) > 0.01:
+			var low_z: float = minf(a.y,b.y)+tile_origin.y
+			var high_z: float = maxf(a.y,b.y)+tile_origin.y
+			for pier in range(ceili(low_z/100.0),ceili(high_z/100.0)):
+				var t: float = (float(pier)*100.0-tile_origin.y-a.y)/(b.y-a.y)
+				var lift: float = lerpf(float(offset[0]),float(offset[1]),t)
+				if lift > 4.0:
+					var point := a.lerp(b,t)
+					bridge_count += _bridge_pier(bridge_surface,point,terrain.height_at(point+tile_origin),lift)
 		if float(road.get("width",5.0)) >= 6.5:
 			var length: float = a.distance_to(b)
 			var direction := (b-a).normalized()
@@ -191,6 +200,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	if bridge_count > 0:
 		var deck := MeshInstance3D.new()
 		deck.name = "BridgeEdges"
+		bridge_surface.index()
 		deck.mesh = bridge_surface.commit()
 		deck.material_override = _roof
 		chunk.add_child(deck)
@@ -198,12 +208,14 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	if count > 0:
 		var roads := MeshInstance3D.new()
 		roads.name = "Roads"
+		surface.index()
 		roads.mesh = surface.commit()
 		roads.material_override = _asphalt
 		chunk.add_child(roads)
 	if marking_count > 0:
 		var lane_markings := MeshInstance3D.new()
 		lane_markings.name = "LaneMarkings"
+		markings.index()
 		lane_markings.mesh = markings.commit()
 		lane_markings.material_override = _marking
 		lane_markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -262,12 +274,14 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 		return
 	var wall_mesh := MeshInstance3D.new()
 	wall_mesh.name = "BuildingWalls"
+	walls.index()
 	wall_mesh.mesh = walls.commit()
 	wall_mesh.material_override = _wall
 	chunk.add_child(wall_mesh)
 	wall_mesh.create_trimesh_collision()
 	var roof_mesh := MeshInstance3D.new()
 	roof_mesh.name = "BuildingRoofs"
+	roofs.index()
 	roof_mesh.mesh = roofs.commit()
 	roof_mesh.material_override = _roof
 	chunk.add_child(roof_mesh)
@@ -293,7 +307,7 @@ func keep_in_region(vehicle: DriverVehicle) -> bool:
 	return true
 
 func render_budget() -> Dictionary:
-	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0}
+	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0,"vertices":0}
 	for chunk: Node3D in _loaded.values():
 		for child in chunk.get_children():
 			if child is MeshInstance3D and child.mesh is ArrayMesh:
@@ -301,6 +315,7 @@ func render_budget() -> Dictionary:
 				var mesh: ArrayMesh = child.mesh
 				for i in mesh.get_surface_count():
 					var indices: int = mesh.surface_get_array_index_len(i)
+					stats["vertices"] += mesh.surface_get_array_len(i)
 					stats["triangles"] += (indices if indices > 0 else mesh.surface_get_array_len(i))/3
 	return stats
 
@@ -308,8 +323,18 @@ func surface_height(xz: Vector2) -> float:
 	var ground: float = terrain.height_at(xz)
 	var nearest: float = INF
 	var lift: float = 0.0
-	for tile in _bridges:
-		for road: Dictionary in _bridges[tile]:
+	var cell := Vector2i((xz/chunk_size).floor())
+	var local: Vector2 = xz-Vector2(cell)*chunk_size
+	var nearby: Array[Vector2i] = [cell]
+	for dx in [-1,0,1]:
+		for dz in [-1,0,1]:
+			if dx == 0 and dz == 0:
+				continue
+			if (dx == -1 and local.x > 16.0) or (dx == 1 and local.x < chunk_size-16.0) or (dz == -1 and local.y > 16.0) or (dz == 1 and local.y < chunk_size-16.0):
+				continue
+			nearby.append(cell+Vector2i(dx,dz))
+	for tile in nearby:
+		for road: Dictionary in _bridges.get(tile,[]):
 			var a: Vector2 = road["a"]
 			var b: Vector2 = road["b"]
 			var point := Geometry2D.get_closest_point_to_segment(xz,a,b)
@@ -329,3 +354,16 @@ func active_roads() -> Array[Dictionary]:
 		for road: Dictionary in roads:
 			result.append(road)
 	return result
+
+func _bridge_pier(surface: SurfaceTool, point: Vector2, base: float, height: float) -> int:
+	var corners: Array[Vector2] = [Vector2(-1.1,-1.1),Vector2(1.1,-1.1),Vector2(1.1,1.1),Vector2(-1.1,1.1)]
+	for i in corners.size():
+		var a := point+corners[i]
+		var b := point+corners[(i+1)%corners.size()]
+		var normal := (b-a).orthogonal().normalized()
+		for v: Vector3 in [Vector3(a.x,base,a.y),Vector3(b.x,base,b.y),Vector3(a.x,base+height,a.y),
+				Vector3(a.x,base+height,a.y),Vector3(b.x,base,b.y),Vector3(b.x,base+height,b.y)]:
+			surface.set_normal(Vector3(normal.x,0.0,normal.y))
+			surface.set_uv(Vector2(v.x,v.y)/3.0)
+			surface.add_vertex(v)
+	return 24
