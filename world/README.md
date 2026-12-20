@@ -36,3 +36,19 @@ To rebuild in a fresh directory:
 python3 tools/import_osm.py world/data/dhaka_university/source.osm.gz world/generated/dhaka_university --lat 23.733 --lon 90.390 --chunk-m 250 --region-name "Dhaka University / Nilkhet"
 godot --path . res://scenes/map_preview.tscn
 ```
+
+## Bangladesh country extract workflow
+
+Use the public [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh/) (ODbL). The offline tool scans PBF without storing the country XML in RAM, indexes road-way bounds on a 0.25° grid, and extracts any chosen bounded area for the existing importer. The grid is a **candidate coverage index**, not a road mesh, administrative boundary, or connected navigation graph.
+
+```sh
+python3 -m pip install osmium
+mkdir -p world/generated
+curl -fL https://download.geofabrik.de/asia/bangladesh-latest.osm.pbf -o world/generated/bangladesh.osm.pbf
+python3 tools/country_map.py world/generated/bangladesh.osm.pbf world/generated/country_index.json
+python3 tools/country_map.py world/generated/bangladesh.osm.pbf world/generated/region.osm --bbox 90.3865 23.7295 90.3935 23.7365
+python3 tools/import_osm.py world/generated/region.osm world/generated/region --lat 23.733 --lon 90.390 --chunk-m 250
+godot --path . res://scenes/map_preview.tscn -- world/generated/region
+```
+
+Keep the large PBF and generated chunks outside Git. The offline index holds a node-location cache; the game never loads it. Extract small regions on low-memory developer machines. Country-wide contiguous driving still needs region transitions and a distribution strategy; a catalog alone does not implement it.
