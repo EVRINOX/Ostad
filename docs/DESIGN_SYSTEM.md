@@ -1,10 +1,10 @@
 # OSTAD design system
 
 ## Art direction
-Optimized realistic: plausible Bangladeshi architecture, recognizable transport silhouettes, weathered materials, muted concrete, brick, asphalt, galvanized metal and green CNG paint; realistic proportions, natural daylight and haze. Prototype meshes are temporary.
+Optimized realistic: plausible Bangladeshi architecture, recognizable transport silhouettes, weathered materials, muted concrete, brick, asphalt, galvanized metal and green CNG paint; realistic proportions, natural daylight and haze. Legacy scripted prototype vehicles and traffic are prohibited in a release. Use human-authored, commercially licensed vehicle meshes and source-controlled provenance. Never imitate another game's UI or assets.
 
 ## Interface
-Landscape orientation; HUD occupies corners, leaving the driving view clear. 
+Landscape orientation; compact corner instrument and action icons leave the driving view clear. Garage and settings use dismissible panels, with transient feedback and optional hidden HUD. Use distinct icon silhouettes rather than labels for continuous controls. 
 - Ink: #14221F, primary overlay/panel.
 - Paper: #F4F1E7, readable high-contrast text.
 - Green: #26734F, identity and vehicle accents.
@@ -18,11 +18,11 @@ Landscape orientation; HUD occupies corners, leaving the driving view clear.
 Start with Compatibility renderer. Keep PBR materials simple, use shared materials, no expensive real-time reflections. Replace procedural placeholders with measured, atlas-textured original/appropriately licensed models and LOD meshes. Limit dynamic shadows and verify draw calls and frame times on physical low-end Android devices; the initial scene is not a performance benchmark.
 
 ## Pilot visuals
-The real Dhaka pilot uses mapped building footprints, estimated or tagged heights, shared asphalt, concrete facade, rooftop and ground textures (four 256×256 RGB maps), subtle lane markings on wider mapped roads, natural diffuse daylight and a short-range directional shadow. Lane markings, facades, ground and roof appearance are illustrative, not survey data. Models are original beveled Blender meshes: 4,084–6,356 triangles per vehicle and 8–9 material slots.
+The real Dhaka pilot uses mapped building footprints, estimated or tagged heights, shared asphalt, concrete facade, rooftop and ground textures (four 256×256 RGB maps), subtle lane markings on wider mapped roads, natural diffuse daylight and a short-range directional shadow. Lane markings, facades, ground and roof appearance are illustrative, not survey data. Legacy development-only models are scripted beveled Blender meshes: 4,084–6,356 triangles per vehicle and 8–9 material slots.
 
-Balanced uses short-range shadows, 350 m camera distance, full 3D resolution and up to 8 local traffic vehicles. Low is Android's default: no dynamic shadows, 240 m camera distance, 75% 3D resolution and up to 4 NPC vehicles. UI remains full resolution. A procedural daylight sky, textured batched roads and building meshes, indexed meshes, and 25 m terrain grids avoid expensive reflections or per-building materials. Traffic uses three shared MultiMesh batches, not full player-grade models.
+Balanced uses short-range shadows, 350 m camera distance, full 3D resolution and up to 8 local traffic vehicles. Low is an optional performance mode: no dynamic shadows, 240 m camera distance, 75% 3D resolution and up to 4 NPC vehicles. UI remains full resolution. A procedural daylight sky, textured batched roads and building meshes, indexed meshes, and 25 m terrain grids avoid expensive reflections or per-building materials. Traffic uses three shared MultiMesh batches, currently temporary proxies, not approved vehicle appearance. Roadside planting and street lamps share four bounded instanced meshes. Generic storefront textures, shoulder paving and a small contact shadow add context; they are illustrative, not surveyed.
 
-Headless geometry measurements at the bundled initial spawns (excludes player, traffic and HUD):
+Historical 0.2 geometry measurements at the bundled initial spawns (excludes player, traffic and HUD):
 
 | Region | Loaded tiles | Static mesh batches | Triangles | Indexed vertices |
 |---|---:|---:|---:|---:|

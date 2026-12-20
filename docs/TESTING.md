@@ -18,3 +18,19 @@ Run bash tools/build_android.sh after configuring Godot's Android setup. APK det
 4. Try Low and Balanced. Record phone model, Android version, RAM, FPS/frame-time and any crashes or freezes, preferably via Godot profiler/adb logcat.
 
 No real-device frame rate, full-country connected driving, production crash reporting, ads or persistent shift saves have been validated.
+
+## 0.3.0-dev gameplay regression (2026-12-20)
+
+The complete suite passed, including seven Python tests, headless gameplay/ledger/world/render/traffic tests, a real-map route driven with input actions (no vehicle teleport), simulated multi-touch steering and acceleration, and the clean-directory resource pack test. The rider automatically boarded and disembarked, exactly Tk 300 was credited, the inventory opened during the active shift without allowing a vehicle swap, and an early return settled the contract before renting a bus.
+
+World geometry at the initial spawns (excludes vehicles, HUD and instanced roadside scenery):
+
+| Region | Tiles | Batches | Triangles | Vertices |
+|---|---:|---:|---:|---:|
+| Dhaka | 9 | 54 | 12,973 | 17,502 |
+| Padma Bridge | 9 | 27 | 39,163 | 29,010 |
+| Chattogram | 9 | 47 | 58,253 | 90,686 |
+
+The bounded roadside scenery has at most 36 trees and 24 light poles, using four MultiMesh batches. These counts do not imply a certain FPS. The sound assets are synthesized placeholders for engine/road/ambience/horn/brake/boarding/fare; no device listening or visual review has taken place. Local graphical shift persistence is implemented, but real-device restart has not been tested. Rewarded ads remain disconnected. The developer-only fleet and NPC proxies are not approved release assets; see the vehicle-art gate.
+
+Next physical phone checks: verify icon hit targets and simultaneous touch, automatic boarding/dropoff, mute and hide/minimal HUD, each camera, garage access, restart persistence, frame time and audio. Test Balanced and Low rather than assuming a device FPS target.

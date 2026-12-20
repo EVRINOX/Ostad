@@ -10,7 +10,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 
 ## Source map
 - `scenes/main.tscn`, `scripts/main.gd`: rental game orchestration.
-- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller; `scripts/vehicle_catalog.gd` defines selection, prices, physics and model IDs. `assets/vehicles/` holds original GLBs, regenerated through `tools/build_vehicle_assets.py`.
+- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller; `scripts/vehicle_catalog.gd` defines selection, prices, physics and model IDs. `assets/vehicles/` holds legacy scripted placeholder GLBs for developer tests only. Do not generate or ship AI-created vehicles, even for traffic. Replace these with human-authored, license-cleared models and retain author, license, origin and optimization provenance. Read `assets/vehicles/README.md`.
 - `scripts/shift_ledger.gd`: virtual BDT settlement, distance-based fuel and ad reward idempotency.
 - `scripts/hud.gd`: landscape, touch-friendly interface.
 - `tools/import_osm.py`, `scripts/world_stream.gd`, `scenes/map_preview.tscn`: regional geodata conversion and bounded streaming.
@@ -26,4 +26,4 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 - Keep money in integer virtual BDT. A shift can settle only once; charge rewards require a completed verified ad; do not present test reward hooks as a live integration.
 - World data: use licensed, attributable real sources; preserve provenance and map IDs. Never fabricate geographic data or label a synthetic fixture real. Process regional extracts offline, keep nearby tiles bounded, and document approximation limits. OSM does not provide complete building appearance or terrain.
 - Visual direction: optimized realism, original/appropriately licensed assets, consistent dimensions, limited material slots, batched static geometry and LOD when measured. Test on target Android hardware before claiming FPS, RAM or visual quality.
-- Add a focused test for every nontrivial behavior. Verify Godot imports without errors and rerun the full suite. Record design tradeoffs and unfinished work in documentation.
+- Add a focused test for every nontrivial behavior. Verify Godot imports without errors and rerun the full suite. Record design tradeoffs and unfinished work in documentation. Never claim an APK is release-ready if the vehicle-art gate has not been cleared.
