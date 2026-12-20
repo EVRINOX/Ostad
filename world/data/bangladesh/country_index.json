@@ -1,0 +1,2728 @@
+{
+  "version": 1,
+  "source": "bangladesh.osm.pbf",
+  "grid_degrees": 0.25,
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+  "cells": [
+    {
+      "id": "351_98",
+      "bbox": [
+        87.75,
+        24.5,
+        88.0,
+        24.75
+      ],
+      "intersecting_way_bounds": 2
+    },
+    {
+      "id": "351_99",
+      "bbox": [
+        87.75,
+        24.75,
+        88.0,
+        25.0
+      ],
+      "intersecting_way_bounds": 2
+    },
+    {
+      "id": "352_97",
+      "bbox": [
+        88.0,
+        24.25,
+        88.25,
+        24.5
+      ],
+      "intersecting_way_bounds": 9
+    },
+    {
+      "id": "352_98",
+      "bbox": [
+        88.0,
+        24.5,
+        88.25,
+        24.75
+      ],
+      "intersecting_way_bounds": 263
+    },
+    {
+      "id": "352_99",
+      "bbox": [
+        88.0,
+        24.75,
+        88.25,
+        25.0
+      ],
+      "intersecting_way_bounds": 1042
+    },
+    {
+      "id": "352_100",
+      "bbox": [
+        88.0,
+        25.0,
+        88.25,
+        25.25
+      ],
+      "intersecting_way_bounds": 1
+    },
+    {
+      "id": "352_102",
+      "bbox": [
+        88.0,
+        25.5,
+        88.25,
+        25.75
+      ],
+      "intersecting_way_bounds": 5
+    },
+    {
+      "id": "352_103",
+      "bbox": [
+        88.0,
+        25.75,
+        88.25,
+        26.0
+      ],
+      "intersecting_way_bounds": 605
+    },
+    {
+      "id": "352_104",
+      "bbox": [
+        88.0,
+        26.0,
+        88.25,
+        26.25
+      ],
+      "intersecting_way_bounds": 111
+    },
+    {
+      "id": "353_97",
+      "bbox": [
+        88.25,
+        24.25,
+        88.5,
+        24.5
+      ],
+      "intersecting_way_bounds": 80
+    },
+    {
+      "id": "353_98",
+      "bbox": [
+        88.25,
+        24.5,
+        88.5,
+        24.75
+      ],
+      "intersecting_way_bounds": 395
+    },
+    {
+      "id": "353_99",
+      "bbox": [
+        88.25,
+        24.75,
+        88.5,
+        25.0
+      ],
+      "intersecting_way_bounds": 360
+    },
+    {
+      "id": "353_100",
+      "bbox": [
+        88.25,
+        25.0,
+        88.5,
+        25.25
+      ],
+      "intersecting_way_bounds": 324
+    },
+    {
+      "id": "353_102",
+      "bbox": [
+        88.25,
+        25.5,
+        88.5,
+        25.75
+      ],
+      "intersecting_way_bounds": 1288
+    },
+    {
+      "id": "353_103",
+      "bbox": [
+        88.25,
+        25.75,
+        88.5,
+        26.0
+      ],
+      "intersecting_way_bounds": 3873
+    },
+    {
+      "id": "353_104",
+      "bbox": [
+        88.25,
+        26.0,
+        88.5,
+        26.25
+      ],
+      "intersecting_way_bounds": 3074
+    },
+    {
+      "id": "353_105",
+      "bbox": [
+        88.25,
+        26.25,
+        88.5,
+        26.5
+      ],
+      "intersecting_way_bounds": 1774
+    },
+    {
+      "id": "353_106",
+      "bbox": [
+        88.25,
+        26.5,
+        88.5,
+        26.75
+      ],
+      "intersecting_way_bounds": 1121
+    },
+    {
+      "id": "354_92",
+      "bbox": [
+        88.5,
+        23.0,
+        88.75,
+        23.25
+      ],
+      "intersecting_way_bounds": 28
+    },
+    {
+      "id": "354_93",
+      "bbox": [
+        88.5,
+        23.25,
+        88.75,
+        23.5
+      ],
+      "intersecting_way_bounds": 68
+    },
+    {
+      "id": "354_94",
+      "bbox": [
+        88.5,
+        23.5,
+        88.75,
+        23.75
+      ],
+      "intersecting_way_bounds": 1072
+    },
+    {
+      "id": "354_95",
+      "bbox": [
+        88.5,
+        23.75,
+        88.75,
+        24.0
+      ],
+      "intersecting_way_bounds": 1362
+    },
+    {
+      "id": "354_96",
+      "bbox": [
+        88.5,
+        24.0,
+        88.75,
+        24.25
+      ],
+      "intersecting_way_bounds": 77
+    },
+    {
+      "id": "354_97",
+      "bbox": [
+        88.5,
+        24.25,
+        88.75,
+        24.5
+      ],
+      "intersecting_way_bounds": 5224
+    },
+    {
+      "id": "354_98",
+      "bbox": [
+        88.5,
+        24.5,
+        88.75,
+        24.75
+      ],
+      "intersecting_way_bounds": 105
+    },
+    {
+      "id": "354_99",
+      "bbox": [
+        88.5,
+        24.75,
+        88.75,
+        25.0
+      ],
+      "intersecting_way_bounds": 165
+    },
+    {
+      "id": "354_100",
+      "bbox": [
+        88.5,
+        25.0,
+        88.75,
+        25.25
+      ],
+      "intersecting_way_bounds": 773
+    },
+    {
+      "id": "354_101",
+      "bbox": [
+        88.5,
+        25.25,
+        88.75,
+        25.5
+      ],
+      "intersecting_way_bounds": 509
+    },
+    {
+      "id": "354_102",
+      "bbox": [
+        88.5,
+        25.5,
+        88.75,
+        25.75
+      ],
+      "intersecting_way_bounds": 6799
+    },
+    {
+      "id": "354_103",
+      "bbox": [
+        88.5,
+        25.75,
+        88.75,
+        26.0
+      ],
+      "intersecting_way_bounds": 6326
+    },
+    {
+      "id": "354_104",
+      "bbox": [
+        88.5,
+        26.0,
+        88.75,
+        26.25
+      ],
+      "intersecting_way_bounds": 7298
+    },
+    {
+      "id": "354_105",
+      "bbox": [
+        88.5,
+        26.25,
+        88.75,
+        26.5
+      ],
+      "intersecting_way_bounds": 4896
+    },
+    {
+      "id": "354_106",
+      "bbox": [
+        88.5,
+        26.5,
+        88.75,
+        26.75
+      ],
+      "intersecting_way_bounds": 145
+    },
+    {
+      "id": "355_88",
+      "bbox": [
+        88.75,
+        22.0,
+        89.0,
+        22.25
+      ],
+      "intersecting_way_bounds": 1
+    },
+    {
+      "id": "355_89",
+      "bbox": [
+        88.75,
+        22.25,
+        89.0,
+        22.5
+      ],
+      "intersecting_way_bounds": 622
+    },
+    {
+      "id": "355_90",
+      "bbox": [
+        88.75,
+        22.5,
+        89.0,
+        22.75
+      ],
+      "intersecting_way_bounds": 1071
+    },
+    {
+      "id": "355_91",
+      "bbox": [
+        88.75,
+        22.75,
+        89.0,
+        23.0
+      ],
+      "intersecting_way_bounds": 1701
+    },
+    {
+      "id": "355_92",
+      "bbox": [
+        88.75,
+        23.0,
+        89.0,
+        23.25
+      ],
+      "intersecting_way_bounds": 1904
+    },
+    {
+      "id": "355_93",
+      "bbox": [
+        88.75,
+        23.25,
+        89.0,
+        23.5
+      ],
+      "intersecting_way_bounds": 1672
+    },
+    {
+      "id": "355_94",
+      "bbox": [
+        88.75,
+        23.5,
+        89.0,
+        23.75
+      ],
+      "intersecting_way_bounds": 1436
+    },
+    {
+      "id": "355_95",
+      "bbox": [
+        88.75,
+        23.75,
+        89.0,
+        24.0
+      ],
+      "intersecting_way_bounds": 1381
+    },
+    {
+      "id": "355_96",
+      "bbox": [
+        88.75,
+        24.0,
+        89.0,
+        24.25
+      ],
+      "intersecting_way_bounds": 993
+    },
+    {
+      "id": "355_97",
+      "bbox": [
+        88.75,
+        24.25,
+        89.0,
+        24.5
+      ],
+      "intersecting_way_bounds": 948
+    },
+    {
+      "id": "355_98",
+      "bbox": [
+        88.75,
+        24.5,
+        89.0,
+        24.75
+      ],
+      "intersecting_way_bounds": 176
+    },
+    {
+      "id": "355_99",
+      "bbox": [
+        88.75,
+        24.75,
+        89.0,
+        25.0
+      ],
+      "intersecting_way_bounds": 728
+    },
+    {
+      "id": "355_100",
+      "bbox": [
+        88.75,
+        25.0,
+        89.0,
+        25.25
+      ],
+      "intersecting_way_bounds": 1130
+    },
+    {
+      "id": "355_101",
+      "bbox": [
+        88.75,
+        25.25,
+        89.0,
+        25.5
+      ],
+      "intersecting_way_bounds": 3420
+    },
+    {
+      "id": "355_102",
+      "bbox": [
+        88.75,
+        25.5,
+        89.0,
+        25.75
+      ],
+      "intersecting_way_bounds": 5921
+    },
+    {
+      "id": "355_103",
+      "bbox": [
+        88.75,
+        25.75,
+        89.0,
+        26.0
+      ],
+      "intersecting_way_bounds": 6061
+    },
+    {
+      "id": "355_104",
+      "bbox": [
+        88.75,
+        26.0,
+        89.0,
+        26.25
+      ],
+      "intersecting_way_bounds": 5303
+    },
+    {
+      "id": "355_105",
+      "bbox": [
+        88.75,
+        26.25,
+        89.0,
+        26.5
+      ],
+      "intersecting_way_bounds": 1239
+    },
+    {
+      "id": "356_88",
+      "bbox": [
+        89.0,
+        22.0,
+        89.25,
+        22.25
+      ],
+      "intersecting_way_bounds": 406
+    },
+    {
+      "id": "356_89",
+      "bbox": [
+        89.0,
+        22.25,
+        89.25,
+        22.5
+      ],
+      "intersecting_way_bounds": 1332
+    },
+    {
+      "id": "356_90",
+      "bbox": [
+        89.0,
+        22.5,
+        89.25,
+        22.75
+      ],
+      "intersecting_way_bounds": 1714
+    },
+    {
+      "id": "356_91",
+      "bbox": [
+        89.0,
+        22.75,
+        89.25,
+        23.0
+      ],
+      "intersecting_way_bounds": 2248
+    },
+    {
+      "id": "356_92",
+      "bbox": [
+        89.0,
+        23.0,
+        89.25,
+        23.25
+      ],
+      "intersecting_way_bounds": 5099
+    },
+    {
+      "id": "356_93",
+      "bbox": [
+        89.0,
+        23.25,
+        89.25,
+        23.5
+      ],
+      "intersecting_way_bounds": 1811
+    },
+    {
+      "id": "356_94",
+      "bbox": [
+        89.0,
+        23.5,
+        89.25,
+        23.75
+      ],
+      "intersecting_way_bounds": 955
+    },
+    {
+      "id": "356_95",
+      "bbox": [
+        89.0,
+        23.75,
+        89.25,
+        24.0
+      ],
+      "intersecting_way_bounds": 2872
+    },
+    {
+      "id": "356_96",
+      "bbox": [
+        89.0,
+        24.0,
+        89.25,
+        24.25
+      ],
+      "intersecting_way_bounds": 3089
+    },
+    {
+      "id": "356_97",
+      "bbox": [
+        89.0,
+        24.25,
+        89.25,
+        24.5
+      ],
+      "intersecting_way_bounds": 1064
+    },
+    {
+      "id": "356_98",
+      "bbox": [
+        89.0,
+        24.5,
+        89.25,
+        24.75
+      ],
+      "intersecting_way_bounds": 326
+    },
+    {
+      "id": "356_99",
+      "bbox": [
+        89.0,
+        24.75,
+        89.25,
+        25.0
+      ],
+      "intersecting_way_bounds": 509
+    },
+    {
+      "id": "356_100",
+      "bbox": [
+        89.0,
+        25.0,
+        89.25,
+        25.25
+      ],
+      "intersecting_way_bounds": 937
+    },
+    {
+      "id": "356_101",
+      "bbox": [
+        89.0,
+        25.25,
+        89.25,
+        25.5
+      ],
+      "intersecting_way_bounds": 4307
+    },
+    {
+      "id": "356_102",
+      "bbox": [
+        89.0,
+        25.5,
+        89.25,
+        25.75
+      ],
+      "intersecting_way_bounds": 2987
+    },
+    {
+      "id": "356_103",
+      "bbox": [
+        89.0,
+        25.75,
+        89.25,
+        26.0
+      ],
+      "intersecting_way_bounds": 4194
+    },
+    {
+      "id": "356_104",
+      "bbox": [
+        89.0,
+        26.0,
+        89.25,
+        26.25
+      ],
+      "intersecting_way_bounds": 1956
+    },
+    {
+      "id": "356_105",
+      "bbox": [
+        89.0,
+        26.25,
+        89.25,
+        26.5
+      ],
+      "intersecting_way_bounds": 621
+    },
+    {
+      "id": "357_87",
+      "bbox": [
+        89.25,
+        21.75,
+        89.5,
+        22.0
+      ],
+      "intersecting_way_bounds": 7
+    },
+    {
+      "id": "357_88",
+      "bbox": [
+        89.25,
+        22.0,
+        89.5,
+        22.25
+      ],
+      "intersecting_way_bounds": 98
+    },
+    {
+      "id": "357_89",
+      "bbox": [
+        89.25,
+        22.25,
+        89.5,
+        22.5
+      ],
+      "intersecting_way_bounds": 450
+    },
+    {
+      "id": "357_90",
+      "bbox": [
+        89.25,
+        22.5,
+        89.5,
+        22.75
+      ],
+      "intersecting_way_bounds": 1455
+    },
+    {
+      "id": "357_91",
+      "bbox": [
+        89.25,
+        22.75,
+        89.5,
+        23.0
+      ],
+      "intersecting_way_bounds": 2027
+    },
+    {
+      "id": "357_92",
+      "bbox": [
+        89.25,
+        23.0,
+        89.5,
+        23.25
+      ],
+      "intersecting_way_bounds": 2995
+    },
+    {
+      "id": "357_93",
+      "bbox": [
+        89.25,
+        23.25,
+        89.5,
+        23.5
+      ],
+      "intersecting_way_bounds": 2109
+    },
+    {
+      "id": "357_94",
+      "bbox": [
+        89.25,
+        23.5,
+        89.5,
+        23.75
+      ],
+      "intersecting_way_bounds": 791
+    },
+    {
+      "id": "357_95",
+      "bbox": [
+        89.25,
+        23.75,
+        89.5,
+        24.0
+      ],
+      "intersecting_way_bounds": 888
+    },
+    {
+      "id": "357_96",
+      "bbox": [
+        89.25,
+        24.0,
+        89.5,
+        24.25
+      ],
+      "intersecting_way_bounds": 1078
+    },
+    {
+      "id": "357_97",
+      "bbox": [
+        89.25,
+        24.25,
+        89.5,
+        24.5
+      ],
+      "intersecting_way_bounds": 631
+    },
+    {
+      "id": "357_98",
+      "bbox": [
+        89.25,
+        24.5,
+        89.5,
+        24.75
+      ],
+      "intersecting_way_bounds": 950
+    },
+    {
+      "id": "357_99",
+      "bbox": [
+        89.25,
+        24.75,
+        89.5,
+        25.0
+      ],
+      "intersecting_way_bounds": 3244
+    },
+    {
+      "id": "357_100",
+      "bbox": [
+        89.25,
+        25.0,
+        89.5,
+        25.25
+      ],
+      "intersecting_way_bounds": 1177
+    },
+    {
+      "id": "357_101",
+      "bbox": [
+        89.25,
+        25.25,
+        89.5,
+        25.5
+      ],
+      "intersecting_way_bounds": 2440
+    },
+    {
+      "id": "357_102",
+      "bbox": [
+        89.25,
+        25.5,
+        89.5,
+        25.75
+      ],
+      "intersecting_way_bounds": 5172
+    },
+    {
+      "id": "357_103",
+      "bbox": [
+        89.25,
+        25.75,
+        89.5,
+        26.0
+      ],
+      "intersecting_way_bounds": 5327
+    },
+    {
+      "id": "357_104",
+      "bbox": [
+        89.25,
+        26.0,
+        89.5,
+        26.25
+      ],
+      "intersecting_way_bounds": 366
+    },
+    {
+      "id": "358_89",
+      "bbox": [
+        89.5,
+        22.25,
+        89.75,
+        22.5
+      ],
+      "intersecting_way_bounds": 839
+    },
+    {
+      "id": "358_90",
+      "bbox": [
+        89.5,
+        22.5,
+        89.75,
+        22.75
+      ],
+      "intersecting_way_bounds": 2951
+    },
+    {
+      "id": "358_91",
+      "bbox": [
+        89.5,
+        22.75,
+        89.75,
+        23.0
+      ],
+      "intersecting_way_bounds": 6175
+    },
+    {
+      "id": "358_92",
+      "bbox": [
+        89.5,
+        23.0,
+        89.75,
+        23.25
+      ],
+      "intersecting_way_bounds": 2144
+    },
+    {
+      "id": "358_93",
+      "bbox": [
+        89.5,
+        23.25,
+        89.75,
+        23.5
+      ],
+      "intersecting_way_bounds": 1108
+    },
+    {
+      "id": "358_94",
+      "bbox": [
+        89.5,
+        23.5,
+        89.75,
+        23.75
+      ],
+      "intersecting_way_bounds": 1595
+    },
+    {
+      "id": "358_95",
+      "bbox": [
+        89.5,
+        23.75,
+        89.75,
+        24.0
+      ],
+      "intersecting_way_bounds": 1276
+    },
+    {
+      "id": "358_96",
+      "bbox": [
+        89.5,
+        24.0,
+        89.75,
+        24.25
+      ],
+      "intersecting_way_bounds": 1520
+    },
+    {
+      "id": "358_97",
+      "bbox": [
+        89.5,
+        24.25,
+        89.75,
+        24.5
+      ],
+      "intersecting_way_bounds": 2761
+    },
+    {
+      "id": "358_98",
+      "bbox": [
+        89.5,
+        24.5,
+        89.75,
+        24.75
+      ],
+      "intersecting_way_bounds": 421
+    },
+    {
+      "id": "358_99",
+      "bbox": [
+        89.5,
+        24.75,
+        89.75,
+        25.0
+      ],
+      "intersecting_way_bounds": 2332
+    },
+    {
+      "id": "358_100",
+      "bbox": [
+        89.5,
+        25.0,
+        89.75,
+        25.25
+      ],
+      "intersecting_way_bounds": 1319
+    },
+    {
+      "id": "358_101",
+      "bbox": [
+        89.5,
+        25.25,
+        89.75,
+        25.5
+      ],
+      "intersecting_way_bounds": 2416
+    },
+    {
+      "id": "358_102",
+      "bbox": [
+        89.5,
+        25.5,
+        89.75,
+        25.75
+      ],
+      "intersecting_way_bounds": 4382
+    },
+    {
+      "id": "358_103",
+      "bbox": [
+        89.5,
+        25.75,
+        89.75,
+        26.0
+      ],
+      "intersecting_way_bounds": 6922
+    },
+    {
+      "id": "358_104",
+      "bbox": [
+        89.5,
+        26.0,
+        89.75,
+        26.25
+      ],
+      "intersecting_way_bounds": 2966
+    },
+    {
+      "id": "358_105",
+      "bbox": [
+        89.5,
+        26.25,
+        89.75,
+        26.5
+      ],
+      "intersecting_way_bounds": 1
+    },
+    {
+      "id": "359_87",
+      "bbox": [
+        89.75,
+        21.75,
+        90.0,
+        22.0
+      ],
+      "intersecting_way_bounds": 19
+    },
+    {
+      "id": "359_88",
+      "bbox": [
+        89.75,
+        22.0,
+        90.0,
+        22.25
+      ],
+      "intersecting_way_bounds": 675
+    },
+    {
+      "id": "359_89",
+      "bbox": [
+        89.75,
+        22.25,
+        90.0,
+        22.5
+      ],
+      "intersecting_way_bounds": 1332
+    },
+    {
+      "id": "359_90",
+      "bbox": [
+        89.75,
+        22.5,
+        90.0,
+        22.75
+      ],
+      "intersecting_way_bounds": 1465
+    },
+    {
+      "id": "359_91",
+      "bbox": [
+        89.75,
+        22.75,
+        90.0,
+        23.0
+      ],
+      "intersecting_way_bounds": 1384
+    },
+    {
+      "id": "359_92",
+      "bbox": [
+        89.75,
+        23.0,
+        90.0,
+        23.25
+      ],
+      "intersecting_way_bounds": 1065
+    },
+    {
+      "id": "359_93",
+      "bbox": [
+        89.75,
+        23.25,
+        90.0,
+        23.5
+      ],
+      "intersecting_way_bounds": 2050
+    },
+    {
+      "id": "359_94",
+      "bbox": [
+        89.75,
+        23.5,
+        90.0,
+        23.75
+      ],
+      "intersecting_way_bounds": 1998
+    },
+    {
+      "id": "359_95",
+      "bbox": [
+        89.75,
+        23.75,
+        90.0,
+        24.0
+      ],
+      "intersecting_way_bounds": 1257
+    },
+    {
+      "id": "359_96",
+      "bbox": [
+        89.75,
+        24.0,
+        90.0,
+        24.25
+      ],
+      "intersecting_way_bounds": 978
+    },
+    {
+      "id": "359_97",
+      "bbox": [
+        89.75,
+        24.25,
+        90.0,
+        24.5
+      ],
+      "intersecting_way_bounds": 1750
+    },
+    {
+      "id": "359_98",
+      "bbox": [
+        89.75,
+        24.5,
+        90.0,
+        24.75
+      ],
+      "intersecting_way_bounds": 478
+    },
+    {
+      "id": "359_99",
+      "bbox": [
+        89.75,
+        24.75,
+        90.0,
+        25.0
+      ],
+      "intersecting_way_bounds": 2805
+    },
+    {
+      "id": "359_100",
+      "bbox": [
+        89.75,
+        25.0,
+        90.0,
+        25.25
+      ],
+      "intersecting_way_bounds": 1870
+    },
+    {
+      "id": "359_101",
+      "bbox": [
+        89.75,
+        25.25,
+        90.0,
+        25.5
+      ],
+      "intersecting_way_bounds": 612
+    },
+    {
+      "id": "359_102",
+      "bbox": [
+        89.75,
+        25.5,
+        90.0,
+        25.75
+      ],
+      "intersecting_way_bounds": 884
+    },
+    {
+      "id": "359_103",
+      "bbox": [
+        89.75,
+        25.75,
+        90.0,
+        26.0
+      ],
+      "intersecting_way_bounds": 709
+    },
+    {
+      "id": "359_104",
+      "bbox": [
+        89.75,
+        26.0,
+        90.0,
+        26.25
+      ],
+      "intersecting_way_bounds": 625
+    },
+    {
+      "id": "360_87",
+      "bbox": [
+        90.0,
+        21.75,
+        90.25,
+        22.0
+      ],
+      "intersecting_way_bounds": 1536
+    },
+    {
+      "id": "360_88",
+      "bbox": [
+        90.0,
+        22.0,
+        90.25,
+        22.25
+      ],
+      "intersecting_way_bounds": 2869
+    },
+    {
+      "id": "360_89",
+      "bbox": [
+        90.0,
+        22.25,
+        90.25,
+        22.5
+      ],
+      "intersecting_way_bounds": 781
+    },
+    {
+      "id": "360_90",
+      "bbox": [
+        90.0,
+        22.5,
+        90.25,
+        22.75
+      ],
+      "intersecting_way_bounds": 1179
+    },
+    {
+      "id": "360_91",
+      "bbox": [
+        90.0,
+        22.75,
+        90.25,
+        23.0
+      ],
+      "intersecting_way_bounds": 700
+    },
+    {
+      "id": "360_92",
+      "bbox": [
+        90.0,
+        23.0,
+        90.25,
+        23.25
+      ],
+      "intersecting_way_bounds": 1657
+    },
+    {
+      "id": "360_93",
+      "bbox": [
+        90.0,
+        23.25,
+        90.25,
+        23.5
+      ],
+      "intersecting_way_bounds": 2037
+    },
+    {
+      "id": "360_94",
+      "bbox": [
+        90.0,
+        23.5,
+        90.25,
+        23.75
+      ],
+      "intersecting_way_bounds": 2260
+    },
+    {
+      "id": "360_95",
+      "bbox": [
+        90.0,
+        23.75,
+        90.25,
+        24.0
+      ],
+      "intersecting_way_bounds": 5110
+    },
+    {
+      "id": "360_96",
+      "bbox": [
+        90.0,
+        24.0,
+        90.25,
+        24.25
+      ],
+      "intersecting_way_bounds": 3409
+    },
+    {
+      "id": "360_97",
+      "bbox": [
+        90.0,
+        24.25,
+        90.25,
+        24.5
+      ],
+      "intersecting_way_bounds": 609
+    },
+    {
+      "id": "360_98",
+      "bbox": [
+        90.0,
+        24.5,
+        90.25,
+        24.75
+      ],
+      "intersecting_way_bounds": 882
+    },
+    {
+      "id": "360_99",
+      "bbox": [
+        90.0,
+        24.75,
+        90.25,
+        25.0
+      ],
+      "intersecting_way_bounds": 611
+    },
+    {
+      "id": "360_100",
+      "bbox": [
+        90.0,
+        25.0,
+        90.25,
+        25.25
+      ],
+      "intersecting_way_bounds": 455
+    },
+    {
+      "id": "360_101",
+      "bbox": [
+        90.0,
+        25.25,
+        90.25,
+        25.5
+      ],
+      "intersecting_way_bounds": 15
+    },
+    {
+      "id": "361_87",
+      "bbox": [
+        90.25,
+        21.75,
+        90.5,
+        22.0
+      ],
+      "intersecting_way_bounds": 426
+    },
+    {
+      "id": "361_88",
+      "bbox": [
+        90.25,
+        22.0,
+        90.5,
+        22.25
+      ],
+      "intersecting_way_bounds": 1222
+    },
+    {
+      "id": "361_89",
+      "bbox": [
+        90.25,
+        22.25,
+        90.5,
+        22.5
+      ],
+      "intersecting_way_bounds": 3348
+    },
+    {
+      "id": "361_90",
+      "bbox": [
+        90.25,
+        22.5,
+        90.5,
+        22.75
+      ],
+      "intersecting_way_bounds": 4245
+    },
+    {
+      "id": "361_91",
+      "bbox": [
+        90.25,
+        22.75,
+        90.5,
+        23.0
+      ],
+      "intersecting_way_bounds": 867
+    },
+    {
+      "id": "361_92",
+      "bbox": [
+        90.25,
+        23.0,
+        90.5,
+        23.25
+      ],
+      "intersecting_way_bounds": 1125
+    },
+    {
+      "id": "361_93",
+      "bbox": [
+        90.25,
+        23.25,
+        90.5,
+        23.5
+      ],
+      "intersecting_way_bounds": 1839
+    },
+    {
+      "id": "361_94",
+      "bbox": [
+        90.25,
+        23.5,
+        90.5,
+        23.75
+      ],
+      "intersecting_way_bounds": 17513
+    },
+    {
+      "id": "361_95",
+      "bbox": [
+        90.25,
+        23.75,
+        90.5,
+        24.0
+      ],
+      "intersecting_way_bounds": 27707
+    },
+    {
+      "id": "361_96",
+      "bbox": [
+        90.25,
+        24.0,
+        90.5,
+        24.25
+      ],
+      "intersecting_way_bounds": 4796
+    },
+    {
+      "id": "361_97",
+      "bbox": [
+        90.25,
+        24.25,
+        90.5,
+        24.5
+      ],
+      "intersecting_way_bounds": 1760
+    },
+    {
+      "id": "361_98",
+      "bbox": [
+        90.25,
+        24.5,
+        90.5,
+        24.75
+      ],
+      "intersecting_way_bounds": 2194
+    },
+    {
+      "id": "361_99",
+      "bbox": [
+        90.25,
+        24.75,
+        90.5,
+        25.0
+      ],
+      "intersecting_way_bounds": 2224
+    },
+    {
+      "id": "361_100",
+      "bbox": [
+        90.25,
+        25.0,
+        90.5,
+        25.25
+      ],
+      "intersecting_way_bounds": 464
+    },
+    {
+      "id": "362_87",
+      "bbox": [
+        90.5,
+        21.75,
+        90.75,
+        22.0
+      ],
+      "intersecting_way_bounds": 105
+    },
+    {
+      "id": "362_88",
+      "bbox": [
+        90.5,
+        22.0,
+        90.75,
+        22.25
+      ],
+      "intersecting_way_bounds": 567
+    },
+    {
+      "id": "362_89",
+      "bbox": [
+        90.5,
+        22.25,
+        90.75,
+        22.5
+      ],
+      "intersecting_way_bounds": 447
+    },
+    {
+      "id": "362_90",
+      "bbox": [
+        90.5,
+        22.5,
+        90.75,
+        22.75
+      ],
+      "intersecting_way_bounds": 1189
+    },
+    {
+      "id": "362_91",
+      "bbox": [
+        90.5,
+        22.75,
+        90.75,
+        23.0
+      ],
+      "intersecting_way_bounds": 225
+    },
+    {
+      "id": "362_92",
+      "bbox": [
+        90.5,
+        23.0,
+        90.75,
+        23.25
+      ],
+      "intersecting_way_bounds": 1756
+    },
+    {
+      "id": "362_93",
+      "bbox": [
+        90.5,
+        23.25,
+        90.75,
+        23.5
+      ],
+      "intersecting_way_bounds": 2840
+    },
+    {
+      "id": "362_94",
+      "bbox": [
+        90.5,
+        23.5,
+        90.75,
+        23.75
+      ],
+      "intersecting_way_bounds": 5872
+    },
+    {
+      "id": "362_95",
+      "bbox": [
+        90.5,
+        23.75,
+        90.75,
+        24.0
+      ],
+      "intersecting_way_bounds": 7372
+    },
+    {
+      "id": "362_96",
+      "bbox": [
+        90.5,
+        24.0,
+        90.75,
+        24.25
+      ],
+      "intersecting_way_bounds": 2951
+    },
+    {
+      "id": "362_97",
+      "bbox": [
+        90.5,
+        24.25,
+        90.75,
+        24.5
+      ],
+      "intersecting_way_bounds": 1631
+    },
+    {
+      "id": "362_98",
+      "bbox": [
+        90.5,
+        24.5,
+        90.75,
+        24.75
+      ],
+      "intersecting_way_bounds": 1373
+    },
+    {
+      "id": "362_99",
+      "bbox": [
+        90.5,
+        24.75,
+        90.75,
+        25.0
+      ],
+      "intersecting_way_bounds": 3178
+    },
+    {
+      "id": "362_100",
+      "bbox": [
+        90.5,
+        25.0,
+        90.75,
+        25.25
+      ],
+      "intersecting_way_bounds": 2001
+    },
+    {
+      "id": "363_87",
+      "bbox": [
+        90.75,
+        21.75,
+        91.0,
+        22.0
+      ],
+      "intersecting_way_bounds": 6
+    },
+    {
+      "id": "363_88",
+      "bbox": [
+        90.75,
+        22.0,
+        91.0,
+        22.25
+      ],
+      "intersecting_way_bounds": 469
+    },
+    {
+      "id": "363_89",
+      "bbox": [
+        90.75,
+        22.25,
+        91.0,
+        22.5
+      ],
+      "intersecting_way_bounds": 195
+    },
+    {
+      "id": "363_90",
+      "bbox": [
+        90.75,
+        22.5,
+        91.0,
+        22.75
+      ],
+      "intersecting_way_bounds": 122
+    },
+    {
+      "id": "363_91",
+      "bbox": [
+        90.75,
+        22.75,
+        91.0,
+        23.0
+      ],
+      "intersecting_way_bounds": 1343
+    },
+    {
+      "id": "363_92",
+      "bbox": [
+        90.75,
+        23.0,
+        91.0,
+        23.25
+      ],
+      "intersecting_way_bounds": 2451
+    },
+    {
+      "id": "363_93",
+      "bbox": [
+        90.75,
+        23.25,
+        91.0,
+        23.5
+      ],
+      "intersecting_way_bounds": 3976
+    },
+    {
+      "id": "363_94",
+      "bbox": [
+        90.75,
+        23.5,
+        91.0,
+        23.75
+      ],
+      "intersecting_way_bounds": 3239
+    },
+    {
+      "id": "363_95",
+      "bbox": [
+        90.75,
+        23.75,
+        91.0,
+        24.0
+      ],
+      "intersecting_way_bounds": 1835
+    },
+    {
+      "id": "363_96",
+      "bbox": [
+        90.75,
+        24.0,
+        91.0,
+        24.25
+      ],
+      "intersecting_way_bounds": 2616
+    },
+    {
+      "id": "363_97",
+      "bbox": [
+        90.75,
+        24.25,
+        91.0,
+        24.5
+      ],
+      "intersecting_way_bounds": 1692
+    },
+    {
+      "id": "363_98",
+      "bbox": [
+        90.75,
+        24.5,
+        91.0,
+        24.75
+      ],
+      "intersecting_way_bounds": 2506
+    },
+    {
+      "id": "363_99",
+      "bbox": [
+        90.75,
+        24.75,
+        91.0,
+        25.0
+      ],
+      "intersecting_way_bounds": 2530
+    },
+    {
+      "id": "363_100",
+      "bbox": [
+        90.75,
+        25.0,
+        91.0,
+        25.25
+      ],
+      "intersecting_way_bounds": 1113
+    },
+    {
+      "id": "364_88",
+      "bbox": [
+        91.0,
+        22.0,
+        91.25,
+        22.25
+      ],
+      "intersecting_way_bounds": 524
+    },
+    {
+      "id": "364_89",
+      "bbox": [
+        91.0,
+        22.25,
+        91.25,
+        22.5
+      ],
+      "intersecting_way_bounds": 571
+    },
+    {
+      "id": "364_90",
+      "bbox": [
+        91.0,
+        22.5,
+        91.25,
+        22.75
+      ],
+      "intersecting_way_bounds": 1827
+    },
+    {
+      "id": "364_91",
+      "bbox": [
+        91.0,
+        22.75,
+        91.25,
+        23.0
+      ],
+      "intersecting_way_bounds": 4265
+    },
+    {
+      "id": "364_92",
+      "bbox": [
+        91.0,
+        23.0,
+        91.25,
+        23.25
+      ],
+      "intersecting_way_bounds": 4070
+    },
+    {
+      "id": "364_93",
+      "bbox": [
+        91.0,
+        23.25,
+        91.25,
+        23.5
+      ],
+      "intersecting_way_bounds": 6309
+    },
+    {
+      "id": "364_94",
+      "bbox": [
+        91.0,
+        23.5,
+        91.25,
+        23.75
+      ],
+      "intersecting_way_bounds": 3321
+    },
+    {
+      "id": "364_95",
+      "bbox": [
+        91.0,
+        23.75,
+        91.25,
+        24.0
+      ],
+      "intersecting_way_bounds": 3793
+    },
+    {
+      "id": "364_96",
+      "bbox": [
+        91.0,
+        24.0,
+        91.25,
+        24.25
+      ],
+      "intersecting_way_bounds": 1983
+    },
+    {
+      "id": "364_97",
+      "bbox": [
+        91.0,
+        24.25,
+        91.25,
+        24.5
+      ],
+      "intersecting_way_bounds": 318
+    },
+    {
+      "id": "364_98",
+      "bbox": [
+        91.0,
+        24.5,
+        91.25,
+        24.75
+      ],
+      "intersecting_way_bounds": 890
+    },
+    {
+      "id": "364_99",
+      "bbox": [
+        91.0,
+        24.75,
+        91.25,
+        25.0
+      ],
+      "intersecting_way_bounds": 1852
+    },
+    {
+      "id": "364_100",
+      "bbox": [
+        91.0,
+        25.0,
+        91.25,
+        25.25
+      ],
+      "intersecting_way_bounds": 1630
+    },
+    {
+      "id": "365_89",
+      "bbox": [
+        91.25,
+        22.25,
+        91.5,
+        22.5
+      ],
+      "intersecting_way_bounds": 167
+    },
+    {
+      "id": "365_90",
+      "bbox": [
+        91.25,
+        22.5,
+        91.5,
+        22.75
+      ],
+      "intersecting_way_bounds": 276
+    },
+    {
+      "id": "365_91",
+      "bbox": [
+        91.25,
+        22.75,
+        91.5,
+        23.0
+      ],
+      "intersecting_way_bounds": 6470
+    },
+    {
+      "id": "365_92",
+      "bbox": [
+        91.25,
+        23.0,
+        91.5,
+        23.25
+      ],
+      "intersecting_way_bounds": 5122
+    },
+    {
+      "id": "365_93",
+      "bbox": [
+        91.25,
+        23.25,
+        91.5,
+        23.5
+      ],
+      "intersecting_way_bounds": 1121
+    },
+    {
+      "id": "365_94",
+      "bbox": [
+        91.25,
+        23.5,
+        91.5,
+        23.75
+      ],
+      "intersecting_way_bounds": 4
+    },
+    {
+      "id": "365_95",
+      "bbox": [
+        91.25,
+        23.75,
+        91.5,
+        24.0
+      ],
+      "intersecting_way_bounds": 1104
+    },
+    {
+      "id": "365_96",
+      "bbox": [
+        91.25,
+        24.0,
+        91.5,
+        24.25
+      ],
+      "intersecting_way_bounds": 1952
+    },
+    {
+      "id": "365_97",
+      "bbox": [
+        91.25,
+        24.25,
+        91.5,
+        24.5
+      ],
+      "intersecting_way_bounds": 1641
+    },
+    {
+      "id": "365_98",
+      "bbox": [
+        91.25,
+        24.5,
+        91.5,
+        24.75
+      ],
+      "intersecting_way_bounds": 1241
+    },
+    {
+      "id": "365_99",
+      "bbox": [
+        91.25,
+        24.75,
+        91.5,
+        25.0
+      ],
+      "intersecting_way_bounds": 2054
+    },
+    {
+      "id": "365_100",
+      "bbox": [
+        91.25,
+        25.0,
+        91.5,
+        25.25
+      ],
+      "intersecting_way_bounds": 3005
+    },
+    {
+      "id": "366_89",
+      "bbox": [
+        91.5,
+        22.25,
+        91.75,
+        22.5
+      ],
+      "intersecting_way_bounds": 599
+    },
+    {
+      "id": "366_90",
+      "bbox": [
+        91.5,
+        22.5,
+        91.75,
+        22.75
+      ],
+      "intersecting_way_bounds": 2921
+    },
+    {
+      "id": "366_91",
+      "bbox": [
+        91.5,
+        22.75,
+        91.75,
+        23.0
+      ],
+      "intersecting_way_bounds": 4234
+    },
+    {
+      "id": "366_92",
+      "bbox": [
+        91.5,
+        23.0,
+        91.75,
+        23.25
+      ],
+      "intersecting_way_bounds": 465
+    },
+    {
+      "id": "366_96",
+      "bbox": [
+        91.5,
+        24.0,
+        91.75,
+        24.25
+      ],
+      "intersecting_way_bounds": 297
+    },
+    {
+      "id": "366_97",
+      "bbox": [
+        91.5,
+        24.25,
+        91.75,
+        24.5
+      ],
+      "intersecting_way_bounds": 1531
+    },
+    {
+      "id": "366_98",
+      "bbox": [
+        91.5,
+        24.5,
+        91.75,
+        24.75
+      ],
+      "intersecting_way_bounds": 2466
+    },
+    {
+      "id": "366_99",
+      "bbox": [
+        91.5,
+        24.75,
+        91.75,
+        25.0
+      ],
+      "intersecting_way_bounds": 6006
+    },
+    {
+      "id": "366_100",
+      "bbox": [
+        91.5,
+        25.0,
+        91.75,
+        25.25
+      ],
+      "intersecting_way_bounds": 3261
+    },
+    {
+      "id": "367_85",
+      "bbox": [
+        91.75,
+        21.25,
+        92.0,
+        21.5
+      ],
+      "intersecting_way_bounds": 865
+    },
+    {
+      "id": "367_86",
+      "bbox": [
+        91.75,
+        21.5,
+        92.0,
+        21.75
+      ],
+      "intersecting_way_bounds": 536
+    },
+    {
+      "id": "367_87",
+      "bbox": [
+        91.75,
+        21.75,
+        92.0,
+        22.0
+      ],
+      "intersecting_way_bounds": 812
+    },
+    {
+      "id": "367_88",
+      "bbox": [
+        91.75,
+        22.0,
+        92.0,
+        22.25
+      ],
+      "intersecting_way_bounds": 2766
+    },
+    {
+      "id": "367_89",
+      "bbox": [
+        91.75,
+        22.25,
+        92.0,
+        22.5
+      ],
+      "intersecting_way_bounds": 17307
+    },
+    {
+      "id": "367_90",
+      "bbox": [
+        91.75,
+        22.5,
+        92.0,
+        22.75
+      ],
+      "intersecting_way_bounds": 3778
+    },
+    {
+      "id": "367_91",
+      "bbox": [
+        91.75,
+        22.75,
+        92.0,
+        23.0
+      ],
+      "intersecting_way_bounds": 471
+    },
+    {
+      "id": "367_92",
+      "bbox": [
+        91.75,
+        23.0,
+        92.0,
+        23.25
+      ],
+      "intersecting_way_bounds": 752
+    },
+    {
+      "id": "367_93",
+      "bbox": [
+        91.75,
+        23.25,
+        92.0,
+        23.5
+      ],
+      "intersecting_way_bounds": 118
+    },
+    {
+      "id": "367_94",
+      "bbox": [
+        91.75,
+        23.5,
+        92.0,
+        23.75
+      ],
+      "intersecting_way_bounds": 6
+    },
+    {
+      "id": "367_96",
+      "bbox": [
+        91.75,
+        24.0,
+        92.0,
+        24.25
+      ],
+      "intersecting_way_bounds": 23
+    },
+    {
+      "id": "367_97",
+      "bbox": [
+        91.75,
+        24.25,
+        92.0,
+        24.5
+      ],
+      "intersecting_way_bounds": 1280
+    },
+    {
+      "id": "367_98",
+      "bbox": [
+        91.75,
+        24.5,
+        92.0,
+        24.75
+      ],
+      "intersecting_way_bounds": 2648
+    },
+    {
+      "id": "367_99",
+      "bbox": [
+        91.75,
+        24.75,
+        92.0,
+        25.0
+      ],
+      "intersecting_way_bounds": 9292
+    },
+    {
+      "id": "367_100",
+      "bbox": [
+        91.75,
+        25.0,
+        92.0,
+        25.25
+      ],
+      "intersecting_way_bounds": 2335
+    },
+    {
+      "id": "368_83",
+      "bbox": [
+        92.0,
+        20.75,
+        92.25,
+        21.0
+      ],
+      "intersecting_way_bounds": 263
+    },
+    {
+      "id": "368_84",
+      "bbox": [
+        92.0,
+        21.0,
+        92.25,
+        21.25
+      ],
+      "intersecting_way_bounds": 2350
+    },
+    {
+      "id": "368_85",
+      "bbox": [
+        92.0,
+        21.25,
+        92.25,
+        21.5
+      ],
+      "intersecting_way_bounds": 4264
+    },
+    {
+      "id": "368_86",
+      "bbox": [
+        92.0,
+        21.5,
+        92.25,
+        21.75
+      ],
+      "intersecting_way_bounds": 1993
+    },
+    {
+      "id": "368_87",
+      "bbox": [
+        92.0,
+        21.75,
+        92.25,
+        22.0
+      ],
+      "intersecting_way_bounds": 1335
+    },
+    {
+      "id": "368_88",
+      "bbox": [
+        92.0,
+        22.0,
+        92.25,
+        22.25
+      ],
+      "intersecting_way_bounds": 2760
+    },
+    {
+      "id": "368_89",
+      "bbox": [
+        92.0,
+        22.25,
+        92.25,
+        22.5
+      ],
+      "intersecting_way_bounds": 1584
+    },
+    {
+      "id": "368_90",
+      "bbox": [
+        92.0,
+        22.5,
+        92.25,
+        22.75
+      ],
+      "intersecting_way_bounds": 983
+    },
+    {
+      "id": "368_91",
+      "bbox": [
+        92.0,
+        22.75,
+        92.25,
+        23.0
+      ],
+      "intersecting_way_bounds": 225
+    },
+    {
+      "id": "368_92",
+      "bbox": [
+        92.0,
+        23.0,
+        92.25,
+        23.25
+      ],
+      "intersecting_way_bounds": 492
+    },
+    {
+      "id": "368_93",
+      "bbox": [
+        92.0,
+        23.25,
+        92.25,
+        23.5
+      ],
+      "intersecting_way_bounds": 40
+    },
+    {
+      "id": "368_94",
+      "bbox": [
+        92.0,
+        23.5,
+        92.25,
+        23.75
+      ],
+      "intersecting_way_bounds": 11
+    },
+    {
+      "id": "368_95",
+      "bbox": [
+        92.0,
+        23.75,
+        92.25,
+        24.0
+      ],
+      "intersecting_way_bounds": 7
+    },
+    {
+      "id": "368_97",
+      "bbox": [
+        92.0,
+        24.25,
+        92.25,
+        24.5
+      ],
+      "intersecting_way_bounds": 121
+    },
+    {
+      "id": "368_98",
+      "bbox": [
+        92.0,
+        24.5,
+        92.25,
+        24.75
+      ],
+      "intersecting_way_bounds": 622
+    },
+    {
+      "id": "368_99",
+      "bbox": [
+        92.0,
+        24.75,
+        92.25,
+        25.0
+      ],
+      "intersecting_way_bounds": 4491
+    },
+    {
+      "id": "368_100",
+      "bbox": [
+        92.0,
+        25.0,
+        92.25,
+        25.25
+      ],
+      "intersecting_way_bounds": 2161
+    },
+    {
+      "id": "369_82",
+      "bbox": [
+        92.25,
+        20.5,
+        92.5,
+        20.75
+      ],
+      "intersecting_way_bounds": 58
+    },
+    {
+      "id": "369_83",
+      "bbox": [
+        92.25,
+        20.75,
+        92.5,
+        21.0
+      ],
+      "intersecting_way_bounds": 1021
+    },
+    {
+      "id": "369_84",
+      "bbox": [
+        92.25,
+        21.0,
+        92.5,
+        21.25
+      ],
+      "intersecting_way_bounds": 68
+    },
+    {
+      "id": "369_85",
+      "bbox": [
+        92.25,
+        21.25,
+        92.5,
+        21.5
+      ],
+      "intersecting_way_bounds": 95
+    },
+    {
+      "id": "369_86",
+      "bbox": [
+        92.25,
+        21.5,
+        92.5,
+        21.75
+      ],
+      "intersecting_way_bounds": 423
+    },
+    {
+      "id": "369_87",
+      "bbox": [
+        92.25,
+        21.75,
+        92.5,
+        22.0
+      ],
+      "intersecting_way_bounds": 91
+    },
+    {
+      "id": "369_88",
+      "bbox": [
+        92.25,
+        22.0,
+        92.5,
+        22.25
+      ],
+      "intersecting_way_bounds": 107
+    },
+    {
+      "id": "369_89",
+      "bbox": [
+        92.25,
+        22.25,
+        92.5,
+        22.5
+      ],
+      "intersecting_way_bounds": 37
+    },
+    {
+      "id": "369_90",
+      "bbox": [
+        92.25,
+        22.5,
+        92.5,
+        22.75
+      ],
+      "intersecting_way_bounds": 41
+    },
+    {
+      "id": "369_91",
+      "bbox": [
+        92.25,
+        22.75,
+        92.5,
+        23.0
+      ],
+      "intersecting_way_bounds": 255
+    },
+    {
+      "id": "369_92",
+      "bbox": [
+        92.25,
+        23.0,
+        92.5,
+        23.25
+      ],
+      "intersecting_way_bounds": 151
+    },
+    {
+      "id": "369_93",
+      "bbox": [
+        92.25,
+        23.25,
+        92.5,
+        23.5
+      ],
+      "intersecting_way_bounds": 81
+    },
+    {
+      "id": "369_94",
+      "bbox": [
+        92.25,
+        23.5,
+        92.5,
+        23.75
+      ],
+      "intersecting_way_bounds": 9
+    },
+    {
+      "id": "369_95",
+      "bbox": [
+        92.25,
+        23.75,
+        92.5,
+        24.0
+      ],
+      "intersecting_way_bounds": 3
+    },
+    {
+      "id": "369_96",
+      "bbox": [
+        92.25,
+        24.0,
+        92.5,
+        24.25
+      ],
+      "intersecting_way_bounds": 1
+    },
+    {
+      "id": "369_98",
+      "bbox": [
+        92.25,
+        24.5,
+        92.5,
+        24.75
+      ],
+      "intersecting_way_bounds": 45
+    },
+    {
+      "id": "369_99",
+      "bbox": [
+        92.25,
+        24.75,
+        92.5,
+        25.0
+      ],
+      "intersecting_way_bounds": 2167
+    },
+    {
+      "id": "369_100",
+      "bbox": [
+        92.25,
+        25.0,
+        92.5,
+        25.25
+      ],
+      "intersecting_way_bounds": 1014
+    },
+    {
+      "id": "370_84",
+      "bbox": [
+        92.5,
+        21.0,
+        92.75,
+        21.25
+      ],
+      "intersecting_way_bounds": 2
+    },
+    {
+      "id": "370_85",
+      "bbox": [
+        92.5,
+        21.25,
+        92.75,
+        21.5
+      ],
+      "intersecting_way_bounds": 14
+    },
+    {
+      "id": "370_86",
+      "bbox": [
+        92.5,
+        21.5,
+        92.75,
+        21.75
+      ],
+      "intersecting_way_bounds": 4
+    },
+    {
+      "id": "370_87",
+      "bbox": [
+        92.5,
+        21.75,
+        92.75,
+        22.0
+      ],
+      "intersecting_way_bounds": 16
+    },
+    {
+      "id": "370_88",
+      "bbox": [
+        92.5,
+        22.0,
+        92.75,
+        22.25
+      ],
+      "intersecting_way_bounds": 13
+    },
+    {
+      "id": "370_89",
+      "bbox": [
+        92.5,
+        22.25,
+        92.75,
+        22.5
+      ],
+      "intersecting_way_bounds": 4
+    },
+    {
+      "id": "370_90",
+      "bbox": [
+        92.5,
+        22.5,
+        92.75,
+        22.75
+      ],
+      "intersecting_way_bounds": 36
+    },
+    {
+      "id": "370_91",
+      "bbox": [
+        92.5,
+        22.75,
+        92.75,
+        23.0
+      ],
+      "intersecting_way_bounds": 21
+    },
+    {
+      "id": "370_99",
+      "bbox": [
+        92.5,
+        24.75,
+        92.75,
+        25.0
+      ],
+      "intersecting_way_bounds": 25
+    }
+  ]
+}
