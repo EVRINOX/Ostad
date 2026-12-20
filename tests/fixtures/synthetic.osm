@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fabricated coordinates near central Bangladesh; NOT surveyed or downloaded OSM geometry. -->
+<osm version="0.6" generator="OSTAD test">
+  <node id="1" lat="23.7000" lon="90.396"/>
+  <node id="2" lat="23.7000" lon="90.412"/>
+  <node id="3" lat="23.7050" lon="90.412"/>
+  <node id="4" lat="23.7050" lon="90.396"/>
+  <way id="100"><nd ref="1"/><nd ref="2"/><nd ref="3"/><tag k="highway" v="primary"/></way>
+  <way id="101"><nd ref="3"/><nd ref="4"/><tag k="highway" v="residential"/></way>
+  <way id="102"><nd ref="1"/><nd ref="4"/><tag k="highway" v="footway"/></way>
+</osm>

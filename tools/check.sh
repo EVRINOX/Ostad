@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+godot --headless --editor --path . --import --quit
+godot --headless --path . --script res://tests/smoke.gd
+godot --headless --path . --script res://tests/ledger_test.gd
+python3 -m unittest discover -s tests -p 'test_*.py'
+# The fixture directory is a disposable test-only output; preserve developer data.
+fixture_dir="$(mktemp -d)"
+trap 'rm -rf "$fixture_dir"' EXIT
+python3 tools/import_osm.py tests/fixtures/synthetic.osm "$fixture_dir" --lat 23.7 --lon 90.4 --synthetic
+godot --headless --path . --script res://tests/world_test.gd -- "$fixture_dir"

@@ -34,7 +34,7 @@ func _process(_delta: float) -> void:
 		action_label = "RENT CNG"
 		enabled = true
 		destination = GARAGE
-	elif near_garage and not passenger_onboard:
+	elif near_garage and not passenger_onboard and (shift.can_settle() or shift.remaining_charge() < 1.0):
 		task = "Garage · return or recharge"
 		action_label = "RETURN CNG" if shift.can_settle() else "RECHARGE"
 		enabled = true
