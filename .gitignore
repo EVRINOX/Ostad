@@ -1,0 +1,10 @@
+.godot/
+.import/
+*.apk
+*.aab
+*.pck
+*.zip
+.DS_Store
+*.tmp
+__pycache__/
+world/generated/

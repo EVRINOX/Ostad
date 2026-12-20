@@ -2,6 +2,15 @@
 
 Android-first Bangladesh driving and transport-business simulator built with **Godot 4 and GDScript**.
 
-Development is staged: playable driving loop first, then validated real-geography imports, chunk streaming, authentic vehicle art, and the full Bangladesh world. The prototype is not a finished geographic replica.
+## Play the prototype
+Open `project.godot` in Godot 4.8 and press F5. On desktop, use WASD or arrow keys; on a touchscreen use the four on-screen controls. The starter CNG can accelerate, steer and brake on a bounded test street.
 
-See the project documentation as milestones land.
+Run checks:
+```sh
+godot --headless --editor --path . --import --quit
+godot --headless --path . --script res://tests/smoke.gd
+```
+
+The street and CNG are original, procedural placeholder assets, not actual Bangladesh GIS or final realistic models. Android Compatibility rendering is the baseline. No APK/device performance has been validated yet.
+
+See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
