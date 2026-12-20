@@ -10,6 +10,7 @@ signal return_requested
 signal low_graphics_requested(enabled: bool)
 
 var info: Label
+var attribution_label: Label
 var action_button: Button
 var vehicle_picker: OptionButton
 var return_button: Button
@@ -35,6 +36,10 @@ func _ready() -> void:
 	info.add_theme_color_override("font_color", PAPER)
 	info.add_theme_font_size_override("font_size", 23)
 	content.add_child(info)
+	attribution_label = Label.new()
+	attribution_label.add_theme_font_size_override("font_size",15)
+	attribution_label.add_theme_color_override("font_color",PAPER)
+	content.add_child(attribution_label)
 	vehicle_picker = OptionButton.new()
 	vehicle_picker.custom_minimum_size = Vector2(280,48)
 	vehicle_picker.add_theme_font_size_override("font_size",20)
@@ -102,8 +107,8 @@ func update_stats(speed: float, distance: float, shift: ShiftLedger, task: Strin
 		region_label, roundi(absf(speed) * 3.6), distance/1000.0, roundi(shift.remaining_charge()*100.0),
 		shift.day, shift.wallet_bdt, shift.fares_bdt, shift.rent_bdt if shift.active else 0,
 		task, roundi(target_m), heading, message]
-	if not attribution.is_empty():
-		info.text += "\n© OpenStreetMap contributors · ODbL"
+	attribution_label.text = attribution
+	attribution_label.visible = not attribution.is_empty()
 	vehicle_picker.visible = not shift.active
 	return_button.visible = shift.active and can_return
 	return_button.text = "CONTINUE JOBS" if returning else "GO TO GARAGE"
@@ -114,8 +119,10 @@ func update_preview(speed: float, distance: float, source: String, attribution: 
 	action_button.hide()
 	vehicle_picker.hide()
 	return_button.hide()
-	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s\n%s" % [
-		roundi(absf(speed)*3.6), distance/1000.0, count, source, attribution]
+	attribution_label.text = attribution
+	attribution_label.visible = not attribution.is_empty()
+	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s" % [
+		roundi(absf(speed)*3.6), distance/1000.0, count, source]
 
 func _toggle_graphics() -> void:
 	_low_graphics = not _low_graphics

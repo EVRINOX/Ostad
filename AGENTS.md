@@ -5,7 +5,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 ## Start here
 - Read `README.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, and `world/README.md`.
 - Open `project.godot` in Godot 4.8; F5 opens the real Dhaka pilot rental game. `scenes/test_street.tscn` is the synthetic developer-only scene. The regional driving scene is `scenes/map_preview.tscn`.
-- Before and after changing code, run `bash tools/check.sh` (Godot CLI + Python 3, no third-party Python deps).
+- Before and after changing code, run `bash tools/check.sh` (includes a packed-resource boot check) (Godot CLI + Python 3, no third-party Python deps).
 - Branch from the latest `main`; keep each milestone in one logical commit. Do not commit a failing test, editor caches, secrets, export signing keys, raw country-size GIS extracts or generated map caches.
 
 ## Source map

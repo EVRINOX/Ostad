@@ -19,3 +19,15 @@ The experimental regional OSM-road importer and bounded chunk renderer are docum
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
 
 Developers: read [AGENTS.md](AGENTS.md) before making changes.
+
+## Android packaging
+The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging, **not** a signed APK or Android device performance.
+
+Install matching Godot export templates, Android SDK and a compatible JDK, configure Godot's Android SDK/JDK paths and create a local debug keystore. Then use Project > Export > Android, or:
+
+```sh
+mkdir -p build
+godot --headless --path . --export-debug Android build/ostad-debug.apk
+```
+
+Do not commit signing credentials. Before distributing the game, fulfill ODbL attribution and derived-database availability requirements; see the data provenance in `world/data/dhaka_university/README.md`.
