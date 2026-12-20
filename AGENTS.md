@@ -1,0 +1,25 @@
+# OSTAD — developer and agent guide
+
+Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Compatibility renderer). Keep the core playable on lower-end Android devices; prefer small vertical slices to speculative systems.
+
+## Start here
+- Read `README.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, and `world/README.md`.
+- Open `project.godot` in Godot 4.8; F5 opens the rental prototype. The regional driving scene is `scenes/map_preview.tscn`.
+- Before and after changing code, run `bash tools/check.sh` (Godot CLI + Python 3, no third-party Python deps).
+- Branch from the latest `main`; keep each milestone in one logical commit. Do not commit a failing test, editor caches, secrets, export signing keys, raw country-size GIS extracts or generated map caches.
+
+## Source map
+- `scenes/main.tscn`, `scripts/main.gd`: rental game orchestration.
+- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller.
+- `scripts/shift_ledger.gd`: virtual BDT settlement, distance-based fuel and ad reward idempotency.
+- `scripts/hud.gd`: landscape, touch-friendly interface.
+- `tools/import_osm.py`, `scripts/world_stream.gd`, `scenes/map_preview.tscn`: regional geodata conversion and bounded streaming.
+- `tests/`: headless behavior tests and synthetic-only fixtures; label real-data tests separately.
+
+## Engineering rules
+- Ponytail approach: reuse Godot primitives and existing modules; choose the minimum complete solution. No plugins, services, frameworks or extra layers without a measured need.
+- Use typed GDScript (tabs), explicit signals, and scene/resource composition. Keep gameplay logic out of rendering and UI. Use input actions; never assume a keyboard.
+- Keep money in integer virtual BDT. A shift can settle only once; charge rewards require a completed verified ad; do not present test reward hooks as a live integration.
+- World data: use licensed, attributable real sources; preserve provenance and map IDs. Never fabricate geographic data or label a synthetic fixture real. Process regional extracts offline, keep nearby tiles bounded, and document approximation limits. OSM does not provide complete building appearance or terrain.
+- Visual direction: optimized realism, original/appropriately licensed assets, consistent dimensions, limited material slots, batched static geometry and LOD when measured. Test on target Android hardware before claiming FPS, RAM or visual quality.
+- Add a focused test for every nontrivial behavior. Verify Godot imports without errors and rerun the full suite. Record design tradeoffs and unfinished work in documentation.

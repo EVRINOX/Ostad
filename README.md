@@ -17,3 +17,5 @@ The street and CNG are original, procedural placeholder assets, not actual Bangl
 The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). A separate drivable road preview reuses the CNG controller; the rental scene remains separate.
 
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
+
+Developers: read [AGENTS.md](AGENTS.md) before making changes.
