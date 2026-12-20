@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cyh87itb5xd85"
-path="res://.godot/imported/electric_sedan.glb-338179a4f597b39574455bdd0e5e75b6.scn"
+uid="uid://c03ydt733rnm2"
+path="res://.godot/imported/dump_truck.glb-d101aa159f6ad75e831912be62deda01.scn"
 
 [deps]
 
-source_file="res://assets/vehicles/electric_sedan.glb"
-dest_files=["res://.godot/imported/electric_sedan.glb-338179a4f597b39574455bdd0e5e75b6.scn"]
+source_file="res://assets/vehicles/dump_truck.glb"
+dest_files=["res://.godot/imported/dump_truck.glb-d101aa159f6ad75e831912be62deda01.scn"]
 
 [params]
 

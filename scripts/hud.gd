@@ -269,6 +269,18 @@ func _build_settings() -> void:
 	column.add_child(minimal)
 	var credit := _label("Map: OpenStreetMap contributors\nElevation: Mapzen / AWS Terrain Tiles",14)
 	column.add_child(credit)
+	var credits_button := _button("Model credits",Vector2(290,48))
+	column.add_child(credits_button)
+	var credits := AcceptDialog.new()
+	credits.title = "Third-party 3D model credits"
+	var document := RichTextLabel.new()
+	document.custom_minimum_size = Vector2(796,420)
+	document.text = FileAccess.get_file_as_string("res://assets/ATTRIBUTION.txt")
+	document.scroll_active = true
+	document.selection_enabled = true
+	credits.add_child(document)
+	add_child(credits)
+	credits_button.pressed.connect(func(): credits.popup_centered(Vector2i(860,520)))
 	_settings.hide()
 
 func _inspect_vehicle(id: String) -> void:

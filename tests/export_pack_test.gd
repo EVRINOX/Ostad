@@ -6,11 +6,13 @@ func _run() -> void:
 	root.add_child(scene)
 	assert(scene.stream.region_name == "Dhaka University / Nilkhet")
 	assert(scene.stream.loaded_count()>0)
-	for id in ["cng","laguna","pickup","bus","electric_sedan"]:
-		assert(scene.player.configure_vehicle(id))
+	assert(FileAccess.file_exists("res://assets/ATTRIBUTION.txt"))
+	assert(FileAccess.get_file_as_string("res://assets/ATTRIBUTION.txt").contains("asrafullislamsiam"))
+	for profile in VehicleCatalog.VEHICLES:
+		assert(scene.player.configure_vehicle(profile["id"]))
 	for folder in ["padma_bridge","chattogram"]:
 		assert(scene.stream.open_region("res://world/regions/"+folder))
 		scene.stream.update_center(scene.stream.spawn_xz)
 		assert(scene.stream.terrain.available() and scene.stream.loaded_count()>0)
-	print("PASS: exported resource pack boots all three real maps and five development vehicle assets")
+	print("PASS: exported resource pack boots all three real maps and three licensed vehicle assets and credits")
 	quit()

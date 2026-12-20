@@ -1,0 +1,63 @@
+OSTAD — third-party 3D model credits
+The following models were supplied by the project owner and adapted (mesh reduction, texture resizing, scale/orientation, CNG atlas, NPC pose). All are attributed under CC BY 4.0.
+
+Model Information:
+* title:	20 NPC Characters Pack - Lowpoly
+* source:	https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4
+* author:	ANTISEMITIC (https://sketchfab.com/antisemitic)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "20 NPC Characters Pack - Lowpoly" (https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4) by ANTISEMITIC (https://sketchfab.com/antisemitic) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	Bus
+* source:	https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a
+* author:	businessyuen (https://sketchfab.com/businessyuen)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Bus" (https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a) by businessyuen (https://sketchfab.com/businessyuen) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	CNG
+* source:	https://sketchfab.com/3d-models/cng-011baf8efab94b37988e16756951a2b1
+* author:	asrafullislamsiam (https://sketchfab.com/asrafullislamsiam)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "CNG" (https://sketchfab.com/3d-models/cng-011baf8efab94b37988e16756951a2b1) by asrafullislamsiam (https://sketchfab.com/asrafullislamsiam) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	Floating Garden Bus Shelter
+* source:	https://sketchfab.com/3d-models/floating-garden-bus-shelter-cfdb4751ca884832bdc82977a9d4822f
+* author:	kruchu (https://sketchfab.com/kruchu)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Floating Garden Bus Shelter" (https://sketchfab.com/3d-models/floating-garden-bus-shelter-cfdb4751ca884832bdc82977a9d4822f) by kruchu (https://sketchfab.com/kruchu) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	Tatra 815 dump truck
+* source:	https://sketchfab.com/3d-models/tatra-815-dump-truck-726508572966462d9a065120ef5ec129
+* author:	Randonavt (https://sketchfab.com/Randonavt)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Tatra 815 dump truck" (https://sketchfab.com/3d-models/tatra-815-dump-truck-726508572966462d9a065120ef5ec129) by Randonavt (https://sketchfab.com/Randonavt) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+

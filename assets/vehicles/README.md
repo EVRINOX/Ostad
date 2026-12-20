@@ -1,32 +1,24 @@
-# Legacy developer-only placeholders
+# Owner-supplied model sources (0.4)
 
-Five unbranded temporary 3D models generated through `tools/build_vehicle_assets.py` using Blender 4.3.2: CNG, Laguna, pickup, local bus and electric sedan. No third-party model meshes, logos or textures; the EV is a generic design, not a licensed Tesla model.
+The supplied archive `license.txt` files identify all five models as CC BY 4.0 and permit commercial use with attribution. Exact source/author URLs and license text are in [ATTRIBUTION.txt](../ATTRIBUTION.txt), included in the game through Settings > Model credits. Raw archives remain with the owner. Optimized GLBs are adapted source artwork, not generated replacement vehicles.
 
-Historical reproduction command (not for new production assets):
+| Model | Original triangles | Optimized triangles | Materials |
+|---|---:|---:|---:|
+| CNG (asrafullislamsiam) | 271,288 including stray trees | 19,205 | 2 |
+| Traffic CNG | Same source | 2,499 | 2 |
+| Bus (businessyuen) | 6,094 | 6,094 | 1 |
+| Tatra 815 (Randonavt) | 235,253 | 16,603 | 25 |
+| Bus shelter (kruchu) | 2,752 | 2,752 | 6 |
+| NPC pack (ANTISEMITIC, source username) | 215,344 across 20 | ~2,200 each, 4 retained | 1 each |
 
-```sh
-blender -b --factory-startup -t 2 --python tools/build_vehicle_assets.py
-```
+The player vehicles have meter-normalized, ground-aligned geometry, forward axis -Z, and catalog collision dimensions. Optimization changed scale/orientation, removed unrelated CNG tree geometry, reduced triangles, atlased opaque CNG colors, tinted CNG glass, and resized embedded textures (typically 512px, 256px normals; 2048px player CNG atlas). Four NPC meshes are posed from the source T-pose. They are static, not skeletal animated; wheels are not independently animated. The supplied bus and truck are not verified replicas of Bangladesh-specific fleets. The shelter is illustrative, not a surveyed structure.
 
-| Vehicle | Triangles | Material slots |
-| --- | ---: | ---: |
-| CNG | 4,084 | 8 |
-| Laguna | 6,356 | 8 |
-| Pickup | 5,060 | 8 |
-| Bus | 5,568 | 9 |
-| EV sedan | 4,524 | 8 |
+The project owner requested these assets for now. Laguna, pickup and electric sedan are unavailable; don't recreate those with generated meshes. Legacy saved rentals for retired vehicles close without charging rent; earned virtual fares are preserved.
 
-The geometry is joined into one mesh per vehicle with shared material categories and small beveled edges. This is a first visual pass, not completed production-realistic art. No LOD tiers, animated wheels, interior, final texture atlas, damage or brand likeness are implemented. Profile dimensions and prices are gameplay assumptions.
+Reproducible asset conversion:
+1. Extract the five supplied archives into an external directory with their base filenames as folders.
+2. Run `blender -b -t 4 --python tools/import_artist_assets.py -- /path/to/unpacked` from project root.
+3. Run `python3 tools/resize_asset_textures.py` (Pillow).
+4. Godot import, `bash tools/check.sh`, visual and real-device QA. The generated asset stats are in [artist_asset_stats.json](../artist_asset_stats.json).
 
-
-## Release asset gate
-
-The owner explicitly requires realistic human-authored vehicles, not AI-generated or script-built substitutes. Existing placeholder meshes and NPC proxy art are retained ONLY to keep gameplay development and tests working. Do not publish or distribute an APK with them without explicit permission for an internal test. The Android build script requires a deliberate test-only opt-in while this gate is open.
-
-For **each** of the CNG, Laguna, pickup, bus, electric sedan and traffic vehicle models:
-- Obtain the source model or GLB/FBX from its human artist or a licensed library; check authenticity, commercial usage, derivative/optimization rights and repository redistribution rights separately. Retain author, model URL, license, date accessed, attribution and proof in the asset manifest. Do not commit paid/raw models to a public repository unless redistribution is permitted.
-- Match Bangladeshi vehicle proportions and actual references. Use correct wheels, glass, headlights, permits/plates and bodywork; no copied logos, copyrighted simulator assets or photorealism promises.
-- Retopologize/bake manually from the licensed mesh as needed, with sensible LODs, separated wheels, correct scale in meters, +Y up and front towards -Z. Target about 8k–15k triangles for the hero mesh and lower NPC LODs; verify on Android rather than enforce a speculative absolute budget.
-- Verify visual quality, collision, wheel placement and shading in game. Keep original/source files and licensing information independent of export artifacts.
-
-Candidate (not downloaded or incorporated): [CNG by asrafullislamsiam](https://sketchfab.com/3d-models/cng-011baf8efab94b37988e16756951a2b1), CC BY, artist says modeled in Blender/Substance Painter. The published mesh is ~271k triangles and lacks rear indicator textures; it needs optimization and asset QA. Sketchfab download requires a signed-in account. No Laguna, pickup, bus or EV model is yet approved.
+No production release or FPS claim until device testing. For additional assets, preserve artist/source/license/changes in credits and use actual vehicle reference dimensions; do not commit paid/restricted assets.

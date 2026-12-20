@@ -7,10 +7,14 @@ var _trunks: MultiMesh
 var _leaves: MultiMesh
 var _poles: MultiMesh
 var _heads: MultiMesh
+var _shelter: Node3D
 var _center := Vector2(INF,INF)
 var _greens: Array[Color] = [Color("#637a41"),Color("#4b723f"),Color("#75864b"),Color("#45643a")]
 
 func _ready() -> void:
+	_shelter = preload("res://assets/scenery/bus_shelter.glb").instantiate() as Node3D
+	add_child(_shelter)
+	_shelter.hide()
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.13
 	trunk.bottom_radius = 0.22
@@ -52,6 +56,8 @@ func _batch(mesh: Mesh, count: int, tint: Color, colors: bool) -> MultiMesh:
 	return instances
 
 func reset() -> void:
+	if _shelter != null:
+		_shelter.hide()
 	_center = Vector2(INF,INF)
 	for mesh in [_trunks,_leaves,_poles,_heads]:
 		if mesh != null:
@@ -90,8 +96,26 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 				if bounds.has_area() and not bounds.has_point(point):
 					continue
 				if not terrain.is_water(point) and point.distance_to(center)<170.0:
-					candidates.append({"point":point,"dist":point.distance_to(center),"side":side*float(sign_value)})
+					candidates.append({"point":point,"dist":point.distance_to(center),"side":side*float(sign_value),"width":road["width"]})
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary): return a["dist"] < b["dist"])
+	if not _shelter.visible:
+		for data in candidates:
+			if float(data["width"]) < 6.0:
+				continue
+			var side: Vector2 = data["side"]
+			var spot: Vector2 = data["point"]+side*0.7
+			var along := side.orthogonal()
+			var clear := true
+			for x in [-3.5,0.0,3.5]:
+				for z in [-0.85,0.85]:
+					var corner: Vector2 = spot+along*float(x)+side*float(z)
+					if not bounds.has_point(corner) or terrain.is_water(corner) or not _clear(corner,roads,buildings,0.25):
+						clear = false
+			if clear:
+				_shelter.position = Vector3(spot.x,terrain.height_at(spot),spot.y)
+				_shelter.rotation.y = atan2(side.x,side.y)
+				_shelter.show()
+				break
 	var accepted: Array[Vector2] = []
 	var trees: int = 0
 	var lights: int = 0
@@ -99,7 +123,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 		if trees >= MAX_TREES and lights >= MAX_LIGHTS:
 			break
 		var point: Vector2 = data["point"]
-		var near: bool = false
+		var near: bool = _shelter.visible and point.distance_to(Vector2(_shelter.position.x,_shelter.position.z)) < 5.0
 		for other in accepted:
 			if other.distance_to(point)<10.0:
 				near = true

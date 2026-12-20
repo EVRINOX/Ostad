@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dn568sbo6l364"
-path="res://.godot/imported/pickup.glb-94bddd9b67b25566364e975a31e00985.scn"
+uid="uid://bchn714kxhgrd"
+path="res://.godot/imported/bus_shelter.glb-fb5f74f6e1aa96d66311c94ac07cca30.scn"
 
 [deps]
 
-source_file="res://assets/vehicles/pickup.glb"
-dest_files=["res://.godot/imported/pickup.glb-94bddd9b67b25566364e975a31e00985.scn"]
+source_file="res://assets/scenery/bus_shelter.glb"
+dest_files=["res://.godot/imported/bus_shelter.glb-fb5f74f6e1aa96d66311c94ac07cca30.scn"]
 
 [params]
 

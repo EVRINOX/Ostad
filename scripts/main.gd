@@ -207,12 +207,15 @@ func _update_rider() -> void:
 	var y: float = stream.surface_height(curb) if stream else pickup.y-DriverVehicle.ROOT_HEIGHT
 	_rider.position = Vector3(curb.x,y,curb.y)
 	_cargo.position = _rider.position
-	_rider.rotation.y = atan2(direction.x,direction.y)
+	var towards_road := (Vector2(pickup.x,pickup.z)-curb).normalized()
+	_rider.rotation.y = atan2(towards_road.x,towards_road.y)
 
 func _set_route(index: int) -> void:
 	if _routes.is_empty():
 		return
 	_route_index = posmod(index,_routes.size())
+	if _rider != null:
+		_rider.choose(shift.day+index)
 	pickup = _routes[_route_index]["pickup"]
 	dropoff = _routes[_route_index]["dropoff"]
 
@@ -300,11 +303,21 @@ func _save_progress() -> void:
 func _restore_progress() -> void:
 	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(SAVE_FILE):
 		return
-	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE))
+	_restore_state(JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE)))
+
+func _restore_state(value: Variant) -> void:
 	if not value is Dictionary or value.get("version") != 1 or not value.get("ledger") is Dictionary:
 		return
 	var profile := VehicleCatalog.get_vehicle(String(value.get("vehicle","")))
-	if profile.is_empty() or not shift.restore(value["ledger"]):
+	if not shift.restore(value["ledger"]):
+		return
+	if profile.is_empty():
+		# Retired placeholder shift: preserve earned fares/wallet; do not charge for a removed rental.
+		if shift.active:
+			shift.wallet_bdt += shift.fares_bdt
+			shift.fares_bdt = 0
+			shift.active = false
+		_message = "Your previous vehicle is unavailable. Choose a new rental."
 		return
 	selected = profile
 	player.configure_vehicle(String(profile["id"]))

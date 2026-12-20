@@ -5,7 +5,10 @@ const MAX_CARS: int = 8
 const SPAWN_MIN: float = 30.0
 const SPAWN_MAX: float = 140.0
 const DESPAWN_DISTANCE: float = 180.0
-const COLORS: Array[Color] = [Color("#c9c5b9"),Color("#5b7072"),Color("#8e3831"),Color("#b6a16b"),Color("#36434d")]
+const CNG_MODEL := preload("res://assets/vehicles/cng_traffic.glb")
+const BUS_MODEL := preload("res://assets/vehicles/bus.glb")
+const CNG_SIZE := Vector3(1.4,1.8,2.66)
+const BUS_SIZE := Vector3(2.47,3.75,8.7)
 var stream: WorldStream
 var player: DriverVehicle
 var limit: int = MAX_CARS
@@ -13,55 +16,32 @@ var cars: Array[Dictionary] = []
 var edges: Dictionary = {}
 var outgoing: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
-var _body: MultiMesh
-var _cabin: MultiMesh
-var _wheels: MultiMesh
+var _visuals: Array[Node3D] = []
 var _colliders: Array[AnimatableBody3D] = []
 var _respawn: float = 0.0
 
 func _ready() -> void:
 	_rng.seed = 1842026
-	var body := BoxMesh.new()
-	body.size = Vector3(1.65,0.72,3.2)
-	_body = _batch(body,MAX_CARS,Color.WHITE,true)
-	var cabin := BoxMesh.new()
-	cabin.size = Vector3(1.4,0.6,1.6)
-	_cabin = _batch(cabin,MAX_CARS,Color("#36464c"),false)
-	var wheel := CylinderMesh.new()
-	wheel.top_radius = 0.31
-	wheel.bottom_radius = 0.31
-	wheel.height = 0.23
-	wheel.radial_segments = 8
-	wheel.rings = 1
-	_wheels = _batch(wheel,MAX_CARS*4,Color("#252726"),false)
 	for n in MAX_CARS:
+		var visual := Node3D.new()
+		visual.add_child(CNG_MODEL.instantiate())
+		visual.add_child(BUS_MODEL.instantiate())
+		for part in visual.find_children("*","MeshInstance3D",true,false):
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual.hide()
+		add_child(visual)
+		_visuals.append(visual)
 		var collider := AnimatableBody3D.new()
 		collider.collision_layer = 1
 		collider.collision_mask = 0
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(1.65,1.6,3.2)
+		box.size = CNG_SIZE
 		shape.shape = box
 		shape.disabled = true
 		collider.add_child(shape)
 		add_child(collider)
 		_colliders.append(collider)
-
-func _batch(mesh: Mesh, count: int, color: Color, colored: bool) -> MultiMesh:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = colored
-	multimesh.mesh = mesh
-	multimesh.instance_count = count
-	multimesh.visible_instance_count = 0
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multimesh
-	var material := Geometry.material(color,0.75)
-	material.vertex_color_use_as_albedo = colored
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return multimesh
 
 func configure(world: WorldStream, driver: DriverVehicle) -> void:
 	stream = world
@@ -83,7 +63,7 @@ func _add_edge(a: Vector2, b: Vector2, width: float, road_class: String) -> void
 		return
 	var speed: float = 10.0 if road_class in ["motorway","trunk","primary"] else 6.0
 	var edge: Dictionary = {"id":id,"a":a,"b":b,"start":start,"end":end,
-		"length":length,"lane":clampf(width*0.22,0.6,1.6),"speed":speed}
+		"length":length,"width":width,"lane":clampf(width*0.22,0.6,1.6),"speed":speed}
 	edges[id] = edge
 	if not outgoing.has(start):
 		outgoing[start] = []
@@ -149,7 +129,7 @@ func _refill() -> void:
 			if point.distance_to(car["position"]) < 8.0:
 				clear = false
 		if clear:
-			cars.append({"edge":edge,"distance":distance,"position":point,"speed":0.0,"color":_rng.randi_range(0,COLORS.size()-1)})
+			cars.append({"edge":edge,"distance":distance,"position":point,"speed":0.0,"bus": float(edge["width"]) >= 10.0 and float(edge["length"]) >= 16.0 and _rng.randf()<0.25})
 
 func _ahead_blocked(position_xz: Vector2, direction: Vector2, other: Vector2) -> bool:
 	var delta: Vector2 = other-position_xz
@@ -173,7 +153,7 @@ func _advance(car: Dictionary, delta: float) -> bool:
 		distance -= float(edge["length"])
 		var choices: Array[String] = []
 		for id: String in outgoing.get(edge["end"],[]):
-			if edges[id]["end"] != edge["start"]:
+			if edges[id]["end"] != edge["start"] and (not car["bus"] or float(edges[id]["width"]) >= 8.0):
 				choices.append(id)
 		if choices.is_empty():
 			return false
@@ -198,13 +178,12 @@ func _physics_process(delta: float) -> void:
 	_render()
 
 func _render() -> void:
-	if _body == null:
+	if _visuals.is_empty():
 		return
-	_body.visible_instance_count = cars.size()
-	_cabin.visible_instance_count = cars.size()
-	_wheels.visible_instance_count = cars.size()*4
 	for i in MAX_CARS:
+		var visual: Node3D = _visuals[i]
 		var collision := _colliders[i].get_child(0) as CollisionShape3D
+		visual.visible = i < cars.size()
 		if collision.disabled != (i >= cars.size()):
 			collision.set_deferred("disabled",i >= cars.size())
 		if i >= cars.size():
@@ -215,13 +194,11 @@ func _render() -> void:
 		var direction: Vector2 = (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
 		var basis := Basis.looking_at(Vector3(direction.x,0.0,direction.y))
 		var position_3d := Vector3(point.x,stream.surface_height(point),point.y)
-		_body.set_instance_transform(i,Transform3D(basis,position_3d+Vector3.UP*0.72))
-		_body.set_instance_color(i,COLORS[int(car["color"])])
-		_cabin.set_instance_transform(i,Transform3D(basis,position_3d+Vector3.UP*1.33))
-		var j: int = 0
-		for x in [-0.78,0.78]:
-			for z in [-1.0,1.0]:
-				var wheel_pos := position_3d+basis*Vector3(float(x),0.31,float(z))
-				_wheels.set_instance_transform(4*i+j,Transform3D(basis*Basis(Vector3.BACK,PI/2),wheel_pos))
-				j += 1
-		_colliders[i].transform = Transform3D(basis,position_3d+Vector3.UP*0.8)
+		var is_bus: bool = car["bus"]
+		var size: Vector3 = BUS_SIZE if is_bus else CNG_SIZE
+		visual.get_child(0).visible = not is_bus
+		visual.get_child(1).visible = is_bus
+		visual.transform = Transform3D(basis,position_3d)
+		if collision.shape.size != size:
+			collision.shape.set_deferred("size",size)
+		_colliders[i].transform = Transform3D(basis,position_3d+Vector3.UP*size.y*0.5)

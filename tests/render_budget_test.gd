@@ -13,6 +13,8 @@ func _run() -> void:
 	assert(stats["vertices"] < stats["triangles"]*3)
 	assert(scene.stream._scenery._trunks.visible_instance_count > 0 and scene.stream._scenery._trunks.visible_instance_count <= 36)
 	assert(scene.stream._scenery._poles.visible_instance_count <= 24)
+	assert(scene.stream._scenery._shelter.visible)
+	assert(scene.stream._scenery._shelter.get_child_count() > 0)
 	for name in ["asphalt","facade","concrete","ground"]:
 		var texture: Texture2D = load("res://assets/textures/%s.png" % name)
 		assert(texture.get_size() == Vector2(256,256))

@@ -1,0 +1,92 @@
+{
+  "vehicles/cng.glb": {
+    "triangles": 19205,
+    "materials": 2,
+    "dimensions_godot": [
+      1.353,
+      1.708,
+      2.654
+    ],
+    "bytes": 1698164
+  },
+  "vehicles/cng_traffic.glb": {
+    "triangles": 2499,
+    "materials": 2,
+    "dimensions_godot": [
+      1.355,
+      1.708,
+      2.655
+    ],
+    "bytes": 249636
+  },
+  "vehicles/bus.glb": {
+    "triangles": 6094,
+    "materials": 1,
+    "dimensions_godot": [
+      2.46,
+      3.745,
+      8.7
+    ],
+    "bytes": 329616
+  },
+  "vehicles/dump_truck.glb": {
+    "triangles": 16603,
+    "materials": 25,
+    "dimensions_godot": [
+      3.238,
+      3.31,
+      7.423
+    ],
+    "bytes": 1817332
+  },
+  "people/passenger_01.glb": {
+    "triangles": 2199,
+    "materials": 1,
+    "dimensions_godot": [
+      0.84,
+      1.74,
+      0.325
+    ],
+    "bytes": 104452
+  },
+  "people/passenger_04.glb": {
+    "triangles": 2200,
+    "materials": 1,
+    "dimensions_godot": [
+      0.881,
+      1.74,
+      0.38
+    ],
+    "bytes": 114828
+  },
+  "people/passenger_07.glb": {
+    "triangles": 2200,
+    "materials": 1,
+    "dimensions_godot": [
+      0.893,
+      1.739,
+      0.308
+    ],
+    "bytes": 117204
+  },
+  "people/passenger_12.glb": {
+    "triangles": 2200,
+    "materials": 1,
+    "dimensions_godot": [
+      0.629,
+      1.753,
+      0.442
+    ],
+    "bytes": 182520
+  },
+  "scenery/bus_shelter.glb": {
+    "triangles": 2752,
+    "materials": 6,
+    "dimensions_godot": [
+      6.795,
+      2.45,
+      1.527
+    ],
+    "bytes": 324804
+  }
+}

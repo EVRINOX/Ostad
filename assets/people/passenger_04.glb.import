@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://by82ak8a6gibh"
-path="res://.godot/imported/laguna.glb-a09bb6548bde992abaa431154559a186.scn"
+uid="uid://hq858x0hjxtx"
+path="res://.godot/imported/passenger_04.glb-d03dd961073ab2f523e662a3d7f60e73.scn"
 
 [deps]
 
-source_file="res://assets/vehicles/laguna.glb"
-dest_files=["res://.godot/imported/laguna.glb-a09bb6548bde992abaa431154559a186.scn"]
+source_file="res://assets/people/passenger_04.glb"
+dest_files=["res://.godot/imported/passenger_04.glb-d03dd961073ab2f523e662a3d7f60e73.scn"]
 
 [params]
 

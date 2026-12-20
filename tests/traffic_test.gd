@@ -22,9 +22,11 @@ func _run() -> void:
 	assert(not traffic._ahead_blocked(Vector2.ZERO,Vector2.RIGHT,Vector2(-5,0)))
 	traffic.set_low_graphics(true)
 	assert(traffic.cars.size() <= 4)
-	assert(traffic._body.visible_instance_count == traffic.cars.size())
-	assert(traffic._wheels.visible_instance_count == traffic.cars.size()*4)
+	for i in TrafficAI.MAX_CARS:
+		assert(traffic._visuals[i].visible == (i < traffic.cars.size()))
+		if i < traffic.cars.size():
+			assert(traffic._visuals[i].get_child(0).visible != traffic._visuals[i].get_child(1).visible)
 	var test: Dictionary = {"a":Vector2.ZERO,"b":Vector2(0,-10),"lane":1.0}
 	assert(traffic._lane_position(test,5.0).x < 0.0)
-	print("PASS: bounded left-hand traffic, one-way graph, movement, braking checks and batched vehicles")
+	print("PASS: bounded left-hand traffic, one-way graph, movement, braking checks and pooled artist models")
 	quit()
