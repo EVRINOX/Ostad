@@ -7,11 +7,14 @@ const ACCENT: Color = Color("#c7d65d")
 signal action_requested
 signal vehicle_requested(id: String)
 signal return_requested
+signal low_graphics_requested(enabled: bool)
 
 var info: Label
 var action_button: Button
 var vehicle_picker: OptionButton
 var return_button: Button
+var graphics_button: Button
+var _low_graphics: bool = false
 var controls: Array[TouchScreenButton] = []
 
 func _ready() -> void:
@@ -50,6 +53,11 @@ func _ready() -> void:
 	return_button.custom_minimum_size = Vector2(250,42)
 	return_button.pressed.connect(func(): return_requested.emit())
 	content.add_child(return_button)
+	graphics_button = Button.new()
+	graphics_button.text = "Graphics: Balanced"
+	graphics_button.custom_minimum_size = Vector2(200,44)
+	graphics_button.pressed.connect(_toggle_graphics)
+	add_child(graphics_button)
 	_make_control("steer_left", "LEFT")
 	_make_control("steer_right", "RIGHT")
 	_make_control("reverse", "REV")
@@ -84,6 +92,7 @@ func _texture(color: Color) -> ImageTexture:
 
 func _layout_controls() -> void:
 	var screen := get_viewport().get_visible_rect().size
+	graphics_button.position = Vector2(screen.x-218.0,18.0)
 	for i in controls.size():
 		var x: float = 22.0 + i * 126.0 if i < 2 else screen.x - 22.0 - (5-i)*126.0 + 10.0
 		controls[i].position = Vector2(x,screen.y-100)
@@ -107,3 +116,8 @@ func update_preview(speed: float, distance: float, source: String, attribution: 
 	return_button.hide()
 	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s\n%s" % [
 		roundi(absf(speed)*3.6), distance/1000.0, count, source, attribution]
+
+func _toggle_graphics() -> void:
+	_low_graphics = not _low_graphics
+	graphics_button.text = "Graphics: Low" if _low_graphics else "Graphics: Balanced"
+	low_graphics_requested.emit(_low_graphics)

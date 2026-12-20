@@ -12,14 +12,17 @@ var bounds_m: Rect2 = Rect2()
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
-var _asphalt: StandardMaterial3D = Geometry.material(Color("#393b3b"))
-var _wall: StandardMaterial3D = Geometry.material(Color("#b6aa92"))
-var _roof: StandardMaterial3D = Geometry.material(Color("#81817b"))
+var _asphalt: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/asphalt.png"))
+var _wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/facade.png"))
+var _marking: StandardMaterial3D = Geometry.material(Color("#b9b4a0"),0.98)
+var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/concrete.png"))
 
 func open_region(directory: String) -> bool:
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_wall.vertex_color_use_as_albedo = true
 	var path: String = directory.path_join("manifest.json")
 	if not FileAccess.file_exists(path):
 		return false
@@ -87,6 +90,9 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = 0
+	var markings := SurfaceTool.new()
+	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var marking_count: int = 0
 	for road in data["roads"]:
 		if not road is Dictionary or not road.get("a") is Array or not road.get("b") is Array:
 			continue
@@ -102,6 +108,19 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 			surface.set_uv((v + Vector2(tile)*chunk_size)/4.0)
 			surface.add_vertex(Vector3(v.x,0.04,v.y))
 			count += 1
+		if float(road.get("width",5.0)) >= 6.5:
+			var length: float = a.distance_to(b)
+			var direction := (b-a).normalized()
+			var lateral := direction.orthogonal()*0.07
+			for offset in range(0,int(length),8):
+				var from := a+direction*float(offset)
+				var to := a+direction*minf(float(offset)+3.0,length)
+				if from.distance_to(to)<0.2:
+					continue
+				for v in [from-lateral,to-lateral,from+lateral,from+lateral,to-lateral,to+lateral]:
+					markings.set_normal(Vector3.UP)
+					markings.add_vertex(Vector3(v.x,0.052,v.y))
+					marking_count += 1
 	var chunk := Node3D.new()
 	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
 	if count > 0:
@@ -110,6 +129,13 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		roads.mesh = surface.commit()
 		roads.material_override = _asphalt
 		chunk.add_child(roads)
+	if marking_count > 0:
+		var lane_markings := MeshInstance3D.new()
+		lane_markings.name = "LaneMarkings"
+		lane_markings.mesh = markings.commit()
+		lane_markings.material_override = _marking
+		lane_markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.add_child(lane_markings)
 	if data.get("buildings") is Array:
 		_add_buildings(chunk,data["buildings"])
 	if chunk.get_child_count() == 0:
@@ -139,6 +165,8 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 		if indices.is_empty():
 			continue
 		var height: float = clampf(float(item.get("height",5.5)),2.5,100.0)
+		var shades: Array[Color] = [Color("#ffffff"),Color("#d5c3a9"),Color("#cbc9c0"),Color("#b5aba0"),Color("#e1dbcf")]
+		var shade: Color = shades[posmod(String(item.get("way","")).hash(),shades.size())]
 		for index in indices:
 			var point: Vector2 = polygon[index]
 			roofs.set_normal(Vector3.UP)
@@ -153,6 +181,7 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 			var uvs := [Vector2.ZERO,Vector2(length/3.0,0),Vector2(0,height/3.0),Vector2(0,height/3.0),Vector2(length/3.0,0),Vector2(length/3.0,height/3.0)]
 			for j in vertices.size():
 				walls.set_normal(Vector3(normal2.x,0,normal2.y))
+				walls.set_color(shade)
 				walls.set_uv(uvs[j])
 				walls.add_vertex(vertices[j])
 		count += 1
@@ -189,3 +218,15 @@ func keep_in_region(vehicle: DriverVehicle) -> bool:
 	vehicle.position.z = clamped.y
 	vehicle.reset_drive()
 	return true
+
+func render_budget() -> Dictionary:
+	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0}
+	for chunk: Node3D in _loaded.values():
+		for child in chunk.get_children():
+			if child is MeshInstance3D and child.mesh is ArrayMesh:
+				stats["world_meshes"] += 1
+				var mesh: ArrayMesh = child.mesh
+				for i in mesh.get_surface_count():
+					var indices: int = mesh.surface_get_array_index_len(i)
+					stats["triangles"] += (indices if indices > 0 else mesh.surface_get_array_len(i))/3
+	return stats

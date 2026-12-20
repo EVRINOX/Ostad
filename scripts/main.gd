@@ -24,6 +24,7 @@ var _marker: MeshInstance3D
 var _message: String = "Choose a vehicle to start your day."
 
 func _ready() -> void:
+	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	hud.action_requested.connect(_perform_action)
 	hud.vehicle_requested.connect(_select_vehicle)
 	hud.return_requested.connect(func(): _returning = not _returning if not passenger_onboard else false)
@@ -56,7 +57,7 @@ func _open_real_region() -> bool:
 	player.position = garage
 	player.rotation.y = float(data["yaw"])
 	_region_label = stream.region_name
-	_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.material(Color("#727f56")))
+	_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_update_tiles()
 	return true
 
@@ -142,3 +143,7 @@ func _select_vehicle(id: String) -> void:
 	if not profile.is_empty() and player.configure_vehicle(id):
 		selected = profile
 		_message = "%s · Tk %d/day · Tk %d/job" % [profile["label"],profile["rent"],profile["fare"]]
+
+func _apply_graphics_profile(low: bool) -> void:
+	$Sun.shadow_enabled = not low
+	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0

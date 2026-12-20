@@ -8,6 +8,7 @@ var _ready_region: bool = false
 var _last_cell := Vector2i(2147483647,2147483647)
 
 func _ready() -> void:
+	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	var args := OS.get_cmdline_user_args()
 	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
 	if not stream.open_region(folder):
@@ -16,7 +17,7 @@ func _ready() -> void:
 		return
 	player.position = Vector3(stream.spawn_xz.x,0.87,stream.spawn_xz.y)
 	player.rotation.y = stream.spawn_yaw
-	ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.material(Color("#727f56")))
+	ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_ready_region = true
 	_update_tiles()
 
@@ -33,3 +34,7 @@ func _update_tiles() -> void:
 		_last_cell = cell
 		stream.update_center(region_pos)
 		ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
+
+func _apply_graphics_profile(low: bool) -> void:
+	$Sun.shadow_enabled = not low
+	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0

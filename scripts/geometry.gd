@@ -39,3 +39,10 @@ static func cylinder(parent: Node3D, pos: Vector3, radius: float, length: float,
 	instance.rotation_degrees = rotation
 	parent.add_child(instance)
 	return instance
+
+static func textured_material(texture: Texture2D, roughness: float = 0.92, uv_scale: float = 1.0) -> StandardMaterial3D:
+	var mat := material(Color.WHITE,roughness)
+	mat.albedo_texture = texture
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.uv1_scale = Vector3(uv_scale,uv_scale,1.0)
+	return mat

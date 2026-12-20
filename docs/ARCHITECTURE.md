@@ -35,3 +35,9 @@ P3: CNG/laguna/pickup/bus models and distinct driving profiles.
 P4: passenger missions, income/garage settlement and persistence.
 P5: realistic materials, lighting, traffic, localization, accessible UI.
 P6: download-on-demand Bangladesh regions and ongoing mapping QA.
+
+## Current implementation status
+- Main rental game is the Dhaka University/Nilkhet pilot using a real OSM extract (16 250 m chunks; 549 road segments and 324 building footprints). Synthetic test scene remains for debugging.
+- Five selectable original GLB models; catalog controls physics/rent/fare; charge and settlement use integer virtual cash and one active shift. Passenger or cargo jobs use fictional stop markers on actual mapped roads.
+- Static geometry is batched, regional boundary enforced, nine nearby tiles retained, original small textures and Low/Balanced shadow profiles.
+- Next: route graph and traffic, real terrain/bridges, verified georegional transitions and asset streaming, authored landmark assets, persistent save, real ad integration, physical Android profiling. No claim that the entire country or optimized realistic graphics are complete.
