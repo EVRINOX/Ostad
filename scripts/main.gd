@@ -57,12 +57,20 @@ func _open_real_region() -> bool:
 	player.position = garage
 	player.rotation.y = float(data["yaw"])
 	_region_label = stream.region_name
-	_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
+	if not stream.terrain.available():
+		_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_update_tiles()
+	player.ground_height = stream.surface_height
+	player.drive_allowed = stream.can_drive_at
+	for stop in ["garage","pickup","dropoff"]:
+		var pos: Vector3 = get(stop)
+		pos.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(Vector2(pos.x,pos.z))
+		set(stop,pos)
+	player.position = garage
 	return true
 
 func _update_tiles() -> void:
-	if stream == null or _ground == null:
+	if stream == null:
 		return
 	if stream.keep_in_region(player):
 		_message = "Pilot region boundary. Turn back."
@@ -71,7 +79,8 @@ func _update_tiles() -> void:
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(xz)
-		_ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
+		if _ground != null:
+			_ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
 
 func _process(_delta: float) -> void:
 	_update_tiles()

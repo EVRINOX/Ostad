@@ -102,15 +102,34 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
                 highway = tags.get("highway")
                 if highway in DRIVABLE and tags.get("access") not in {"no", "private"} and tags.get("motor_vehicle") != "no" and tags.get("tunnel") != "yes":
                     road_width=number(tags.get("width"),WIDTH.get(highway,5.0),2.5,30.0)
-                    for left, right in zip(refs, refs[1:]):
+                    bridge = tags.get("bridge") not in {None,"no"}
+                    points_along = [points.get(ref) for ref in refs]
+                    lengths = [math.dist(a,b) if a is not None and b is not None else 0.0
+                               for a,b in zip(points_along,points_along[1:])]
+                    total = sum(lengths)
+                    traveled = 0.0
+                    for i, (left, right) in enumerate(zip(refs, refs[1:])):
+                        previous = traveled
+                        traveled += lengths[i]
                         if left not in points or right not in points:
                             continue
                         clipped=clip_segment(points[left],points[right],bounds)
                         if clipped is None: continue
                         for tile, a, b in pieces(*clipped,size):
-                            chunks[tile]["roads"].append({"way":element.attrib["id"], "a":a,"b":b,
+                            road = {"way":element.attrib["id"], "a":a,"b":b,
                                                  "width":road_width,"class":highway,
-                                                 "oneway":tags.get("oneway","unknown"),"name":tags.get("name","")})
+                                                 "oneway":tags.get("oneway","unknown"),"name":tags.get("name","")}
+                            if bridge:
+                                # Estimated clearance, not surveyed deck elevation. Interpolate
+                                # the original way before clipping so adjacent tiles join.
+                                clearance = max(4.0, number(tags.get("layer"),1.0,1.0,4.0)*5.0)
+                                def ramp(p):
+                                    global_point = (p[0]+tile[0]*size,p[1]+tile[1]*size)
+                                    along = previous + math.dist(points[left],global_point)
+                                    return round(clearance*min(1.0,along/60.0,max(0,total-along)/60.0),3)
+                                road.update(bridge=True,deck_offset=[ramp(a),ramp(b)],
+                                            bridge_name=tags.get("bridge:name:en",""))
+                            chunks[tile]["roads"].append(road)
                 if tags.get("building") not in {None,"no"} and len(refs)>=4 and refs[0]==refs[-1] and all(ref in points for ref in refs):
                     footprint=list(dict.fromkeys(points[ref] for ref in refs[:-1]))
                     if len(footprint)<3: continue

@@ -10,6 +10,8 @@ extends CharacterBody3D
 var speed_mps: float = 0.0
 var power_available: bool = true
 var distance_m: float = 0.0
+var ground_height: Callable
+var drive_allowed: Callable
 var vehicle_id: String = "cng"
 const ROOT_HEIGHT: float = 0.87
 
@@ -35,6 +37,11 @@ func _physics_process(delta: float) -> void:
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	move_and_slide()
+	if drive_allowed.is_valid() and not bool(drive_allowed.call(Vector2(position.x,position.z))):
+		global_position = previous
+		reset_drive()
+	if ground_height.is_valid():
+		position.y = ROOT_HEIGHT + float(ground_height.call(Vector2(position.x,position.z)))
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
 	if is_on_wall():

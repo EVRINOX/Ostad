@@ -9,17 +9,33 @@ var _last_cell := Vector2i(2147483647,2147483647)
 
 func _ready() -> void:
 	hud.low_graphics_requested.connect(_apply_graphics_profile)
+	hud.enable_map_preview()
+	hud.region_requested.connect(_open_region)
 	var args := OS.get_cmdline_user_args()
 	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
+	_open_region(folder)
+
+func _open_region(folder: String) -> void:
 	if not stream.open_region(folder):
 		player.power_available = false
 		hud.update_preview(0.0,0.0,"No region loaded","Run the OSM importer first.",0)
 		return
+	if ground != null:
+		ground.queue_free()
+		ground = null
+	_last_cell = Vector2i(2147483647,2147483647)
+	player.reset_drive()
+	player.distance_m = 0.0
+	player.power_available = true
 	player.position = Vector3(stream.spawn_xz.x,0.87,stream.spawn_xz.y)
 	player.rotation.y = stream.spawn_yaw
-	ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
+	if not stream.terrain.available():
+		ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_ready_region = true
 	_update_tiles()
+	player.ground_height = stream.surface_height
+	player.drive_allowed = stream.can_drive_at
+	player.position.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(stream.spawn_xz)
 
 func _process(_delta: float) -> void:
 	if _ready_region:
@@ -33,7 +49,8 @@ func _update_tiles() -> void:
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(region_pos)
-		ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
+		if ground != null:
+			ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
 
 func _apply_graphics_profile(low: bool) -> void:
 	$Sun.shadow_enabled = not low

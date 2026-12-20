@@ -34,9 +34,23 @@ class RoadImportTests(unittest.TestCase):
             self.assertEqual(manifest["buildings"],324)
             self.assertIn("OpenStreetMap contributors",manifest["attribution"])
             for path in bundled.glob("*.json"):
-                if path.name == "jobs.json": continue
+                if path.name in {"jobs.json","elevation.json"}: continue
                 self.assertEqual(path.read_bytes(),(out/path.name).read_bytes())
         self.assertEqual(clip_segment((-2,5),(12,5),(0,0,10,10)),((0.0,5.0),(10.0,5.0)))
+
+    def test_real_bridge_and_chattogram_rebuild(self):
+        for name, lat, lon, size, label in [
+            ("padma_bridge",23.442,90.26,1000,"Padma Bridge corridor"),
+            ("chattogram",22.358,91.817,500,"Chattogram hills"),
+        ]:
+            with tempfile.TemporaryDirectory() as folder:
+                out=Path(folder)/"region"
+                manifest=import_roads(Path("world/data")/name/"source.osm.gz",out,lat,lon,size,False,label)
+                for filename in ["manifest.json",*manifest["tiles"]]:
+                    self.assertEqual((out/filename).read_bytes(),(Path("world/regions")/name/filename).read_bytes())
+                if name == "padma_bridge":
+                    roads=[r for f in manifest["tiles"] for r in json.loads((out/f).read_text())["roads"]]
+                    self.assertTrue(any(r.get("bridge_name")=="Padma Bridge" and max(r["deck_offset"])>4 for r in roads))
 
 if __name__ == "__main__":
     unittest.main()

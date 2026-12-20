@@ -8,7 +8,7 @@ func _run() -> void:
 	root.add_child(scene)
 	var stats: Dictionary = scene.stream.render_budget()
 	assert(stats["tiles"] <= 9)
-	assert(stats["world_meshes"] <= 36)
+	assert(stats["world_meshes"] <= 45)
 	assert(stats["triangles"] < 40000)
 	for name in ["asphalt","facade","concrete","ground"]:
 		var texture: Texture2D = load("res://assets/textures/%s.png" % name)

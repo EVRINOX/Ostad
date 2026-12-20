@@ -9,6 +9,10 @@ var spawn_yaw: float = 0.0
 var source_name: String = ""
 var region_name: String = ""
 var bounds_m: Rect2 = Rect2()
+var terrain := TerrainGrid.new()
+var _bridges: Dictionary = {}
+var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
+var _ground_material: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95)
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
@@ -21,6 +25,8 @@ func open_region(directory: String) -> bool:
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ground_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.vertex_color_use_as_albedo = true
 	var path: String = directory.path_join("manifest.json")
@@ -35,10 +41,13 @@ func open_region(directory: String) -> bool:
 	for child in _loaded.values():
 		child.queue_free()
 	_loaded.clear()
+	_bridges.clear()
 	_available.clear()
 	chunk_size = size
 	_directory = directory
 	attribution = String(parsed.get("attribution",""))
+	if terrain.open(directory.path_join("elevation.json")):
+		attribution += "\nElevation: Mapzen / AWS Terrain Tiles (SRTM)"
 	source_name = String(parsed.get("source","Unknown source"))
 	region_name = String(parsed.get("region","Unknown region"))
 	bounds_m = Rect2()
@@ -65,12 +74,13 @@ func update_center(region_position: Vector2) -> void:
 		for dz in range(-VIEW_RADIUS,VIEW_RADIUS+1):
 			var tile := center + Vector2i(dx,dz)
 			var filename := "%d_%d.json" % [tile.x,tile.y]
-			if _available.has(filename):
+			if _available.has(filename) or (terrain.available() and bounds_m.intersects(Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size))):
 				wanted[tile] = filename
 	for tile in _loaded.keys():
 		if not wanted.has(tile):
 			_loaded[tile].queue_free()
 			_loaded.erase(tile)
+			_bridges.erase(tile)
 	for tile in wanted:
 		if not _loaded.has(tile):
 			var node := _build_chunk(tile,wanted[tile])
@@ -82,9 +92,7 @@ func loaded_count() -> int:
 
 func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var path := _directory.path_join(filename)
-	if not FileAccess.file_exists(path):
-		return null
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
 	if not data is Dictionary or not data.get("roads") is Array:
 		return null
 	var surface := SurfaceTool.new()
@@ -93,6 +101,11 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var markings := SurfaceTool.new()
 	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var marking_count: int = 0
+	var bridge_surface := SurfaceTool.new()
+	bridge_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bridge_count: int = 0
+	var tile_origin := Vector2(tile)*chunk_size
+	_bridges[tile] = []
 	for road in data["roads"]:
 		if not road is Dictionary or not road.get("a") is Array or not road.get("b") is Array:
 			continue
@@ -103,26 +116,78 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		if not a.is_finite() or not b.is_finite() or a.distance_to(b) < 0.001:
 			continue
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
-		for v in [a-side,b-side,a+side,a+side,b-side,b+side]:
-			surface.set_normal(Vector3.UP)
-			surface.set_uv((v + Vector2(tile)*chunk_size)/4.0)
-			surface.add_vertex(Vector3(v.x,0.04,v.y))
-			count += 1
+		var offset: Array = road.get("deck_offset",[0.0,0.0])
+		var bridge: bool = bool(road.get("bridge",false))
+		if bridge:
+			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
+		var parts: int = maxi(1,ceili(a.distance_to(b)/10.0)) if terrain.available() or bridge else 1
+		for part in parts:
+			var t0: float = float(part)/parts
+			var t1: float = float(part+1)/parts
+			var p0 := a.lerp(b,t0)
+			var p1 := a.lerp(b,t1)
+			var h0: float = lerpf(float(offset[0]),float(offset[1]),t0)
+			var h1: float = lerpf(float(offset[0]),float(offset[1]),t1)
+			var vertices: Array[Vector2] = [p0-side,p1-side,p0+side,p0+side,p1-side,p1+side]
+			for i in vertices.size():
+				var v: Vector2 = vertices[i]
+				surface.set_normal(Vector3.UP)
+				surface.set_uv((v+tile_origin)/4.0)
+				surface.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.16+(h1 if i in [1,4,5] else h0),v.y))
+				count += 1
+			if bridge:
+				for sign in [-1.0,1.0]:
+					var left := p0+side*float(sign)
+					var right := p1+side*float(sign)
+					var l := Vector3(left.x,terrain.height_at(left+tile_origin)+h0-0.35,left.y)
+					var r := Vector3(right.x,terrain.height_at(right+tile_origin)+h1-0.35,right.y)
+					for vertex: Vector3 in [l,r,l+Vector3.UP*1.25,l+Vector3.UP*1.25,r,r+Vector3.UP*1.25]:
+						bridge_surface.set_normal(Vector3(side.normalized().x,0,side.normalized().y)*float(sign))
+						bridge_surface.set_uv(Vector2(vertex.x,vertex.y)/2.0)
+						bridge_surface.add_vertex(vertex)
+						bridge_count += 1
 		if float(road.get("width",5.0)) >= 6.5:
 			var length: float = a.distance_to(b)
 			var direction := (b-a).normalized()
 			var lateral := direction.orthogonal()*0.07
-			for offset in range(0,int(length),8):
-				var from := a+direction*float(offset)
-				var to := a+direction*minf(float(offset)+3.0,length)
+			for dash in range(0,int(length),8):
+				var from := a+direction*float(dash)
+				var to := a+direction*minf(float(dash)+3.0,length)
 				if from.distance_to(to)<0.2:
 					continue
 				for v in [from-lateral,to-lateral,from+lateral,from+lateral,to-lateral,to+lateral]:
 					markings.set_normal(Vector3.UP)
-					markings.add_vertex(Vector3(v.x,0.052,v.y))
+					var along: float = clampf((v-a).dot(direction)/length,0.0,1.0)
+					markings.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.18+lerpf(float(offset[0]),float(offset[1]),along),v.y))
 					marking_count += 1
 	var chunk := Node3D.new()
 	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
+	if terrain.available():
+		var ground := MeshInstance3D.new()
+		ground.name = "Terrain"
+		ground.mesh = terrain.build_mesh(tile_origin,chunk_size)
+		ground.material_override = _ground_material
+		ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if ground.mesh != null:
+			chunk.add_child(ground)
+		else:
+			ground.free()
+		if not terrain.water_rows.is_empty():
+			var water_mesh: ArrayMesh = terrain.build_mesh(tile_origin,chunk_size,true)
+			if water_mesh != null:
+				var water := MeshInstance3D.new()
+				water.name = "Water"
+				water.mesh = water_mesh
+				water.material_override = _water_material
+				water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				chunk.add_child(water)
+	if bridge_count > 0:
+		var deck := MeshInstance3D.new()
+		deck.name = "BridgeEdges"
+		deck.mesh = bridge_surface.commit()
+		deck.material_override = _roof
+		chunk.add_child(deck)
+		deck.create_trimesh_collision()
 	if count > 0:
 		var roads := MeshInstance3D.new()
 		roads.name = "Roads"
@@ -165,19 +230,20 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 		if indices.is_empty():
 			continue
 		var height: float = clampf(float(item.get("height",5.5)),2.5,100.0)
+		var base: float = terrain.height_at(polygon[0]+Vector2(chunk.position.x,chunk.position.z))
 		var shades: Array[Color] = [Color("#ffffff"),Color("#d5c3a9"),Color("#cbc9c0"),Color("#b5aba0"),Color("#e1dbcf")]
 		var shade: Color = shades[posmod(String(item.get("way","")).hash(),shades.size())]
 		for index in indices:
 			var point: Vector2 = polygon[index]
 			roofs.set_normal(Vector3.UP)
 			roofs.set_uv(point/4.0)
-			roofs.add_vertex(Vector3(point.x,height,point.y))
+			roofs.add_vertex(Vector3(point.x,base+height,point.y))
 		for i in polygon.size():
 			var a: Vector2 = polygon[i]
 			var b: Vector2 = polygon[(i+1)%polygon.size()]
 			var normal2 := (b-a).orthogonal().normalized()
 			var length: float = a.distance_to(b)
-			var vertices := [Vector3(a.x,0,a.y),Vector3(b.x,0,b.y),Vector3(a.x,height,a.y),Vector3(a.x,height,a.y),Vector3(b.x,0,b.y),Vector3(b.x,height,b.y)]
+			var vertices := [Vector3(a.x,base,a.y),Vector3(b.x,base,b.y),Vector3(a.x,base+height,a.y),Vector3(a.x,base+height,a.y),Vector3(b.x,base,b.y),Vector3(b.x,base+height,b.y)]
 			var uvs := [Vector2.ZERO,Vector2(length/3.0,0),Vector2(0,height/3.0),Vector2(0,height/3.0),Vector2(length/3.0,0),Vector2(length/3.0,height/3.0)]
 			for j in vertices.size():
 				walls.set_normal(Vector3(normal2.x,0,normal2.y))
@@ -230,3 +296,22 @@ func render_budget() -> Dictionary:
 					var indices: int = mesh.surface_get_array_index_len(i)
 					stats["triangles"] += (indices if indices > 0 else mesh.surface_get_array_len(i))/3
 	return stats
+
+func surface_height(xz: Vector2) -> float:
+	var ground: float = terrain.height_at(xz)
+	var nearest: float = INF
+	var lift: float = 0.0
+	for tile in _bridges:
+		for road: Dictionary in _bridges[tile]:
+			var a: Vector2 = road["a"]
+			var b: Vector2 = road["b"]
+			var point := Geometry2D.get_closest_point_to_segment(xz,a,b)
+			var dist: float = point.distance_to(xz)
+			if dist <= float(road["width"])+0.3 and dist < nearest:
+				nearest = dist
+				lift = lerpf(float(road["offset"][0]),float(road["offset"][1]),a.distance_to(point)/a.distance_to(b))
+	return ground+lift+0.16 if terrain.available() or nearest < INF else ground
+
+
+func can_drive_at(xz: Vector2) -> bool:
+	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5

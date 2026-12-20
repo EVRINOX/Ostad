@@ -6,7 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 WAY_TAGS = {"highway", "access", "motor_vehicle", "oneway", "lanes", "width",
-            "surface", "bridge", "tunnel", "name", "name:en", "building",
+            "surface", "bridge", "layer", "bridge:name:en", "tunnel", "name", "name:en", "building",
             "building:levels", "height", "roof:shape"}
 
 def sanitize(source, destination):

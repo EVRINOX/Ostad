@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "origin": [
+    23.442,
+    90.26
+  ],
+  "chunk_m": 1000,
+  "tiles": [
+    "-2_2.json",
+    "-2_3.json",
+    "-1_-4.json",
+    "-1_1.json",
+    "-1_2.json",
+    "-1_3.json",
+    "0_-4.json",
+    "0_-3.json",
+    "0_-2.json",
+    "0_-1.json",
+    "0_0.json",
+    "0_1.json",
+    "0_2.json",
+    "0_3.json",
+    "1_-4.json",
+    "1_2.json",
+    "1_3.json"
+  ],
+  "spawn": {
+    "xz": [
+      109.67699999999999,
+      10.13
+    ],
+    "yaw": -0.020924882294903874
+  },
+  "source": "OpenStreetMap contributors",
+  "region": "Padma Bridge corridor",
+  "road_segments": 767,
+  "buildings": 2229,
+  "bounds_m": [
+    -1020.1740019834463,
+    -3669.4376477067253,
+    1020.1740019819964,
+    3891.827808173667
+  ],
+  "attribution": "\u00a9 OpenStreetMap contributors \u00b7 ODbL 1.0 \u00b7 https://www.openstreetmap.org/copyright"
+}

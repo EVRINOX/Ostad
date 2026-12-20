@@ -52,3 +52,9 @@ godot --path . res://scenes/map_preview.tscn -- world/generated/region
 ```
 
 Keep the large PBF and generated chunks outside Git. The offline index holds a node-location cache; the game never loads it. Extract small regions on low-memory developer machines. Country-wide contiguous driving still needs region transitions and a distribution strategy; a catalog alone does not implement it.
+
+## Terrain and bridges
+
+The bundled Dhaka, Padma Bridge and Chattogram regions now include Mapzen / AWS Terrarium elevation samples on a 25 m grid. Padma includes OSM-mapped water polygon cells and bridge tags. The vehicle follows the streamed terrain/road surface; deck clearance, bridge approach ramps and guardrails are estimated, not surveyed. Press **Explore map** from the garage to swap among the three free-drive previews; return to the Dhaka rental loop with Back to rental.
+
+Offline dependencies: `python -m pip install pillow shapely osmium`. See the [Padma](data/padma_bridge/README.md) and [Chattogram](data/chattogram/README.md) source notes. Terrain grids are kept outside the country-scale index; only nearby chunks are meshed. This is not yet a continuous map of the country.

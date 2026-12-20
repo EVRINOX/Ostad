@@ -8,6 +8,10 @@ signal action_requested
 signal vehicle_requested(id: String)
 signal return_requested
 signal low_graphics_requested(enabled: bool)
+signal region_requested(path: String)
+const REGIONS: Array[String] = ["dhaka_university","padma_bridge","chattogram"]
+var map_button: Button
+var region_picker: OptionButton
 
 var info: Label
 var attribution_label: Label
@@ -63,6 +67,18 @@ func _ready() -> void:
 	graphics_button.custom_minimum_size = Vector2(200,44)
 	graphics_button.pressed.connect(_toggle_graphics)
 	add_child(graphics_button)
+	map_button = Button.new()
+	map_button.text = "Explore map"
+	map_button.custom_minimum_size = Vector2(200,48)
+	map_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/map_preview.tscn"))
+	add_child(map_button)
+	region_picker = OptionButton.new()
+	region_picker.custom_minimum_size = Vector2(220,48)
+	for title in ["Dhaka / Nilkhet","Padma Bridge","Chattogram hills"]:
+		region_picker.add_item(title)
+	region_picker.item_selected.connect(func(i: int): region_requested.emit("res://world/regions/"+REGIONS[i]))
+	add_child(region_picker)
+	region_picker.hide()
 	_make_control("steer_left", "LEFT")
 	_make_control("steer_right", "RIGHT")
 	_make_control("reverse", "REV")
@@ -98,6 +114,8 @@ func _texture(color: Color) -> ImageTexture:
 func _layout_controls() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	graphics_button.position = Vector2(screen.x-218.0,18.0)
+	map_button.position = Vector2(screen.x-218.0,72.0)
+	region_picker.position = Vector2(screen.x-238.0,126.0)
 	for i in controls.size():
 		var x: float = 22.0 + i * 126.0 if i < 2 else screen.x - 22.0 - (5-i)*126.0 + 10.0
 		controls[i].position = Vector2(x,screen.y-100)
@@ -110,6 +128,7 @@ func update_stats(speed: float, distance: float, shift: ShiftLedger, task: Strin
 	attribution_label.text = attribution
 	attribution_label.visible = not attribution.is_empty()
 	vehicle_picker.visible = not shift.active
+	map_button.visible = not shift.active
 	return_button.visible = shift.active and can_return
 	return_button.text = "CONTINUE JOBS" if returning else "GO TO GARAGE"
 	action_button.text = action_label
@@ -128,3 +147,10 @@ func _toggle_graphics() -> void:
 	_low_graphics = not _low_graphics
 	graphics_button.text = "Graphics: Low" if _low_graphics else "Graphics: Balanced"
 	low_graphics_requested.emit(_low_graphics)
+
+func enable_map_preview() -> void:
+	map_button.text = "Back to rental"
+	for connection in map_button.pressed.get_connections():
+		map_button.pressed.disconnect(connection["callable"])
+	map_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	region_picker.show()
