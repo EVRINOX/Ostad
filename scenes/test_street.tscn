@@ -1,0 +1,39 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/test_street.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="5"]
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.66, 0.75, 0.8, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.64, 0.71, 0.77, 1)
+ambient_light_energy = 0.75
+fog_enabled = true
+fog_light_color = Color(0.66, 0.75, 0.8, 1)
+fog_density = 0.002
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+use_real_region = false
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-45, -28, 0)
+light_color = Color(1,0.94,0.82,1)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_max_distance = 80.0
+
+[node name="Street" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="Vehicle" parent="." instance=ExtResource("2")]
+position = Vector3(-2.4, 0.87, 25)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5")

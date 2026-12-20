@@ -34,6 +34,7 @@ class RoadImportTests(unittest.TestCase):
             self.assertEqual(manifest["buildings"],324)
             self.assertIn("OpenStreetMap contributors",manifest["attribution"])
             for path in bundled.glob("*.json"):
+                if path.name == "jobs.json": continue
                 self.assertEqual(path.read_bytes(),(out/path.name).read_bytes())
         self.assertEqual(clip_segment((-2,5),(12,5),(0,0,10,10)),((0.0,5.0),(10.0,5.0)))
 

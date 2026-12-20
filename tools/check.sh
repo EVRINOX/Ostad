@@ -13,3 +13,4 @@ godot --headless --path . --script res://tests/world_test.gd -- "$fixture_dir"
 godot --headless --path . --script res://tests/map_preview_test.gd -- "$fixture_dir"
 godot --headless --path . --script res://tests/real_region_test.gd
 godot --headless --path . --script res://tests/inventory_test.gd
+godot --headless --path . --script res://tests/real_job_test.gd

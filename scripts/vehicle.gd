@@ -19,23 +19,26 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var forward: bool = Input.is_action_pressed("accelerate") and power_available
+	var reverse: bool = Input.is_action_pressed("reverse") and power_available
 	var brake: bool = Input.is_action_pressed("brake")
 	var steering: float = Input.get_axis("steer_left", "steer_right")
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
 		speed_mps = move_toward(speed_mps, max_speed_mps, acceleration_mps2 * delta)
+	elif reverse:
+		speed_mps = move_toward(speed_mps, -4.0, acceleration_mps2 * delta)
 	else:
 		speed_mps = move_toward(speed_mps, 0.0, drag_mps2 * delta)
-	if speed_mps > 0.05:
-		rotate_y(-steering * steer_rate * delta * minf(speed_mps / 7.0, 1.0))
+	if absf(speed_mps) > 0.05:
+		rotate_y(-steering * steer_rate * delta * minf(absf(speed_mps) / 7.0, 1.0) * signf(speed_mps))
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	move_and_slide()
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
 	if is_on_wall():
-		speed_mps = minf(speed_mps, traveled / delta)
+		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
 
 func reset_drive() -> void:
 	speed_mps = 0.0

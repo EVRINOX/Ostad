@@ -8,6 +8,7 @@ var spawn_xz: Vector2 = Vector2.ZERO
 var spawn_yaw: float = 0.0
 var source_name: String = ""
 var region_name: String = ""
+var bounds_m: Rect2 = Rect2()
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
@@ -37,6 +38,13 @@ func open_region(directory: String) -> bool:
 	attribution = String(parsed.get("attribution",""))
 	source_name = String(parsed.get("source","Unknown source"))
 	region_name = String(parsed.get("region","Unknown region"))
+	bounds_m = Rect2()
+	var extent: Variant = parsed.get("bounds_m")
+	if extent is Array and extent.size() == 4:
+		var start := Vector2(float(extent[0]),float(extent[1]))
+		var end := Vector2(float(extent[2]),float(extent[3]))
+		if start.is_finite() and end.is_finite() and end.x > start.x and end.y > start.y:
+			bounds_m = Rect2(start,end-start)
 	spawn_xz = Vector2.ZERO
 	spawn_yaw = 0.0
 	var spawn: Variant = parsed.get("spawn")
@@ -168,3 +176,16 @@ func building_mesh_count() -> int:
 		if chunk.has_node("BuildingWalls"):
 			total += 1
 	return total
+
+func keep_in_region(vehicle: DriverVehicle) -> bool:
+	if not bounds_m.has_area():
+		return false
+	var position_xz := Vector2(vehicle.position.x,vehicle.position.z)
+	var limit := bounds_m.grow(-5.0)
+	var clamped := position_xz.clamp(limit.position,limit.end)
+	if clamped.is_equal_approx(position_xz):
+		return false
+	vehicle.position.x = clamped.x
+	vehicle.position.z = clamped.y
+	vehicle.reset_drive()
+	return true

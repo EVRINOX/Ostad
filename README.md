@@ -3,7 +3,7 @@
 Android-first Bangladesh driving and transport-business simulator built with **Godot 4 and GDScript**.
 
 ## Play the prototype
-Open `project.godot` in Godot 4.8 and press F5. On desktop, use WASD or arrow keys; on a touchscreen use the four on-screen controls. Select CNG, Laguna, Pickup, Bus or Electric Sedan at the garage, rent it, perform pickup/drop-off jobs and repeat until the selected vehicle's daily rent is covered. Return to the garage to settle. Rental rates are Tk 800–1,000/day and prototype fares vary by vehicle (virtual game money). Recharge at the garage; full range is 100 km. Rewarded ads are not connected.
+Open `project.godot` in Godot 4.8 and press F5. On desktop use WASD or arrow keys (R to reverse); on a touchscreen use the five on-screen controls. Select CNG, Laguna, Pickup, Bus or Electric Sedan at the garage, rent it, perform pickup/drop-off jobs and repeat until the selected vehicle's daily rent is covered. Return to the garage to settle. Rental rates are Tk 800–1,000/day and prototype fares vary by vehicle (virtual game money). Recharge at the garage; full range is 100 km. Rewarded ads are not connected.
 
 Run all checks with `bash tools/check.sh`, or the core checks individually:
 ```sh
@@ -12,9 +12,9 @@ godot --headless --path . --script res://tests/smoke.gd
 godot --headless --path . --script res://tests/ledger_test.gd
 ```
 
-The rental street is a synthetic prototype; the five original Blender models are the initial visual pass, not final photorealistic vehicles. Android Compatibility rendering is the baseline. No APK/device performance has been validated yet.
+The rental game now starts in the **real Dhaka University / Nilkhet** pilot map; the separate synthetic test street is retained for development. The garage and job stops are fictional gameplay placements on a real mapped road. The five original Blender models are the initial visual pass, not final photorealistic vehicles. Android Compatibility rendering is the baseline. No APK/device performance has been validated yet.
 
-The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). The road preview now opens the real Dhaka University / Nilkhet pilot region by default; the rental scene remains separate. See the [vehicle model sources and budgets](assets/vehicles/README.md).
+The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). The independent road preview also opens the real Dhaka University / Nilkhet pilot region by default. The country-wide map is not yet available. See the [vehicle model sources and budgets](assets/vehicles/README.md).
 
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
 

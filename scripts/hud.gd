@@ -6,10 +6,12 @@ const ACCENT: Color = Color("#c7d65d")
 
 signal action_requested
 signal vehicle_requested(id: String)
+signal return_requested
 
 var info: Label
 var action_button: Button
 var vehicle_picker: OptionButton
+var return_button: Button
 var controls: Array[TouchScreenButton] = []
 
 func _ready() -> void:
@@ -43,8 +45,14 @@ func _ready() -> void:
 	action_button.add_theme_font_size_override("font_size", 20)
 	action_button.pressed.connect(func(): action_requested.emit())
 	content.add_child(action_button)
+	return_button = Button.new()
+	return_button.text = "GARAGE"
+	return_button.custom_minimum_size = Vector2(250,42)
+	return_button.pressed.connect(func(): return_requested.emit())
+	content.add_child(return_button)
 	_make_control("steer_left", "LEFT")
 	_make_control("steer_right", "RIGHT")
+	_make_control("reverse", "REV")
 	_make_control("brake", "BRAKE")
 	_make_control("accelerate", "GO")
 	get_viewport().size_changed.connect(_layout_controls)
@@ -77,20 +85,25 @@ func _texture(color: Color) -> ImageTexture:
 func _layout_controls() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	for i in controls.size():
-		var x: float = 22.0 + i * 126.0 if i < 2 else screen.x - 22.0 - (4-i)*126.0 + 10.0
+		var x: float = 22.0 + i * 126.0 if i < 2 else screen.x - 22.0 - (5-i)*126.0 + 10.0
 		controls[i].position = Vector2(x,screen.y-100)
 
-func update_stats(speed: float, distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float) -> void:
-	info.text = "OSTAD  /  TEST STREET\n%02d km/h  ·  %.2f km  ·  %d%% charge\nDay %d  |  Wallet Tk %d\nFares Tk %d  |  Garage due Tk %d\n%s  ·  %dm\n%s" % [
-		roundi(speed * 3.6), distance/1000.0, roundi(shift.remaining_charge()*100.0),
+func update_stats(speed: float, distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, region_label: String, heading: String, attribution: String, can_return: bool, returning: bool) -> void:
+	info.text = "OSTAD  /  %s\n%02d km/h  ·  %.2f km  ·  %d%% charge\nDay %d  |  Wallet Tk %d\nFares Tk %d  |  Garage due Tk %d\n%s  ·  %dm %s\n%s" % [
+		region_label, roundi(absf(speed) * 3.6), distance/1000.0, roundi(shift.remaining_charge()*100.0),
 		shift.day, shift.wallet_bdt, shift.fares_bdt, shift.rent_bdt if shift.active else 0,
-		task, roundi(target_m), message]
+		task, roundi(target_m), heading, message]
+	if not attribution.is_empty():
+		info.text += "\n© OpenStreetMap contributors · ODbL"
 	vehicle_picker.visible = not shift.active
+	return_button.visible = shift.active and can_return
+	return_button.text = "CONTINUE JOBS" if returning else "GO TO GARAGE"
 	action_button.text = action_label
 	action_button.disabled = not enabled
 
 func update_preview(speed: float, distance: float, source: String, attribution: String, count: int) -> void:
 	action_button.hide()
 	vehicle_picker.hide()
+	return_button.hide()
 	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s\n%s" % [
-		roundi(speed*3.6), distance/1000.0, count, source, attribution]
+		roundi(absf(speed)*3.6), distance/1000.0, count, source, attribution]

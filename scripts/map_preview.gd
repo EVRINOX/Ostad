@@ -26,6 +26,7 @@ func _process(_delta: float) -> void:
 		hud.update_preview(player.speed_mps,player.distance_m,stream.region_name,stream.attribution,stream.loaded_count())
 
 func _update_tiles() -> void:
+	stream.keep_in_region(player)
 	var region_pos := Vector2(player.position.x,player.position.z)
 	var cell := Vector2i(floori(region_pos.x/stream.chunk_size),floori(region_pos.y/stream.chunk_size))
 	if cell != _last_cell:

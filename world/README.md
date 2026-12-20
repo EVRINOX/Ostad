@@ -24,7 +24,7 @@ After generating a fresh region, open its drivable preview:
 godot --path . res://scenes/map_preview.tscn -- world/generated/synthetic
 ```
 
-Pass an absolute generated-region folder or a path relative to the project root. The importer chooses a spawn along a road near the supplied regional origin; the preview streams nearby road meshes and uses the same CNG controller as the rental prototype. This is a flat-terrain developer preview, not production routing or a complete country map. The normal rental scene remains separate until mapped garages and passenger destinations are authored.
+Pass an absolute generated-region folder or a path relative to the project root. The importer chooses a spawn along a road near the supplied regional origin; the preview streams nearby road meshes and uses the same CNG controller as the rental prototype. This is a flat-terrain developer preview, not production routing or a complete country map. The main rental scene now uses this same bundled region with fictional garage and job stops placed on the actual Nilkhet Road centerline in jobs.json. The region is bounded; nationwide transitions and route guidance are future work.
 
 ## Real pilot region (bundled)
 
