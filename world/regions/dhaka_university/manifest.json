@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "origin": [
+    23.733,
+    90.39
+  ],
+  "chunk_m": 250,
+  "tiles": [
+    "-2_-2.json",
+    "-2_-1.json",
+    "-2_0.json",
+    "-2_1.json",
+    "-1_-2.json",
+    "-1_-1.json",
+    "-1_0.json",
+    "-1_1.json",
+    "0_-2.json",
+    "0_-1.json",
+    "0_0.json",
+    "0_1.json",
+    "1_-2.json",
+    "1_-1.json",
+    "1_0.json",
+    "1_1.json"
+  ],
+  "spawn": {
+    "xz": [
+      -8.886500000000012,
+      5.339
+    ],
+    "yaw": 1.718478213174539
+  },
+  "source": "OpenStreetMap contributors",
+  "region": "Dhaka University / Nilkhet",
+  "road_segments": 549,
+  "buildings": 324,
+  "bounds_m": [
+    -356.269957387728,
+    -389.1827808172483,
+    356.269957387728,
+    389.1827808172483
+  ],
+  "attribution": "\u00a9 OpenStreetMap contributors \u00b7 ODbL 1.0 \u00b7 https://www.openstreetmap.org/copyright"
+}

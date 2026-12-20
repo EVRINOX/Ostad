@@ -11,3 +11,4 @@ trap 'rm -rf "$fixture_dir"' EXIT
 python3 tools/import_osm.py tests/fixtures/synthetic.osm "$fixture_dir" --lat 23.7 --lon 90.4 --synthetic
 godot --headless --path . --script res://tests/world_test.gd -- "$fixture_dir"
 godot --headless --path . --script res://tests/map_preview_test.gd -- "$fixture_dir"
+godot --headless --path . --script res://tests/real_region_test.gd

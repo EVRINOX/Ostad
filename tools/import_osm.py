@@ -2,6 +2,7 @@
 """Convert a regional OSM XML extract to OSTAD road chunks (stdlib only)."""
 import argparse
 import json
+import gzip
 import math
 from collections import defaultdict
 from pathlib import Path
@@ -42,7 +43,33 @@ def pieces(a, b, size):
         yield tile, [round(p[i]-tile[i]*size,3) for i in range(2)], [round(q[i]-tile[i]*size,3) for i in range(2)]
 
 
-def import_roads(source, out, lat, lon, size=500, synthetic=False):
+def clip_segment(a, b, bounds):
+    """Liang-Barsky clip; preserve real positions at region edges."""
+    if bounds is None:
+        return a,b
+    x1,z1,x2,z2=bounds
+    dx,dz=b[0]-a[0],b[1]-a[1]
+    lo,hi=0.0,1.0
+    for p,q in ((-dx,a[0]-x1),(dx,x2-a[0]),(-dz,a[1]-z1),(dz,z2-a[1])):
+        if p==0:
+            if q<0: return None
+        elif p<0:
+            lo=max(lo,q/p)
+        else:
+            hi=min(hi,q/p)
+        if lo>hi: return None
+    return (a[0]+dx*lo,a[1]+dz*lo),(a[0]+dx*hi,a[1]+dz*hi)
+
+
+def number(value, default, lo, hi):
+    try:
+        result=float(str(value).strip().removesuffix("m").strip())
+        return min(hi,max(lo,result)) if math.isfinite(result) else default
+    except ValueError:
+        return default
+
+
+def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=None):
     if not (math.isfinite(lat) and math.isfinite(lon) and -90 < lat < 90 and -180 <= lon <= 180):
         raise ValueError("Invalid region origin")
     if not 100 <= size <= 2000:
@@ -51,45 +78,74 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False):
         raise ValueError("Output must be empty; use a fresh directory")
     out.mkdir(parents=True, exist_ok=True)
     points = {}
-    chunks = defaultdict(list)
-    context = iterparse(source, events=("start", "end"))
-    _, root = next(context)
-    for event, element in context:
-        if event != "end" or element.tag not in {"node", "way", "relation"}:
-            continue
-        if element.tag == "node":
-            points[element.attrib["id"]] = project(float(element.attrib["lat"]), float(element.attrib["lon"]), lat, lon)
-        elif element.tag == "way":
-            tags = {tag.attrib["k"]:tag.attrib["v"] for tag in element.findall("tag")}
-            highway = tags.get("highway")
-            if highway in DRIVABLE and tags.get("access") not in {"no", "private"} and tags.get("motor_vehicle") != "no":
+    chunks = defaultdict(lambda: {"roads": [],"buildings": []})
+    bounds = None
+    with (gzip.open(source, "rb") if str(source).endswith(".gz") else open(source, "rb")) as handle:
+        context = iterparse(handle, events=("start", "end"))
+        _, root = next(context)
+        for event, element in context:
+            if event != "end":
+                continue
+            if element.tag == "bounds":
+                t=element.attrib
+                west,north=project(float(t["maxlat"]),float(t["minlon"]),lat,lon)
+                east,south=project(float(t["minlat"]),float(t["maxlon"]),lat,lon)
+                bounds=(west,north,east,south)
+                continue
+            if element.tag not in {"node", "way", "relation"}:
+                continue
+            if element.tag == "node":
+                points[element.attrib["id"]] = project(float(element.attrib["lat"]), float(element.attrib["lon"]), lat, lon)
+            elif element.tag == "way":
+                tags = {tag.attrib["k"]:tag.attrib["v"] for tag in element.findall("tag")}
                 refs = [nd.attrib["ref"] for nd in element.findall("nd")]
-                for left, right in zip(refs, refs[1:]):
-                    if left not in points or right not in points:
+                highway = tags.get("highway")
+                if highway in DRIVABLE and tags.get("access") not in {"no", "private"} and tags.get("motor_vehicle") != "no" and tags.get("tunnel") != "yes":
+                    road_width=number(tags.get("width"),WIDTH.get(highway,5.0),2.5,30.0)
+                    for left, right in zip(refs, refs[1:]):
+                        if left not in points or right not in points:
+                            continue
+                        clipped=clip_segment(points[left],points[right],bounds)
+                        if clipped is None: continue
+                        for tile, a, b in pieces(*clipped,size):
+                            chunks[tile]["roads"].append({"way":element.attrib["id"], "a":a,"b":b,
+                                                 "width":road_width,"class":highway,
+                                                 "oneway":tags.get("oneway","unknown"),"name":tags.get("name","")})
+                if tags.get("building") not in {None,"no"} and len(refs)>=4 and refs[0]==refs[-1] and all(ref in points for ref in refs):
+                    footprint=list(dict.fromkeys(points[ref] for ref in refs[:-1]))
+                    if len(footprint)<3: continue
+                    center=tuple(sum(p[i] for p in footprint)/len(footprint) for i in range(2))
+                    if bounds is not None and not (bounds[0]<=center[0]<=bounds[2] and bounds[1]<=center[1]<=bounds[3]):
                         continue
-                    for tile, a, b in pieces(points[left], points[right], size):
-                        chunks[tile].append({"way":element.attrib["id"], "a":a,"b":b,
-                                             "width":WIDTH.get(highway,5.0),"class":highway,
-                                             "oneway":tags.get("oneway","unknown")})
-        element.clear()
-        root.clear()
-    if not chunks:
+                    tile=tuple(math.floor(v/size) for v in center)
+                    tagged_height=number(tags.get("height"),None,2.5,100.0)
+                    levels=number(tags.get("building:levels"),None,1.0,30.0)
+                    height=tagged_height if tagged_height is not None else (levels*3.0 if levels is not None else 5.5)
+                    chunks[tile]["buildings"].append({"way":element.attrib["id"],"footprint":[[round(p[i]-tile[i]*size,3) for i in range(2)] for p in footprint],
+                        "height":height,"height_source":"height" if tagged_height is not None else ("levels estimate" if levels is not None else "default estimate")})
+            element.clear()
+            root.clear()
+    if not any(chunk["roads"] for chunk in chunks.values()):
         raise ValueError("Extract contains no usable drivable roads")
     names = []
     spawn = None
-    for (x,z), roads in sorted(chunks.items()):
+    for (x,z), data in sorted(chunks.items()):
         name = f"{x}_{z}.json"
         names.append(name)
-        for road in roads:
+        for road in data["roads"]:
             a, b = road["a"], road["b"]
             mid = [(a[0]+b[0])/2+x*size, (a[1]+b[1])/2+z*size]
             candidate = (math.hypot(*mid), mid, math.atan2(a[0]-b[0],a[1]-b[1]))
-            if spawn is None or candidate[0] < spawn[0]:
-                spawn = candidate
-        (out/name).write_text(json.dumps({"tile":[x,z],"roads":roads}, separators=(",",":")))
+            # Prefer public through roads for the initial spawn over small service lanes.
+            score=candidate[0]+(200.0 if road["class"]=="service" else 0.0)
+            if spawn is None or score < spawn[0]:
+                spawn = (score,*candidate[1:])
+        (out/name).write_text(json.dumps({"tile":[x,z],**data},separators=(",",":"),ensure_ascii=False))
     manifest = {"version":1,"origin":[lat,lon],"chunk_m":size,"tiles":names,"spawn":{"xz":spawn[1],"yaw":spawn[2]},
                 "source":"synthetic test fixture" if synthetic else "OpenStreetMap contributors",
-                "attribution":"" if synthetic else "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright"}
+                "region":region_name or ("Synthetic fixture" if synthetic else "OSM region"),
+                "road_segments":sum(len(c["roads"]) for c in chunks.values()),"buildings":sum(len(c["buildings"]) for c in chunks.values()),
+                "bounds_m":bounds,"attribution":"" if synthetic else "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright"}
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     return manifest
 
@@ -101,7 +157,8 @@ if __name__ == "__main__":
     parser.add_argument("--lat", type=float, required=True)
     parser.add_argument("--lon", type=float, required=True)
     parser.add_argument("--chunk-m", type=int, default=500)
+    parser.add_argument("--region-name", default=None)
     parser.add_argument("--synthetic", action="store_true", help="Label a fabricated test extract")
     args = parser.parse_args()
-    result = import_roads(args.input,args.output,args.lat,args.lon,args.chunk_m,args.synthetic)
+    result = import_roads(args.input,args.output,args.lat,args.lon,args.chunk_m,args.synthetic,args.region_name)
     print(f"Wrote {len(result['tiles'])} tiles: {result['source']}")

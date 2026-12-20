@@ -7,13 +7,18 @@ var attribution: String = ""
 var spawn_xz: Vector2 = Vector2.ZERO
 var spawn_yaw: float = 0.0
 var source_name: String = ""
+var region_name: String = ""
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
 var _asphalt: StandardMaterial3D = Geometry.material(Color("#393b3b"))
+var _wall: StandardMaterial3D = Geometry.material(Color("#b6aa92"))
+var _roof: StandardMaterial3D = Geometry.material(Color("#81817b"))
 
 func open_region(directory: String) -> bool:
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var path: String = directory.path_join("manifest.json")
 	if not FileAccess.file_exists(path):
 		return false
@@ -31,6 +36,7 @@ func open_region(directory: String) -> bool:
 	_directory = directory
 	attribution = String(parsed.get("attribution",""))
 	source_name = String(parsed.get("source","Unknown source"))
+	region_name = String(parsed.get("region","Unknown region"))
 	spawn_xz = Vector2.ZERO
 	spawn_yaw = 0.0
 	var spawn: Variant = parsed.get("spawn")
@@ -85,13 +91,80 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
 		for v in [a-side,b-side,a+side,a+side,b-side,b+side]:
 			surface.set_normal(Vector3.UP)
+			surface.set_uv((v + Vector2(tile)*chunk_size)/4.0)
 			surface.add_vertex(Vector3(v.x,0.04,v.y))
 			count += 1
-	if count == 0:
+	var chunk := Node3D.new()
+	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
+	if count > 0:
+		var roads := MeshInstance3D.new()
+		roads.name = "Roads"
+		roads.mesh = surface.commit()
+		roads.material_override = _asphalt
+		chunk.add_child(roads)
+	if data.get("buildings") is Array:
+		_add_buildings(chunk,data["buildings"])
+	if chunk.get_child_count() == 0:
+		chunk.free()
 		return null
-	var instance := MeshInstance3D.new()
-	instance.mesh = surface.commit()
-	instance.material_override = _asphalt
-	instance.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
-	add_child(instance)
-	return instance
+	add_child(chunk)
+	return chunk
+
+func _add_buildings(chunk: Node3D, buildings: Array) -> void:
+	var walls := SurfaceTool.new()
+	var roofs := SurfaceTool.new()
+	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count: int = 0
+	for item in buildings:
+		if not item is Dictionary or not item.get("footprint") is Array:
+			continue
+		var polygon := PackedVector2Array()
+		for pair in item["footprint"]:
+			if pair is Array and pair.size() == 2:
+				var point := Vector2(float(pair[0]),float(pair[1]))
+				if point.is_finite():
+					polygon.append(point)
+		if polygon.size() < 3:
+			continue
+		var indices := Geometry2D.triangulate_polygon(polygon)
+		if indices.is_empty():
+			continue
+		var height: float = clampf(float(item.get("height",5.5)),2.5,100.0)
+		for index in indices:
+			var point: Vector2 = polygon[index]
+			roofs.set_normal(Vector3.UP)
+			roofs.set_uv(point/4.0)
+			roofs.add_vertex(Vector3(point.x,height,point.y))
+		for i in polygon.size():
+			var a: Vector2 = polygon[i]
+			var b: Vector2 = polygon[(i+1)%polygon.size()]
+			var normal2 := (b-a).orthogonal().normalized()
+			var length: float = a.distance_to(b)
+			var vertices := [Vector3(a.x,0,a.y),Vector3(b.x,0,b.y),Vector3(a.x,height,a.y),Vector3(a.x,height,a.y),Vector3(b.x,0,b.y),Vector3(b.x,height,b.y)]
+			var uvs := [Vector2.ZERO,Vector2(length/3.0,0),Vector2(0,height/3.0),Vector2(0,height/3.0),Vector2(length/3.0,0),Vector2(length/3.0,height/3.0)]
+			for j in vertices.size():
+				walls.set_normal(Vector3(normal2.x,0,normal2.y))
+				walls.set_uv(uvs[j])
+				walls.add_vertex(vertices[j])
+		count += 1
+	if count == 0:
+		return
+	var wall_mesh := MeshInstance3D.new()
+	wall_mesh.name = "BuildingWalls"
+	wall_mesh.mesh = walls.commit()
+	wall_mesh.material_override = _wall
+	chunk.add_child(wall_mesh)
+	wall_mesh.create_trimesh_collision()
+	var roof_mesh := MeshInstance3D.new()
+	roof_mesh.name = "BuildingRoofs"
+	roof_mesh.mesh = roofs.commit()
+	roof_mesh.material_override = _roof
+	chunk.add_child(roof_mesh)
+
+func building_mesh_count() -> int:
+	var total: int = 0
+	for chunk: Node3D in _loaded.values():
+		if chunk.has_node("BuildingWalls"):
+			total += 1
+	return total

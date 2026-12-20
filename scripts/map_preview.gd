@@ -9,7 +9,7 @@ var _last_cell := Vector2i(2147483647,2147483647)
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var folder: String = args[0] if not args.is_empty() else "res://world/generated/synthetic"
+	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
 	if not stream.open_region(folder):
 		player.power_available = false
 		hud.update_preview(0.0,0.0,"No region loaded","Run the OSM importer first.",0)
@@ -23,7 +23,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _ready_region:
 		_update_tiles()
-		hud.update_preview(player.speed_mps,player.distance_m,stream.source_name,stream.attribution,stream.loaded_count())
+		hud.update_preview(player.speed_mps,player.distance_m,stream.region_name,stream.attribution,stream.loaded_count())
 
 func _update_tiles() -> void:
 	var region_pos := Vector2(player.position.x,player.position.z)

@@ -3,7 +3,7 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
-from tools.import_osm import import_roads, pieces
+from tools.import_osm import import_roads, pieces, clip_segment
 
 class RoadImportTests(unittest.TestCase):
     def test_boundary_split_preserves_length(self):
@@ -24,6 +24,18 @@ class RoadImportTests(unittest.TestCase):
             for tile in manifest["tiles"]:
                 data = json.loads((out/tile).read_text())
                 self.assertTrue(all(road["way"] != "102" for road in data["roads"]))
+
+    def test_real_region_rebuild_is_exact_and_attributed(self):
+        bundled=Path("world/regions/dhaka_university")
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder)/"pilot"
+            manifest=import_roads(Path("world/data/dhaka_university/source.osm.gz"),out,23.733,90.390,250,False,"Dhaka University / Nilkhet")
+            self.assertEqual(manifest["road_segments"],549)
+            self.assertEqual(manifest["buildings"],324)
+            self.assertIn("OpenStreetMap contributors",manifest["attribution"])
+            for path in bundled.glob("*.json"):
+                self.assertEqual(path.read_bytes(),(out/path.name).read_bytes())
+        self.assertEqual(clip_segment((-2,5),(12,5),(0,0,10,10)),((0.0,5.0),(10.0,5.0)))
 
 if __name__ == "__main__":
     unittest.main()
