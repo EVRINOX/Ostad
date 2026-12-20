@@ -4,6 +4,9 @@ extends Node3D
 const VIEW_RADIUS: int = 1
 var chunk_size: float = 500.0
 var attribution: String = ""
+var spawn_xz: Vector2 = Vector2.ZERO
+var spawn_yaw: float = 0.0
+var source_name: String = ""
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
@@ -27,6 +30,13 @@ func open_region(directory: String) -> bool:
 	chunk_size = size
 	_directory = directory
 	attribution = String(parsed.get("attribution",""))
+	source_name = String(parsed.get("source","Unknown source"))
+	spawn_xz = Vector2.ZERO
+	spawn_yaw = 0.0
+	var spawn: Variant = parsed.get("spawn")
+	if spawn is Dictionary and spawn.get("xz") is Array and spawn["xz"].size() == 2:
+		spawn_xz = Vector2(float(spawn["xz"][0]),float(spawn["xz"][1]))
+		spawn_yaw = float(spawn.get("yaw",0.0))
 	for filename in parsed["tiles"]:
 		_available[String(filename)] = true
 	return true

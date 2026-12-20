@@ -76,11 +76,18 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False):
     if not chunks:
         raise ValueError("Extract contains no usable drivable roads")
     names = []
+    spawn = None
     for (x,z), roads in sorted(chunks.items()):
         name = f"{x}_{z}.json"
         names.append(name)
+        for road in roads:
+            a, b = road["a"], road["b"]
+            mid = [(a[0]+b[0])/2+x*size, (a[1]+b[1])/2+z*size]
+            candidate = (math.hypot(*mid), mid, math.atan2(a[0]-b[0],a[1]-b[1]))
+            if spawn is None or candidate[0] < spawn[0]:
+                spawn = candidate
         (out/name).write_text(json.dumps({"tile":[x,z],"roads":roads}, separators=(",",":")))
-    manifest = {"version":1,"origin":[lat,lon],"chunk_m":size,"tiles":names,
+    manifest = {"version":1,"origin":[lat,lon],"chunk_m":size,"tiles":names,"spawn":{"xz":spawn[1],"yaw":spawn[2]},
                 "source":"synthetic test fixture" if synthetic else "OpenStreetMap contributors",
                 "attribution":"" if synthetic else "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright"}
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))

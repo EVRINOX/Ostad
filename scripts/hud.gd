@@ -77,3 +77,8 @@ func update_stats(speed: float, distance: float, shift: ShiftLedger, task: Strin
 		task, roundi(target_m), message]
 	action_button.text = action_label
 	action_button.disabled = not enabled
+
+func update_preview(speed: float, distance: float, source: String, attribution: String, count: int) -> void:
+	action_button.hide()
+	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s\n%s" % [
+		roundi(speed*3.6), distance/1000.0, count, source, attribution]

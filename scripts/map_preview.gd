@@ -1,0 +1,34 @@
+extends Node3D
+
+@onready var stream: WorldStream = $Stream
+@onready var player: DriverVehicle = $Vehicle
+@onready var hud: CanvasLayer = $HUD
+var ground: MeshInstance3D
+var _ready_region: bool = false
+var _last_cell := Vector2i(2147483647,2147483647)
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var folder: String = args[0] if not args.is_empty() else "res://world/generated/synthetic"
+	if not stream.open_region(folder):
+		player.power_available = false
+		hud.update_preview(0.0,0.0,"No region loaded","Run the OSM importer first.",0)
+		return
+	player.position = Vector3(stream.spawn_xz.x,0.87,stream.spawn_xz.y)
+	player.rotation.y = stream.spawn_yaw
+	ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.material(Color("#727f56")))
+	_ready_region = true
+	_update_tiles()
+
+func _process(_delta: float) -> void:
+	if _ready_region:
+		_update_tiles()
+		hud.update_preview(player.speed_mps,player.distance_m,stream.source_name,stream.attribution,stream.loaded_count())
+
+func _update_tiles() -> void:
+	var region_pos := Vector2(player.position.x,player.position.z)
+	var cell := Vector2i(floori(region_pos.x/stream.chunk_size),floori(region_pos.y/stream.chunk_size))
+	if cell != _last_cell:
+		_last_cell = cell
+		stream.update_center(region_pos)
+		ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)

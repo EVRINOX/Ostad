@@ -14,6 +14,6 @@ godot --headless --path . --script res://tests/ledger_test.gd
 
 The street and CNG are original, procedural placeholder assets, not actual Bangladesh GIS or final realistic models. Android Compatibility rendering is the baseline. No APK/device performance has been validated yet.
 
-The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). They are separately tested, not connected to the driving scene yet.
+The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). A separate drivable road preview reuses the CNG controller; the rental scene remains separate.
 
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
