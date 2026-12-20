@@ -12,22 +12,29 @@ godot --headless --path . --script res://tests/smoke.gd
 godot --headless --path . --script res://tests/ledger_test.gd
 ```
 
-The rental game now starts in the **real Dhaka University / Nilkhet** pilot map; the separate synthetic test street is retained for development. The garage and job stops are fictional gameplay placements on a real mapped road. The five original Blender models are the initial visual pass, not final photorealistic vehicles. Android Compatibility rendering is the baseline. No APK/device performance has been validated yet.
+The rental game now starts in the **real Dhaka University / Nilkhet** pilot map; the separate synthetic test street is retained for development. The garage and job stops are fictional gameplay placements on a real mapped road. The five original Blender models are the initial visual pass, not final photorealistic vehicles. Android Compatibility rendering is the baseline. A signed Android debug APK can be exported from the project; physical-device performance still needs testing.
 
-The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). The independent road preview also opens the real Dhaka University / Nilkhet pilot region by default. The country-wide map is not yet available. See the [vehicle model sources and budgets](assets/vehicles/README.md).
+The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). Use **Explore map** in the garage to switch among the real Dhaka, Padma Bridge corridor and Chattogram hills free-drive previews. Back to rental starts a fresh Dhaka rental session (saving/restoring a shift is not implemented yet). Real elevation, mapped river cells, estimated bridge decks and nearby left-hand traffic are included. The national Geofabrik PBF has been indexed into [272 candidate grid cells](world/data/bangladesh/README.md); continuous nationwide driving is not implemented. See the [vehicle model sources and budgets](assets/vehicles/README.md).
 
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
+
+Device test checklist: [TESTING.md](docs/TESTING.md).
 
 Developers: read [AGENTS.md](AGENTS.md) before making changes.
 
 ## Android packaging
-The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging, **not** a signed APK or Android device performance.
+The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging and all three region assets, but is not a device-performance benchmark.
 
-Install matching Godot export templates, Android SDK and a compatible JDK, configure Godot's Android SDK/JDK paths and create a local debug keystore. Then use Project > Export > Android, or:
+### Install on an Android phone
+
+Transfer a signed debug APK to your phone, open it, and allow installation from that file manager if Android prompts. Or enable USB debugging and run adb install -r build/ostad-debug.apk. Requires Android 7.0 (API 24) or newer on a compatible ARMv7 or ARM64 device. The 0.2.0 debug APK has been exported and its signature, ZIP structure, manifest and packaged map files verified; it has not been installed on a physical phone in this environment. If a previous OSTAD test build was signed with another key, uninstall it before installing (this erases its local data). Start with Low graphics and switch to Balanced only if frame times are comfortable.
+
+### Build on Linux
+
+Install Godot 4.8, matching export templates, Android SDK and compatible JDK. In Godot 4.8, use Project > Setup Android Build or configure the SDK/JDK paths in Editor Settings. Use a local debug keystore. Then run:
 
 ```sh
-mkdir -p build
-godot --headless --path . --export-debug Android build/ostad-debug.apk
+bash tools/build_android.sh
 ```
 
 Do not commit signing credentials. Before distributing the game, fulfill ODbL attribution and derived-database availability requirements; see the data provenance in `world/data/dhaka_university/README.md`.

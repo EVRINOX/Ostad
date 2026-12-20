@@ -1,6 +1,6 @@
 # World source material
 
-Do not commit large OSM extracts or unlicensed terrain imagery. Future toolchain should consume regional OSM PBF, generate bounded streaming chunks and package optional regional downloads. This first stage intentionally uses synthetic geometry only.
+Do not commit large OSM extracts or unlicensed terrain imagery. Future toolchain should consume regional OSM PBF, generate bounded streaming chunks and package optional regional downloads. Synthetic data is for tests only; the bundled driving previews use real geodata.
 
 ## Regional road pipeline
 
@@ -14,7 +14,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 godot --headless --path . --script res://tests/world_test.gd
 ```
 
-For a real extract, omit --synthetic. The output manifest records source attribution, region origin and chunk edge size. Use the `WorldStream` node to open a generated folder and call `update_center` with region-relative x/z coordinates. A 3×3 neighborhood is retained; each tile produces one batched road mesh. This loader is tested independently and used by the separate map preview. Roads are flat strips and simple closed building ways are extruded from mapped footprints; multipolygon buildings, intersections, bridges, lane geometry, routing, real terrain, global region transitions, asynchronous load and rebasing still require development. The importer uses an approximate regional projection, so verify geographic distances before production. ODbL attribution and distribution must be reviewed before releasing datasets.
+For a real extract, omit --synthetic. The output manifest records source attribution, region origin and chunk edge size. Use the `WorldStream` node to open a generated folder and call `update_center` with region-relative x/z coordinates. A 3×3 neighborhood is retained; each tile batches roads, markings, buildings, terrain, and optional bridge/water meshes. This loader is tested independently and used by the separate map preview. Road strips follow the optional elevation grid, bridge tags create approximate decks, and simple closed building ways are extruded from mapped footprints. Multipolygon buildings, accurate intersections, lane geometry, routing, global region transitions, asynchronous loading and rebasing still require development. The importer uses an approximate regional projection, so verify geographic distances before production. ODbL attribution and distribution must be reviewed before releasing datasets.
 
 ### Drive a converted region
 
@@ -24,7 +24,7 @@ After generating a fresh region, open its drivable preview:
 godot --path . res://scenes/map_preview.tscn -- world/generated/synthetic
 ```
 
-Pass an absolute generated-region folder or a path relative to the project root. The importer chooses a spawn along a road near the supplied regional origin; the preview streams nearby road meshes and uses the same CNG controller as the rental prototype. This is a flat-terrain developer preview, not production routing or a complete country map. The main rental scene now uses this same bundled region with fictional garage and job stops placed on the actual Nilkhet Road centerline in jobs.json. The region is bounded; nationwide transitions and route guidance are future work.
+Pass an absolute generated-region folder or a path relative to the project root. The importer chooses a spawn along a road near the supplied regional origin; the preview streams nearby road meshes and uses the same CNG controller as the rental prototype. Without an elevation grid the preview uses a flat fallback; this is not production routing or a complete country map. The main rental scene now uses this same bundled region with fictional garage and job stops placed on the actual Nilkhet Road centerline in jobs.json. The region is bounded; nationwide transitions and route guidance are future work.
 
 ## Real pilot region (bundled)
 
@@ -39,7 +39,7 @@ godot --path . res://scenes/map_preview.tscn
 
 ## Bangladesh country extract workflow
 
-Use the public [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh/) (ODbL). The offline tool scans PBF without storing the country XML in RAM, indexes road-way bounds on a 0.25° grid, and extracts any chosen bounded area for the existing importer. The grid is a **candidate coverage index**, not a road mesh, administrative boundary, or connected navigation graph.
+The [committed country index snapshot](data/bangladesh/README.md) records 272 populated cells from the dated 2026-12-19 extract. Use the public [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh/) (ODbL). The offline tool scans PBF without storing the country XML in RAM, indexes road-way bounds on a 0.25° grid, and extracts any chosen bounded area for the existing importer. The grid is a **candidate coverage index**, not a road mesh, administrative boundary, or connected navigation graph.
 
 ```sh
 python3 -m pip install osmium

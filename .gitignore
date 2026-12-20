@@ -10,3 +10,7 @@ __pycache__/
 world/generated/
 
 build/
+
+*.idsig
+*.keystore
+*.jks
