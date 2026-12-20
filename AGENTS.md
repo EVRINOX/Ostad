@@ -10,7 +10,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 
 ## Source map
 - `scenes/main.tscn`, `scripts/main.gd`: rental game orchestration.
-- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller.
+- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller; `scripts/vehicle_catalog.gd` defines selection, prices, physics and model IDs. `assets/vehicles/` holds original GLBs, regenerated through `tools/build_vehicle_assets.py`.
 - `scripts/shift_ledger.gd`: virtual BDT settlement, distance-based fuel and ad reward idempotency.
 - `scripts/hud.gd`: landscape, touch-friendly interface.
 - `tools/import_osm.py`, `scripts/world_stream.gd`, `scenes/map_preview.tscn`: regional geodata conversion and bounded streaming.

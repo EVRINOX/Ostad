@@ -6,15 +6,17 @@ const RANGE_METERS: float = 100000.0
 const REWARDED_AD_BDT: int = 200
 
 var active: bool = false
+var rent_bdt: int = RENT_BDT
 var day: int = 0
 var wallet_bdt: int = 0
 var fares_bdt: int = 0
 var meters_since_charge: float = 0.0
 var _reward_ids: Dictionary = {}
 
-func rent() -> bool:
-	if active:
+func rent(daily_rent: int = RENT_BDT) -> bool:
+	if active or daily_rent <= 0:
 		return false
+	rent_bdt = daily_rent
 	active = true
 	day += 1
 	fares_bdt = 0
@@ -47,12 +49,12 @@ func recharge() -> void:
 		meters_since_charge = 0.0
 
 func can_settle() -> bool:
-	return active and wallet_bdt + fares_bdt >= RENT_BDT
+	return active and wallet_bdt + fares_bdt >= rent_bdt
 
 func settle() -> bool:
 	if not can_settle():
 		return false
-	wallet_bdt += fares_bdt - RENT_BDT
+	wallet_bdt += fares_bdt - rent_bdt
 	fares_bdt = 0
 	active = false
 	return true

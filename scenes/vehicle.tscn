@@ -1,7 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/vehicle.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/cng_model.gd" id="4"]
 
 [sub_resource type="BoxShape3D" id="BoxShape_vehicle"]
 size = Vector3(1.35, 1.65, 2.65)
@@ -10,7 +9,6 @@ size = Vector3(1.35, 1.65, 2.65)
 script = ExtResource("2")
 
 [node name="Model" type="Node3D" parent="."]
-script = ExtResource("4")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape_vehicle")

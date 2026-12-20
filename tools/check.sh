@@ -12,3 +12,4 @@ python3 tools/import_osm.py tests/fixtures/synthetic.osm "$fixture_dir" --lat 23
 godot --headless --path . --script res://tests/world_test.gd -- "$fixture_dir"
 godot --headless --path . --script res://tests/map_preview_test.gd -- "$fixture_dir"
 godot --headless --path . --script res://tests/real_region_test.gd
+godot --headless --path . --script res://tests/inventory_test.gd

@@ -10,9 +10,12 @@ extends CharacterBody3D
 var speed_mps: float = 0.0
 var power_available: bool = true
 var distance_m: float = 0.0
+var vehicle_id: String = "cng"
+const ROOT_HEIGHT: float = 0.87
 
 func _ready() -> void:
 	$SpringArm3D.add_excluded_object(get_rid())
+	configure_vehicle(vehicle_id)
 
 func _physics_process(delta: float) -> void:
 	var forward: bool = Input.is_action_pressed("accelerate") and power_available
@@ -37,3 +40,33 @@ func _physics_process(delta: float) -> void:
 func reset_drive() -> void:
 	speed_mps = 0.0
 	velocity = Vector3.ZERO
+
+func configure_vehicle(id: String) -> bool:
+	var profile := VehicleCatalog.get_vehicle(id)
+	if profile.is_empty():
+		return false
+	var scene := load("res://assets/vehicles/%s.glb" % id) as PackedScene
+	if scene == null:
+		return false
+	var instance := scene.instantiate() as Node3D
+	if instance == null:
+		return false
+	for child in $Model.get_children():
+		$Model.remove_child(child)
+		child.queue_free()
+	$Model.add_child(instance)
+	$Model.position.y = -ROOT_HEIGHT
+	var size: Vector3 = profile["size"]
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	$CollisionShape3D.shape = bounds
+	$CollisionShape3D.position.y = size.y / 2.0 - ROOT_HEIGHT
+	$SpringArm3D.position = Vector3(0,size.y+0.9-ROOT_HEIGHT,size.z*0.15)
+	$SpringArm3D.spring_length = 4.7 + size.z*0.65
+	max_speed_mps = profile["speed"]
+	acceleration_mps2 = profile["accel"]
+	braking_mps2 = profile["brake"]
+	steer_rate = profile["steer"]
+	vehicle_id = id
+	reset_drive()
+	return true

@@ -5,9 +5,11 @@ const PAPER: Color = Color("#f4f1e7")
 const ACCENT: Color = Color("#c7d65d")
 
 signal action_requested
+signal vehicle_requested(id: String)
 
 var info: Label
 var action_button: Button
+var vehicle_picker: OptionButton
 var controls: Array[TouchScreenButton] = []
 
 func _ready() -> void:
@@ -28,6 +30,14 @@ func _ready() -> void:
 	info.add_theme_color_override("font_color", PAPER)
 	info.add_theme_font_size_override("font_size", 23)
 	content.add_child(info)
+	vehicle_picker = OptionButton.new()
+	vehicle_picker.custom_minimum_size = Vector2(280,48)
+	vehicle_picker.add_theme_font_size_override("font_size",20)
+	for i in VehicleCatalog.VEHICLES.size():
+		var entry: Dictionary = VehicleCatalog.VEHICLES[i]
+		vehicle_picker.add_item("%s · Tk %d/day" % [entry["label"],entry["rent"]],i)
+	vehicle_picker.item_selected.connect(func(i: int): vehicle_requested.emit(VehicleCatalog.VEHICLES[i]["id"]))
+	content.add_child(vehicle_picker)
 	action_button = Button.new()
 	action_button.custom_minimum_size = Vector2(250, 48)
 	action_button.add_theme_font_size_override("font_size", 20)
@@ -73,12 +83,14 @@ func _layout_controls() -> void:
 func update_stats(speed: float, distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float) -> void:
 	info.text = "OSTAD  /  TEST STREET\n%02d km/h  ·  %.2f km  ·  %d%% charge\nDay %d  |  Wallet Tk %d\nFares Tk %d  |  Garage due Tk %d\n%s  ·  %dm\n%s" % [
 		roundi(speed * 3.6), distance/1000.0, roundi(shift.remaining_charge()*100.0),
-		shift.day, shift.wallet_bdt, shift.fares_bdt, ShiftLedger.RENT_BDT if shift.active else 0,
+		shift.day, shift.wallet_bdt, shift.fares_bdt, shift.rent_bdt if shift.active else 0,
 		task, roundi(target_m), message]
+	vehicle_picker.visible = not shift.active
 	action_button.text = action_label
 	action_button.disabled = not enabled
 
 func update_preview(speed: float, distance: float, source: String, attribution: String, count: int) -> void:
 	action_button.hide()
+	vehicle_picker.hide()
 	info.text = "OSTAD  /  ROAD PREVIEW\n%02d km/h  ·  %.2f km  ·  %d tiles\n%s\n%s" % [
 		roundi(speed*3.6), distance/1000.0, count, source, attribution]

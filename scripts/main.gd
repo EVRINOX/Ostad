@@ -4,7 +4,7 @@ const GARAGE: Vector3 = Vector3(-2.4,0.87,25.0)
 const PICKUP: Vector3 = Vector3(-2.4,0.87,-35.0)
 const DROPOFF: Vector3 = Vector3(-2.4,0.87,-105.0)
 const STOP_RADIUS: float = 9.0
-const FARE_BDT: int = 300
+var selected := VehicleCatalog.get_vehicle("cng")
 
 @onready var player: DriverVehicle = $Vehicle
 @onready var hud: CanvasLayer = $HUD
@@ -16,6 +16,7 @@ var _message: String = "Rent the CNG to start a day."
 
 func _ready() -> void:
 	hud.action_requested.connect(_perform_action)
+	hud.vehicle_requested.connect(_select_vehicle)
 	_marker = Geometry.cylinder(self, GARAGE - Vector3(0,0.78,0), 2.8, 0.025,
 		Geometry.material(Color("#c7d65d")))
 	player.power_available = false
@@ -30,17 +31,17 @@ func _process(_delta: float) -> void:
 	var task: String
 	var enabled: bool
 	if not shift.active:
-		task = "Garage · rent a CNG"
-		action_label = "RENT CNG"
+		task = "Garage · choose vehicle"
+		action_label = "RENT %s" % selected["label"].to_upper()
 		enabled = true
 		destination = GARAGE
 	elif near_garage and not passenger_onboard and (shift.can_settle() or shift.remaining_charge() < 1.0):
 		task = "Garage · return or recharge"
-		action_label = "RETURN CNG" if shift.can_settle() else "RECHARGE"
+		action_label = "RETURN VEHICLE" if shift.can_settle() else "RECHARGE"
 		enabled = true
 		destination = GARAGE
 	else:
-		task = "Drop passenger" if passenger_onboard else "Pick up passenger"
+		task = ("Deliver " if passenger_onboard else "Pick up ") + String(selected["job"])
 		action_label = "DROP OFF" if passenger_onboard else "PICK UP"
 		enabled = _at(destination)
 	_marker.position = destination - Vector3(0,0.78,0)
@@ -51,22 +52,31 @@ func _at(target: Vector3) -> bool:
 
 func _perform_action() -> void:
 	if not shift.active:
-		if shift.rent():
+		if shift.rent(int(selected["rent"])):
 			passenger_onboard = false
-			_message = "Find the marked passenger stop."
+			_message = "Find the marked %s stop." % selected["job"]
 		return
 	if _at(GARAGE) and not passenger_onboard:
+		var paid: int = shift.rent_bdt
 		if shift.settle():
 			player.reset_drive()
-			_message = "Day settled. Garage paid Tk 1000."
+			_message = "Day settled. Garage paid Tk %d." % paid
 		else:
 			shift.recharge()
 			_message = "Charged. Earn enough to settle the garage."
 		return
 	if not passenger_onboard and _at(PICKUP):
 		passenger_onboard = true
-		_message = "Passenger aboard. Drive to the drop-off."
+		_message = "%s aboard. Drive to drop-off." % String(selected["job"]).capitalize()
 	elif passenger_onboard and _at(DROPOFF):
-		if shift.complete_trip(FARE_BDT):
+		if shift.complete_trip(int(selected["fare"])):
 			passenger_onboard = false
-			_message = "Trip complete: +Tk %d. Return to pickup." % FARE_BDT
+			_message = "Trip complete: +Tk %d. Return to pickup." % int(selected["fare"])
+
+func _select_vehicle(id: String) -> void:
+	if shift.active:
+		return
+	var profile := VehicleCatalog.get_vehicle(id)
+	if not profile.is_empty() and player.configure_vehicle(id):
+		selected = profile
+		_message = "%s · Tk %d/day · Tk %d/job" % [profile["label"],profile["rent"],profile["fare"]]
