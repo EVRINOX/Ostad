@@ -88,3 +88,11 @@ CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 CC0: https://creativecommons.org/publicdomain/zero/1.0/
 These recordings are not claimed to have been captured in Dhaka.
 Noto Sans Bengali font: SIL Open Font License 1.1, see fonts/OFL.txt.
+
+0.7 photographic materials: Poly Haven CC0 material library (diffuse maps resized).
+https://polyhaven.com/a/wall_bricks_plaster (weathered_brick.jpg)
+https://polyhaven.com/a/concrete_wall_001 (painted_wall.jpg)
+https://polyhaven.com/a/rusty_metal_shutter (shop_shutter.jpg)
+Generic material surfaces, not exact Dhaka buildings.
+Collision Foley: CogFireStudios, CC0, https://freesound.org/people/CogFireStudios/sounds/420356/ (impact.ogg, trimmed and converted).
+Pedestrian variants: the four existing credited ANTISEMITIC meshes rigged and animated with original keyframes; traffic_officer.glb is an adapted/recolored variant with a fictional uniform, not an exact DMP uniform or a new generated character mesh.
