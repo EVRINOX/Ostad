@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 godot --headless --editor --path . --import --quit
 godot --headless --path . --script res://tests/smoke.gd
+godot --headless --fixed-fps 60 --path . --script res://tests/driving_physics_test.gd
 godot --headless --path . --script res://tests/ledger_test.gd
 python3 -m unittest discover -s tests -p 'test_*.py'
 # The fixture directory is a disposable test-only output; preserve developer data.

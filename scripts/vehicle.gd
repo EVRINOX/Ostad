@@ -12,6 +12,11 @@ var input_locked: bool = false
 var audio: VehicleAudio
 var _camera_mode: int = 0
 var _braking: bool = false
+var _steering: float = 0.0
+var _wheelbase: float = 1.75
+var _track: float = 1.1
+var _camera_yaw: float = 0.0
+const MAX_LATERAL_ACCEL: float = 4.5
 var _contact_shadow: MeshInstance3D
 var power_available: bool = true
 var distance_m: float = 0.0
@@ -31,7 +36,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var forward: bool = Input.is_action_pressed("accelerate") and power_available and not input_locked
 	var reverse: bool = Input.is_action_pressed("reverse") and power_available and not input_locked
-	var brake: bool = Input.is_action_pressed("brake") or input_locked
+	var brake: bool = Input.is_action_pressed("brake") or input_locked or (forward and reverse)
 	var steering: float = Input.get_axis("steer_left", "steer_right") if not input_locked else 0.0
 	if audio != null:
 		audio.update_speed(speed_mps,forward or reverse,vehicle_id == "electric_sedan",power_available)
@@ -43,29 +48,66 @@ func _physics_process(delta: float) -> void:
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
-		speed_mps = move_toward(speed_mps, max_speed_mps, acceleration_mps2 * delta)
+		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else max_speed_mps,
+			(braking_mps2 if speed_mps < 0.0 else acceleration_mps2) * delta)
 	elif reverse:
-		speed_mps = move_toward(speed_mps, -4.0, acceleration_mps2 * delta)
+		speed_mps = move_toward(speed_mps, 0.0 if speed_mps > 0.0 else -4.0,
+			(braking_mps2 if speed_mps > 0.0 else acceleration_mps2) * delta)
 	else:
 		speed_mps = move_toward(speed_mps, 0.0, drag_mps2 * delta)
-	if absf(speed_mps) > 0.05:
-		rotate_y(-steering * steer_rate * delta * minf(absf(speed_mps) / 7.0, 1.0) * signf(speed_mps))
-	$Model.rotation.z = lerpf($Model.rotation.z,steering*minf(absf(speed_mps)/18.0,1.0)*0.045,0.12)
+	# Bicycle steering: cap curvature by available lateral grip at speed.
+	var steer_limit: float = atan(steer_rate * _wheelbase / 7.0)
+	_steering = move_toward(_steering, steering * steer_limit, 2.6 * delta)
+	var yaw_rate: float = speed_mps * tan(_steering) / _wheelbase
+	if absf(speed_mps) > 0.1:
+		var grip_limit: float = MAX_LATERAL_ACCEL / absf(speed_mps)
+		yaw_rate = clampf(yaw_rate, -grip_limit, grip_limit)
+	else:
+		yaw_rate = 0.0
+	rotate_y(-yaw_rate * delta)
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	move_and_slide()
-	if drive_allowed.is_valid() and not bool(drive_allowed.call(Vector2(position.x,position.z))):
+	var xz := Vector2(global_position.x,global_position.z)
+	if drive_allowed.is_valid() and not bool(drive_allowed.call(xz)):
 		global_position = previous
 		reset_drive()
 	if ground_height.is_valid():
-		position.y = ROOT_HEIGHT + float(ground_height.call(Vector2(position.x,position.z)))
+		xz = Vector2(global_position.x,global_position.z)
+		var ground: float = float(ground_height.call(xz))
+		# Reject an abrupt deck/terrain discontinuity instead of teleporting up/down.
+		var prior_ground: float = float(ground_height.call(Vector2(previous.x,previous.z)))
+		if absf(ground-prior_ground) > 0.9:
+			global_position = previous
+			reset_drive()
+			ground = prior_ground
+		global_position.y = ROOT_HEIGHT + ground
+		_update_suspension(xz,delta,yaw_rate)
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
 	if is_on_wall():
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
+	_update_camera_motion(delta,yaw_rate)
+
+func _update_suspension(xz: Vector2, delta: float, yaw_rate: float) -> void:
+	var fwd := Vector2(-global_basis.z.x,-global_basis.z.z)*_wheelbase*0.5
+	var right := Vector2(global_basis.x.x,global_basis.x.z)*_track*0.5
+	var pitch: float = atan2(float(ground_height.call(xz+fwd))-float(ground_height.call(xz-fwd)),_wheelbase)
+	var roll: float = atan2(float(ground_height.call(xz+right))-float(ground_height.call(xz-right)),_track)
+	var target := Vector3(clampf(pitch,-0.18,0.18),0.0,clampf(roll+yaw_rate*speed_mps*0.012,-0.12,0.12))
+	$Model.rotation = $Model.rotation.lerp(target,1.0-exp(-8.0*delta))
+	_contact_shadow.rotation = Vector3($Model.rotation.x,0,$Model.rotation.z)
+
+func _update_camera_motion(delta: float, yaw_rate: float) -> void:
+	var arm: SpringArm3D = $SpringArm3D
+	_camera_yaw = lerpf(_camera_yaw,clampf(yaw_rate*0.25,-0.16,0.16) if _camera_mode != 2 else 0.0,1.0-exp(-6.0*delta))
+	arm.rotation.y = _camera_yaw
+	var camera: Camera3D = $SpringArm3D/Camera3D
+	camera.fov = lerpf(camera.fov,(63.0 if _camera_mode == 0 else 68.0)+minf(absf(speed_mps)*0.2,4.0),1.0-exp(-3.0*delta))
 
 func reset_drive() -> void:
 	speed_mps = 0.0
+	_steering = 0.0
 	velocity = Vector3.ZERO
 
 func configure_vehicle(id: String) -> bool:
@@ -84,6 +126,9 @@ func configure_vehicle(id: String) -> bool:
 	$Model.add_child(instance)
 	$Model.position.y = -ROOT_HEIGHT
 	var size: Vector3 = profile["size"]
+	_wheelbase = size.z*0.65
+	_track = size.x*0.8
+	$Model.rotation = Vector3.ZERO
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size.x*1.7,size.z*1.25)
 	_contact_shadow.mesh = plane
@@ -119,9 +164,10 @@ func _apply_camera() -> void:
 	var profile := VehicleCatalog.get_vehicle(vehicle_id)
 	var size: Vector3 = profile["size"]
 	var arm: SpringArm3D = $SpringArm3D
-	arm.position = Vector3(0,size.y+0.9-ROOT_HEIGHT,size.z*0.15)
-	arm.rotation_degrees.x = -14.0
-	arm.spring_length = 4.7+size.z*0.65
+	arm.position = Vector3(0,size.y+0.48-ROOT_HEIGHT,size.z*0.08)
+	arm.rotation_degrees = Vector3(-10.0,0.0,0.0)
+	_camera_yaw = 0.0
+	arm.spring_length = 3.6+size.z*0.64
 	$Model.show()
 	if _camera_mode == 1:
 		arm.position = Vector3(0,size.y+1.8-ROOT_HEIGHT,size.z*0.2)
