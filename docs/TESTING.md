@@ -40,3 +40,18 @@ Next physical phone checks: verify icon hit targets and simultaneous touch, auto
 The five user-supplied CC BY 4.0 packs were converted to nine optimized GLBs (three playable vehicles, one CNG traffic LOD, four posed passenger variants, one shelter). All artist credits ship in the app's Settings > Model credits. Old generated vehicles and traffic proxies were removed. The full regression suite passed (eight Python tests, one optional pyosmium extraction test skipped; all Godot tests and packaged-region boot checks passed). Tests check geometry budgets, model/credit inclusion, traffic visibility, shelter placement, cargo, old rental migration, direct passenger trip, multitouch and three regions. Blender studio render inspection confirms the models retain their source silhouettes and textures. The player CNG / truck meshes contain 19,205 / 16,603 triangles and traffic CNG 2,499.
   
 Device acceptance still required: install 0.4.0-dev with its debug signing key (not the older key), select all three vehicles, try camera/controls and audio, visually inspect transparency, terrain contact, passenger pose and shelter, verify save/restart and profile Low/Balanced. No physical Android device FPS, live ads, skeletal animation or continuous national driving has been verified. The bus is stylized, and the Tatra truck is an interim cargo type, not a verified local pickup replacement.
+
+## 0.5.0-dev
+Added driving regression (steering at rest, forward/reverse braking interlock, conflicting inputs, visual pitch on a slope, fleet profiles), minimap regression (real OSM segments, modal/hidden HUD, bounded foliage, PBR road and paving) and persisted reward ID deduplication after restore.
+
+The full suite passed after the handling, world materials and HUD code changes (8 Python tests, 1 optional extraction test skipped; all Godot and packed-resource boot checks passed). After final texture/mipmap changes, Godot import and focused driving/minimap tests passed again, including wall collision, slope and deck height discontinuity rejection, and all three camera modes. The external godot-3d-essentials scene checker found a current camera, one directional light and sky ambient; 32 expected out-of-view/far-plane notices for streamed surrounding geometry and traffic, no missing meshes or lighting.
+ 
+Latest static geometry (not FPS):
+
+| Region | Tiles | Batches | Triangles |
+|---|---:|---:|---:|
+| Dhaka | 9 | 54 | 15,737 |
+| Padma Bridge | 9 | 27 | 39,163 |
+| Chattogram | 9 | 47 | 58,829 |
+
+Android 0.5 debug export: version code 5, API 24–36, ARM64 and ARMv7, 65,442,297 bytes. APK signature schemes v2/v3, zipalign, ZIP integrity, launcher alias, and bundled maps/materials verified. A newly generated debug certificate requires uninstalling older differently signed builds (local data will be lost). Physical device installation, rendered screenshot validation, FPS, and full-country route coverage are not verified.

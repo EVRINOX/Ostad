@@ -25,6 +25,7 @@ func _initialize() -> void:
 	var restored := ShiftLedger.new()
 	assert(restored.restore(shift.snapshot()))
 	assert(restored.snapshot() == shift.snapshot())
+	assert(not restored.record_verified_reward("mock-verified-id"))
 	assert(restored.settle_early())
 	assert(restored.wallet_bdt == -300)
 	assert(not restored.settle_early())

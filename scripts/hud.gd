@@ -37,6 +37,7 @@ var _returning: bool = false
 var _selected: String = "cng"
 var _inspect: String = "cng"
 var _instrument: PanelContainer
+var _minimap: DrivingMinimap
 var _route: PanelContainer
 var _route_text: Label
 var _nav_icon: TextureRect
@@ -61,6 +62,11 @@ func _ready() -> void:
 	_instrument.add_child(instrument_box)
 	info = _label("0 km/h",32)
 	instrument_box.add_child(info)
+	_minimap = DrivingMinimap.new()
+	_minimap.name = "DrivingMinimap"
+	_minimap.size = Vector2(220,154)
+	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_minimap)
 	_route = _panel(0.82)
 	add_child(_route)
 	var route_box := HBoxContainer.new()
@@ -264,8 +270,7 @@ func _build_settings() -> void:
 	minimal.pressed.connect(func():
 		_minimal = not _minimal
 		minimal.text = "HUD: Hidden" if _minimal else "HUD: Compact"
-		_instrument.visible = not _minimal
-		_route.visible = not _minimal)
+		_refresh_hud_visibility())
 	column.add_child(minimal)
 	var credit := _label("Map: OpenStreetMap contributors\nElevation: Mapzen / AWS Terrain Tiles",14)
 	column.add_child(credit)
@@ -330,7 +335,17 @@ func _modal_state() -> void:
 		Input.action_release(action)
 	Input.action_release("horn")
 	action_button.visible = false
+	_refresh_hud_visibility()
 	modal_changed.emit(open)
+
+func _refresh_hud_visibility() -> void:
+	var clear: bool = not _minimal and not _garage.visible and not _settings.visible
+	_instrument.visible = clear
+	_minimap.visible = clear
+	_route.visible = clear and not _preview
+
+func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float) -> void:
+	_minimap.update_map(stream,player,destination,has_target,delta)
 
 func _explore() -> void:
 	if _preview:
@@ -341,6 +356,7 @@ func _explore() -> void:
 func _layout_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
 	_instrument.position = Vector2(16,16)
+	_minimap.position = Vector2(16,96)
 	_route.position = Vector2((size.x-338)/2,16)
 	_message.position = Vector2(0,105)
 	_message.size = Vector2(size.x,36)
@@ -352,9 +368,8 @@ func _layout_controls() -> void:
 	region_picker.position = Vector2(size.x/2-120,16)
 	action_button.position = Vector2((size.x-260)/2,size.y-170)
 	var positions: Array[Vector2] = [Vector2(24,size.y-138),Vector2(144,size.y-138),
-		Vector2(size.x-348,size.y-138),Vector2(size.x-228,size.y-138),Vector2(size.x-108-16,size.y-248)]
+		Vector2(size.x-248,size.y-138),Vector2(size.x-124,size.y-138),Vector2(size.x-124,size.y-258)]
 	# Brake/reverse/accelerator are separated, with the accelerator higher on the right.
-	positions[3] = Vector2(size.x-124,size.y-138)
 	for i in controls.size():
 		controls[i].position = positions[i]
 	_horn.position = Vector2(size.x-248,size.y-248)
@@ -364,7 +379,7 @@ func _layout_controls() -> void:
 
 func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, can_return: bool, returning: bool, target_angle: float = 0.0) -> void:
 	info.text = "%02d  km/h\n%d%% charge   ·   Tk %d" % [roundi(absf(speed)*3.6),roundi(shift.remaining_charge()*100.0),shift.wallet_bdt+shift.fares_bdt]
-	info.add_theme_font_size_override("font_size",23)
+	info.add_theme_font_size_override("font_size",21)
 	_route_text.text = "%s\n%dm  ·  %s" % [task,roundi(target_m),heading] if shift.active else "Choose a vehicle"
 	_nav_icon.pivot_offset = Vector2(22,22)
 	_nav_icon.rotation = target_angle
@@ -404,7 +419,7 @@ func _toggle_graphics() -> void:
 
 func enable_map_preview() -> void:
 	_preview = true
-	_route.hide()
+	_refresh_hud_visibility()
 	inventory_button.hide()
 	map_button.tooltip_text = "Return to rental"
 	region_picker.show()

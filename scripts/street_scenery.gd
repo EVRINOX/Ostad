@@ -9,7 +9,7 @@ var _poles: MultiMesh
 var _heads: MultiMesh
 var _shelter: Node3D
 var _center := Vector2(INF,INF)
-var _greens: Array[Color] = [Color("#637a41"),Color("#4b723f"),Color("#75864b"),Color("#45643a")]
+var _greens: Array[Color] = [Color("#617848"),Color("#466534"),Color("#7c8c51"),Color("#385536")]
 
 func _ready() -> void:
 	_shelter = preload("res://assets/scenery/bus_shelter.glb").instantiate() as Node3D
@@ -25,9 +25,9 @@ func _ready() -> void:
 	var crown := SphereMesh.new()
 	crown.radius = 1.7
 	crown.height = 3.0
-	crown.radial_segments = 10
-	crown.rings = 5
-	_leaves = _batch(crown,MAX_TREES*3,Color.WHITE,true)
+	crown.radial_segments = 12
+	crown.rings = 4
+	_leaves = _batch(crown,MAX_TREES*5,Color.WHITE,true)
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.04
 	pole.bottom_radius = 0.09
@@ -51,7 +51,7 @@ func _batch(mesh: Mesh, count: int, tint: Color, colors: bool) -> MultiMesh:
 	var material := Geometry.material(tint)
 	material.vertex_color_use_as_albedo = colors
 	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if colors else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return instances
 
@@ -143,13 +143,16 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 			var scale_value: float = 0.75+float(hash_value%40)/100.0
 			var trunk_basis := Basis.IDENTITY.scaled(Vector3(1.0,scale_value,1.0))
 			_trunks.set_instance_transform(trees,Transform3D(trunk_basis,base+Vector3.UP*1.6*scale_value))
-			for j in 3:
-				var shift := Vector3((j-1)*0.8,3.4+float(j%2)*0.5,0.35*sin(float(j)*2.0))*scale_value
-				var leaf_basis := Basis.IDENTITY.scaled(Vector3.ONE*scale_value*(0.8+float(j%2)*0.2))
-				_leaves.set_instance_transform(trees*3+j,Transform3D(leaf_basis,base+shift))
-				_leaves.set_instance_color(trees*3+j,_greens[(hash_value+j)%_greens.size()])
+			for j in 5:
+				var angle: float = float(j)*TAU/4.0+float(hash_value%12)*0.3
+				var shift := Vector3(cos(angle)*1.0,3.45+float(j%2)*0.35,sin(angle)*1.0)*scale_value
+				if j == 4:
+					shift = Vector3(0,4.55,0)*scale_value
+				var leaf_basis := Basis(Vector3.UP,angle).scaled(Vector3(0.85+float(j%2)*0.15,0.8,0.85)*scale_value)
+				_leaves.set_instance_transform(trees*5+j,Transform3D(leaf_basis,base+shift))
+				_leaves.set_instance_color(trees*5+j,_greens[(hash_value+j)%_greens.size()])
 			trees += 1
 	_trunks.visible_instance_count = trees
-	_leaves.visible_instance_count = trees*3
+	_leaves.visible_instance_count = trees*5
 	_poles.visible_instance_count = lights
 	_heads.visible_instance_count = lights

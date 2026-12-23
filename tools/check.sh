@@ -17,6 +17,7 @@ godot --headless --path . --script res://tests/inventory_test.gd
 godot --headless --path . --script res://tests/real_job_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/playable_trip_test.gd
 godot --headless --path . --script res://tests/touch_controls_test.gd
+godot --headless --path . --script res://tests/minimap_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd

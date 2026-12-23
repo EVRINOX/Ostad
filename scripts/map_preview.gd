@@ -45,10 +45,11 @@ func _open_region(folder: String) -> void:
 	traffic.configure(stream,player)
 	player.position.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(stream.spawn_xz)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _ready_region:
 		_update_tiles()
 		hud.update_preview(player.speed_mps,player.distance_m,stream.region_name,stream.attribution,stream.loaded_count())
+		hud.update_minimap(stream,player,Vector3.ZERO,false,delta)
 
 func _update_tiles() -> void:
 	stream.keep_in_region(player)

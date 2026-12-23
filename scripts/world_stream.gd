@@ -20,7 +20,8 @@ var _ground_material: StandardMaterial3D = Geometry.textured_material(preload("r
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
-var _asphalt: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/asphalt.png"))
+var _asphalt: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/road_albedo.jpg"),0.94)
+var _paving: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/paving_albedo.jpg"),0.93)
 var _wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/facade.png"))
 var _marking: StandardMaterial3D = Geometry.material(Color("#b9b4a0"),0.98)
 var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/concrete.png"))
@@ -32,6 +33,10 @@ func _ready() -> void:
 func open_region(directory: String) -> bool:
 	_shop.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_asphalt.normal_enabled = true
+	_asphalt.normal_texture = preload("res://assets/textures/road_normal.jpg")
+	_asphalt.normal_scale = 0.48
+	_paving.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ground_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -163,7 +168,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 			for i in vertices.size():
 				var v: Vector2 = vertices[i]
 				surface.set_normal(Vector3.UP)
-				surface.set_uv((v+tile_origin)/4.0)
+				surface.set_uv((v+tile_origin)/3.0)
 				surface.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.16+(h1 if i in [1,4,5] else h0),v.y))
 				count += 1
 			if not bridge and road.get("class") in ["secondary","primary","tertiary"] and side.length()>=2.8:
@@ -172,8 +177,19 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 					var outer := inner+inner.normalized()*1.1
 					for v: Vector2 in [p0+inner,p1+inner,p0+outer,p0+outer,p1+inner,p1+outer]:
 						sidewalks.set_normal(Vector3.UP)
-						sidewalks.set_uv((v+tile_origin)/2.0)
-						sidewalks.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.10,v.y))
+						sidewalks.set_uv((v+tile_origin)/1.8)
+						sidewalks.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.28,v.y))
+						sidewalk_count += 1
+					# The raised edge is visual only; do not put collision barriers across mapped intersections.
+					var v0 := p0+inner
+					var v1 := p1+inner
+					var curb0 := Vector3(v0.x,terrain.height_at(v0+tile_origin)+0.16,v0.y)
+					var curb1 := Vector3(v1.x,terrain.height_at(v1+tile_origin)+0.16,v1.y)
+					var n := -inner.normalized()
+					for v: Vector3 in [curb0,curb1,curb0+Vector3.UP*0.12,curb0+Vector3.UP*0.12,curb1,curb1+Vector3.UP*0.12]:
+						sidewalks.set_normal(Vector3(n.x,0,n.y))
+						sidewalks.set_uv(Vector2(v.x+v.z,v.y)/1.8)
+						sidewalks.add_vertex(v)
 						sidewalk_count += 1
 			if bridge:
 				for sign in [-1.0,1.0]:
@@ -241,6 +257,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	if count > 0:
 		var roads := MeshInstance3D.new()
 		roads.name = "Roads"
+		surface.generate_tangents()
 		surface.index()
 		roads.mesh = surface.commit()
 		roads.material_override = _asphalt
@@ -250,7 +267,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		sidewalk.name = "Sidewalks"
 		sidewalks.index()
 		sidewalk.mesh = sidewalks.commit()
-		sidewalk.material_override = _roof
+		sidewalk.material_override = _paving
 		sidewalk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk.add_child(sidewalk)
 	if marking_count > 0:
@@ -308,10 +325,11 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 			roofs.set_normal(Vector3.UP)
 			roofs.set_uv(point/4.0)
 			roofs.add_vertex(Vector3(point.x,base+height,point.y))
+		var clockwise: bool = Geometry2D.is_polygon_clockwise(polygon)
 		for i in polygon.size():
 			var a: Vector2 = polygon[i]
 			var b: Vector2 = polygon[(i+1)%polygon.size()]
-			var normal2 := (b-a).orthogonal().normalized()
+			var normal2 := (b-a).orthogonal().normalized() * (1.0 if not clockwise else -1.0)
 			var length: float = a.distance_to(b)
 			var commercial: bool = false
 			if length >= 2.8 and height>=3.0 and posmod(String(item.get("way","")).hash(),3) != 0:

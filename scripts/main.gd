@@ -185,6 +185,7 @@ func _process(delta: float) -> void:
 		heading = "slow down"
 	var angle: float = atan2(local_direction.x,-local_direction.z)
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action_label,enabled,_message,_distance_to(destination),_region_label,heading,stream.attribution if stream else "",not passenger_onboard,_returning,angle)
+	hud.update_minimap(stream,player,destination,shift.active,delta)
 	_save_timer += delta
 	if _save_timer > 10.0:
 		_save_timer = 0.0

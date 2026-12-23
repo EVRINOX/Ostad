@@ -61,3 +61,14 @@ Model License:
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Tatra 815 dump truck" (https://sketchfab.com/3d-models/tatra-815-dump-truck-726508572966462d9a065120ef5ec129) by Randonavt (https://sketchfab.com/Randonavt) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+
+Road surface: Asphalt 02, Rob Tuytel / Poly Haven (CC0)
+https://polyhaven.com/a/asphalt_02
+Diffuse and OpenGL normal maps downsampled to 512px.
+Sidewalk surface: Concrete Pavement, Charlotte Baglioni / Poly Haven (CC0)
+https://polyhaven.com/a/concrete_pavement
+Diffuse downsampled to 512px.
+https://polyhaven.com/license
+Generic facade: original window module composited over Concrete by Rob Tuytel / Poly Haven (CC0).
+https://polyhaven.com/a/concrete
+Not a photograph of a specific Bangladesh building.

@@ -22,6 +22,10 @@ Device test checklist: [TESTING.md](docs/TESTING.md).
 
 Developers: read [AGENTS.md](AGENTS.md) before making changes.
 
+## 0.5 development milestone
+
+CNG, bus and truck retained. Driving now uses speed-sensitive wheelbase steering, braking interlock and visual slope response. The regional scene uses photo-based CC0 road/pavement materials, raised curbs and shared daylight; the compact north-up minimap displays loaded real roads and the next stop. All geometry remains bounded and the UI can hide nonessential overlays. These are incremental mobile visuals, not a fully surveyed or photorealistic Bangladesh.
+
 ## Android packaging
 The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging and all three region assets, but is not a device-performance benchmark.
 

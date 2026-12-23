@@ -71,7 +71,7 @@ func settle_early() -> bool:
 
 func snapshot() -> Dictionary:
 	return {"active":active,"rent":rent_bdt,"day":day,"wallet":wallet_bdt,
-		"fares":fares_bdt,"meters":meters_since_charge}
+		"fares":fares_bdt,"meters":meters_since_charge,"reward_ids":_reward_ids.keys()}
 
 func restore(data: Dictionary) -> bool:
 	for key in ["rent","day","wallet","fares","meters"]:
@@ -79,6 +79,15 @@ func restore(data: Dictionary) -> bool:
 			return false
 	if not data.get("active") is bool or int(data["rent"]) not in [800,900,950,1000] or int(data["day"]) < 0 or int(data["fares"]) < 0 or float(data["meters"]) < 0.0 or float(data["meters"]) > RANGE_METERS:
 		return false
+	var reward_ids: Variant = data.get("reward_ids",[])
+	if not reward_ids is Array:
+		return false
+	var restored_rewards: Dictionary = {}
+	for id in reward_ids:
+		if not id is String or id.is_empty():
+			return false
+		restored_rewards[id] = true
+	_reward_ids = restored_rewards
 	active = data["active"]
 	rent_bdt = int(data["rent"])
 	day = int(data["day"])
