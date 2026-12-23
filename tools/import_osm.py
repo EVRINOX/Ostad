@@ -69,7 +69,7 @@ def number(value, default, lo, hi):
         return default
 
 
-def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=None):
+def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=None, rich=False, bbox=None):
     if not (math.isfinite(lat) and math.isfinite(lon) and -90 < lat < 90 and -180 <= lon <= 180):
         raise ValueError("Invalid region origin")
     if not 100 <= size <= 2000:
@@ -80,6 +80,22 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
     points = {}
     chunks = defaultdict(lambda: {"roads": [],"buildings": []})
     bounds = None
+    if bbox:
+        west,south,east,north=bbox
+        if not west<east or not south<north:
+            raise ValueError("Invalid region bounding rectangle")
+        bounds=(*project(north,west,lat,lon),*project(south,east,lat,lon))
+    def add_poi(point, tags, osm_id):
+        kind = ("station" if tags.get("railway") in {"station","halt"} or tags.get("station") == "subway"
+                else "tree" if tags.get("natural")=="tree" else "shop" if tags.get("shop")
+                else tags.get("amenity",""))
+        if not kind or bounds is not None and not (bounds[0]<=point[0]<=bounds[2] and bounds[1]<=point[1]<=bounds[3]): return
+        name=tags.get("name:en") or tags.get("name") or tags.get("name:bn") or ""
+        if kind!="tree" and not name: return
+        tile=tuple(math.floor(v/size) for v in point)
+        chunks[tile].setdefault("pois",[]).append({"id":osm_id,"kind":kind,
+            "name":name[:120],"bn":tags.get("name:bn","")[:120],
+            "p":[round(point[i]-tile[i]*size,2) for i in range(2)]})
     with (gzip.open(source, "rb") if str(source).endswith(".gz") else open(source, "rb")) as handle:
         context = iterparse(handle, events=("start", "end"))
         _, root = next(context)
@@ -87,6 +103,7 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
             if event != "end":
                 continue
             if element.tag == "bounds":
+                if bbox: continue
                 t=element.attrib
                 west,north=project(float(t["maxlat"]),float(t["minlon"]),lat,lon)
                 east,south=project(float(t["minlat"]),float(t["maxlon"]),lat,lon)
@@ -95,13 +112,21 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
             if element.tag not in {"node", "way", "relation"}:
                 continue
             if element.tag == "node":
-                points[element.attrib["id"]] = project(float(element.attrib["lat"]), float(element.attrib["lon"]), lat, lon)
+                point=project(float(element.attrib["lat"]), float(element.attrib["lon"]), lat, lon)
+                points[element.attrib["id"]] = point
+                if rich:
+                    tags={tag.attrib["k"]:tag.attrib["v"] for tag in element.findall("tag")}
+                    add_poi(point,tags,"n"+element.attrib["id"])
             elif element.tag == "way":
                 tags = {tag.attrib["k"]:tag.attrib["v"] for tag in element.findall("tag")}
                 refs = [nd.attrib["ref"] for nd in element.findall("nd")]
                 highway = tags.get("highway")
                 if highway in DRIVABLE and tags.get("access") not in {"no", "private"} and tags.get("motor_vehicle") != "no" and tags.get("tunnel") != "yes":
-                    road_width=number(tags.get("width"),WIDTH.get(highway,5.0),2.5,30.0)
+                    default_width=WIDTH.get(highway,5.0)
+                    if rich:
+                        lanes=number(tags.get("lanes"),None,1.0,8.0)
+                        if lanes is not None: default_width=max(3.0,lanes*3.1)
+                    road_width=number(tags.get("width"),default_width,2.5,30.0)
                     bridge = tags.get("bridge") not in {None,"no"}
                     points_along = [points.get(ref) for ref in refs]
                     lengths = [math.dist(a,b) if a is not None and b is not None else 0.0
@@ -119,6 +144,9 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
                             road = {"way":element.attrib["id"], "a":a,"b":b,
                                                  "width":road_width,"class":highway,
                                                  "oneway":tags.get("oneway","unknown"),"name":tags.get("name","")}
+                            if rich:
+                                road["name"]=tags.get("name:en") or tags.get("name") or ""
+                                road["lane_count"]=int(number(tags.get("lanes"),max(1,round(road_width/3.1)),1,8))
                             if bridge:
                                 # Estimated clearance, not surveyed deck elevation. Interpolate
                                 # the original way before clipping so adjacent tiles join.
@@ -130,6 +158,26 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
                                 road.update(bridge=True,deck_offset=[ramp(a),ramp(b)],
                                             bridge_name=tags.get("bridge:name:en",""))
                             chunks[tile]["roads"].append(road)
+                if rich and tags.get("railway") in {"subway","light_rail","rail"} and tags.get("tunnel") not in {"yes","building_passage"}:
+                    elevated=tags.get("bridge") not in {None,"no"} or number(tags.get("layer"),0,-5,5)>0
+                    if elevated:
+                        for left,right in zip(refs,refs[1:]):
+                            if left not in points or right not in points: continue
+                            clipped=clip_segment(points[left],points[right],bounds)
+                            if clipped is None: continue
+                            for tile,a,b in pieces(*clipped,size):
+                                chunks[tile].setdefault("rails",[]).append({"way":element.attrib["id"],"a":a,"b":b,
+                                    "class":tags["railway"],"height":max(6.0,number(tags.get("layer"),1,1,4)*5.0+3.0)})
+                if rich and refs and all(ref in points for ref in refs):
+                    if ("shop" in tags or tags.get("amenity") or tags.get("railway") in {"station","halt"} or tags.get("station")=="subway"):
+                        center=tuple(sum(points[r][i] for r in refs)/len(refs) for i in range(2))
+                        add_poi(center,tags,"w"+element.attrib["id"])
+                    if len(refs)>=4 and refs[0]==refs[-1] and (tags.get("natural")=="water" or tags.get("waterway")=="riverbank" or tags.get("landuse")=="reservoir"):
+                        polygon=list(dict.fromkeys(points[r] for r in refs[:-1]))
+                        if len(polygon)>=3:
+                            center=tuple(sum(p[i] for p in polygon)/len(polygon) for i in range(2))
+                            tile=tuple(math.floor(v/size) for v in center)
+                            chunks[tile].setdefault("water",[]).append({"way":element.attrib["id"],"footprint":[[round(p[i]-tile[i]*size,2) for i in range(2)] for p in polygon]})
                 if tags.get("building") not in {None,"no"} and len(refs)>=4 and refs[0]==refs[-1] and all(ref in points for ref in refs):
                     footprint=list(dict.fromkeys(points[ref] for ref in refs[:-1]))
                     if len(footprint)<3: continue
@@ -142,6 +190,15 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
                     height=tagged_height if tagged_height is not None else (levels*3.0 if levels is not None else 5.5)
                     chunks[tile]["buildings"].append({"way":element.attrib["id"],"footprint":[[round(p[i]-tile[i]*size,3) for i in range(2)] for p in footprint],
                         "height":height,"height_source":"height" if tagged_height is not None else ("levels estimate" if levels is not None else "default estimate")})
+                    if rich:
+                        current=chunks[tile]["buildings"][-1]
+                        current["type"]=tags.get("building","yes")
+                        current["name"]=tags.get("name:en") or tags.get("name") or ""
+                        if tags.get("shop"): current["shop"]=tags["shop"]
+                        if tagged_height is None and levels is None:
+                            # Typical floor-count priors only, not measured elevations.
+                            current["height"]= {"commercial":9.0,"apartments":12.0,"retail":6.0,"house":6.0,
+                                "school":6.0,"university":9.0,"train_station":10.0,"shed":3.2,"garage":3.2}.get(current["type"],5.5)
             element.clear()
             root.clear()
     if not any(chunk["roads"] for chunk in chunks.values()):
@@ -165,6 +222,10 @@ def import_roads(source, out, lat, lon, size=500, synthetic=False, region_name=N
                 "region":region_name or ("Synthetic fixture" if synthetic else "OSM region"),
                 "road_segments":sum(len(c["roads"]) for c in chunks.values()),"buildings":sum(len(c["buildings"]) for c in chunks.values()),
                 "bounds_m":bounds,"attribution":"" if synthetic else "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright"}
+    if rich:
+        manifest.update(rail_segments=sum(len(c.get("rails",[])) for c in chunks.values()),
+                        mapped_pois=sum(len(c.get("pois",[])) for c in chunks.values()),
+                        water_polygons=sum(len(c.get("water",[])) for c in chunks.values()))
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     return manifest
 
@@ -178,6 +239,8 @@ if __name__ == "__main__":
     parser.add_argument("--chunk-m", type=int, default=500)
     parser.add_argument("--region-name", default=None)
     parser.add_argument("--synthetic", action="store_true", help="Label a fabricated test extract")
+    parser.add_argument("--rich",action="store_true",help="Retain named POIs, elevated railway, and building attributes")
+    parser.add_argument("--bbox",type=float,nargs=4,help="Explicit west south east north for PBF-derived XML without a bounds header")
     args = parser.parse_args()
-    result = import_roads(args.input,args.output,args.lat,args.lon,args.chunk_m,args.synthetic,args.region_name)
+    result = import_roads(args.input,args.output,args.lat,args.lon,args.chunk_m,args.synthetic,args.region_name,args.rich,args.bbox)
     print(f"Wrote {len(result['tiles'])} tiles: {result['source']}")

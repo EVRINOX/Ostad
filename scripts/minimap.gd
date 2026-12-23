@@ -3,6 +3,7 @@ extends Control
 
 const MAP_SCALE: float = 0.55
 const INSET: float = 8.0
+var _path := PackedVector2Array()
 var _roads: Array[Dictionary] = []
 var _center := Vector2.ZERO
 var _heading: float = 0.0
@@ -10,7 +11,7 @@ var _target := Vector2.ZERO
 var _has_target: bool = false
 var _refresh_in: float = 0.0
 
-func update_map(stream: WorldStream, player: DriverVehicle, target: Vector3, has_target: bool, delta: float) -> void:
+func update_map(stream: WorldStream, player: DriverVehicle, target: Vector3, has_target: bool, delta: float, path := PackedVector2Array()) -> void:
 	if not visible or stream == null:
 		return
 	_refresh_in -= delta
@@ -21,6 +22,7 @@ func update_map(stream: WorldStream, player: DriverVehicle, target: Vector3, has
 	_heading = player.global_rotation.y
 	_target = Vector2(target.x,target.z)
 	_has_target = has_target
+	_path = path
 	_roads.clear()
 	var range_m: float = maxf(size.x,size.y)/MAP_SCALE*0.75
 	for road in stream.active_roads():
@@ -59,6 +61,22 @@ func _draw() -> void:
 			var tone := Color("#92a49b") if road["class"] in ["primary","secondary","tertiary","motorway","trunk"] else Color("#526b62")
 			draw_line(segment[0],segment[1],tone,width,true)
 	if _has_target:
+		for i in _path.size()-1:
+			var a := _map_point(_path[i])
+			var b := _map_point(_path[i+1])
+			var hit_points := PackedVector2Array()
+			if bounds.has_point(a):
+				hit_points.append(a)
+			if bounds.has_point(b):
+				hit_points.append(b)
+			for j in 4:
+				if hit_points.size() >= 2:
+					break
+				var hit: Variant = Geometry2D.segment_intersects_segment(a,b,corners[j],corners[(j+1)%4])
+				if hit is Vector2 and (hit_points.is_empty() or hit_points[0].distance_to(hit)>0.01):
+					hit_points.append(hit)
+			if hit_points.size()==2:
+				draw_line(hit_points[0],hit_points[1],Color("#c6ed83"),3.0,true)
 		var mark := _map_point(_target).clamp(bounds.position+Vector2.ONE*5,bounds.end-Vector2.ONE*5)
 		draw_circle(mark,6,Color("#eff5ac"))
 		draw_circle(mark,2.5,Color("#20332b"))

@@ -5,6 +5,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var scene: Node3D = load("res://scenes/main.tscn").instantiate()
+	scene.region_path = "res://world/regions/dhaka_university"
 	root.add_child(scene)
 	var vehicle: DriverVehicle = scene.get_node("Vehicle")
 	scene._perform_action()

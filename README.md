@@ -12,9 +12,9 @@ godot --headless --path . --script res://tests/smoke.gd
 godot --headless --path . --script res://tests/ledger_test.gd
 ```
 
-The rental game now starts in the **real Dhaka University / Nilkhet** pilot map; the separate synthetic test street is retained for development. The garage and job stops are fictional gameplay placements on a real mapped road. The garage and traffic now use the owner-supplied, credited CC BY 4.0 models, optimized from the source artwork. Laguna, pickup and electric sedan are unavailable until suitable artist models are supplied. See [asset sources and budgets](assets/vehicles/README.md). Android Compatibility rendering is the baseline. A signed Android debug APK can be exported from the project; physical-device performance still needs testing.
+The rental game now starts in the **real Dhaka city** map; the separate synthetic test street is retained for development. The garage and job stops are fictional gameplay placements on a real mapped road. The garage and traffic now use the owner-supplied, credited CC BY 4.0 models, optimized from the source artwork. Laguna, pickup and electric sedan are unavailable until suitable artist models are supplied. See [asset sources and budgets](assets/vehicles/README.md). Android Compatibility rendering is the baseline. A signed Android debug APK can be exported from the project; physical-device performance still needs testing.
 
-The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). Use **Explore map** in the garage to switch among the real Dhaka, Padma Bridge corridor and Chattogram hills free-drive previews. Back to rental restores the saved Dhaka shift on a graphical build. The new garage icon remains accessible during a rental; boarding and dropping off occur automatically when stopped near the marked rider. Gear, pedals, steering, horn and camera use original icons. Settings can hide optional HUD information or mute audio. Real elevation, mapped river cells, estimated bridge decks and nearby left-hand traffic are included. The national Geofabrik PBF has been indexed into [272 candidate grid cells](world/data/bangladesh/README.md); continuous nationwide driving is not implemented. See the [vehicle model sources and budgets](assets/vehicles/README.md).
+The experimental regional OSM-road importer and bounded chunk renderer are documented in [world data](world/README.md). Use **Explore map** in the garage to switch among Dhaka city, the Padma Bridge corridor, Chattogram hills and the earlier Nilkhet pilot free-drive previews. Back to rental restores the saved Dhaka shift on a graphical build. The new garage icon remains accessible during a rental; boarding and dropping off occur automatically when stopped near the marked rider. Gear, pedals, steering, horn and camera use original icons. Settings can hide optional HUD information or mute audio. Real elevation, mapped river cells, estimated bridge decks and nearby left-hand traffic are included. The national Geofabrik PBF has been indexed into [272 candidate grid cells](world/data/bangladesh/README.md); continuous nationwide driving is not implemented. See the [vehicle model sources and budgets](assets/vehicles/README.md).
 
 See [architecture](docs/ARCHITECTURE.md) and [visual design](docs/DESIGN_SYSTEM.md).
 
@@ -27,7 +27,7 @@ Developers: read [AGENTS.md](AGENTS.md) before making changes.
 CNG, bus and truck retained. Driving now uses speed-sensitive wheelbase steering, braking interlock and visual slope response. The regional scene uses photo-based CC0 road/pavement materials, raised curbs and shared daylight; the compact north-up minimap displays loaded real roads and the next stop. All geometry remains bounded and the UI can hide nonessential overlays. These are incremental mobile visuals, not a fully surveyed or photorealistic Bangladesh.
 
 ## Android packaging
-The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging and all three region assets, but is not a device-performance benchmark.
+The Android preset uses the proposed package ID `com.evrinox.ostad` and includes the bundled real-map JSON plus imported vehicle models/textures. Run `bash tools/check_export.sh` to export a resource pack and boot it headlessly in a separate directory. This verifies packaging and the city and regional assets, but is not a device-performance benchmark.
 
 ### Install on an Android phone
 
@@ -44,3 +44,13 @@ bash tools/build_android.sh
 This is a development APK, not a Play Store production release. Model attribution is available through Settings > Model credits.
 
 Do not commit signing credentials. Before distributing the game, fulfill ODbL attribution and derived-database availability requirements; see the data provenance in `world/data/dhaka_university/README.md`.
+
+## 0.6 development milestone — Dhaka first
+
+The new default map covers an approximately 15.3 × 24.5 km rectangle of greater Dhaka. It contains real OSM geometry from the Bangladesh Geofabrik extract: 5,635 independently packed 250 m tiles, 184,697 road segments, 566,295 building footprints, 29,416 mapped point features, 911 elevated rail segments, and 1,702 mapped closed water polygons. These are counts of imported records, not a guarantee of complete official city boundary coverage.
+
+Five connected jobs run Nilkhet → Mirpur 10 → Uttara → Farmgate → Motijheel → Nilkhet. Gameplay stops are fictional locations snapped to real directed roads; route guidance is precomputed (no dynamic re-routing yet). Open the map icon during a rental to see the city overview and active route. Boarding, fares, return/rent/charge management, save migration, camera controls and audio mute work without internet. Traffic and standing pedestrian models are game actors, not live location data.
+
+The map uses elevation samples, real road and building geometry, estimated untagged building heights, approximated bridge/metro structures, synthetic layout/icon geometry, and artist-supplied models. The metro guideway is not an animated train system; shops/facades are not individually surveyed. Engine and street recordings are sourced under CC0/CC BY, not claimed to have been recorded in Dhaka. The city remains a mobile development milestone, not a photo-real digital twin.
+
+See [city build recipe and provenance](world/data/dhaka_city/README.md) and [Dhaka acceptance checklist](docs/DHAKA_ACCEPTANCE.md).

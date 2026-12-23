@@ -13,6 +13,12 @@ var terrain := TerrainGrid.new()
 var _bridges: Dictionary = {}
 var _road_cache: Dictionary = {}
 var _footprints: Dictionary = {}
+var _pois: Dictionary = {}
+var _rails: Dictionary = {}
+var _packed_index: Dictionary = {}
+var _city_details: CityDetails
+var _city_mode: bool = false
+var _rail_mat: StandardMaterial3D = Geometry.material(Color.WHITE,0.82)
 var _scenery: StreetScenery
 var _shop: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/shopfront.png"))
 var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
@@ -29,6 +35,8 @@ var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets
 func _ready() -> void:
 	_scenery = StreetScenery.new()
 	add_child(_scenery)
+	_city_details = CityDetails.new()
+	add_child(_city_details)
 
 func open_region(directory: String) -> bool:
 	_shop.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -58,11 +66,24 @@ func open_region(directory: String) -> bool:
 	_bridges.clear()
 	_road_cache.clear()
 	_footprints.clear()
+	_pois.clear()
+	_rails.clear()
+	_packed_index.clear()
+	_city_mode = false
+	_city_details.reset()
 	if _scenery != null:
 		_scenery.reset()
 	_available.clear()
 	chunk_size = size
 	_directory = directory
+	if parsed.get("packed_tiles") is String:
+		var index: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(parsed["packed_tiles"])))
+		if not index is Dictionary:
+			return false
+		_packed_index = index
+		_city_mode = true
+	_rail_mat.vertex_color_use_as_albedo = true
+	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	attribution = String(parsed.get("attribution",""))
 	if terrain.open(directory.path_join("elevation.json")):
 		attribution += "\nElevation: Mapzen / AWS Terrain Tiles (SRTM)"
@@ -96,11 +117,15 @@ func update_center(region_position: Vector2) -> void:
 				wanted[tile] = filename
 	for tile in _loaded.keys():
 		if not wanted.has(tile):
+			_loaded[tile].process_mode = Node.PROCESS_MODE_DISABLED
+			remove_child(_loaded[tile])
 			_loaded[tile].queue_free()
 			_loaded.erase(tile)
 			_bridges.erase(tile)
 			_road_cache.erase(tile)
 			_footprints.erase(tile)
+			_pois.erase(tile)
+			_rails.erase(tile)
 	for tile in wanted:
 		if not _loaded.has(tile):
 			var node := _build_chunk(tile,wanted[tile])
@@ -113,15 +138,39 @@ func refresh_scenery(center: Vector2) -> void:
 		return
 	var footprints: Array = []
 	for values: Array in _footprints.values():
-		footprints.append_array(values)
-	_scenery.refresh(center,active_roads(),footprints,terrain,bounds_m)
+		for polygon: PackedVector2Array in values:
+			if not polygon.is_empty() and polygon[0].distance_to(center)<230:
+				footprints.append(polygon)
+	var roads: Array[Dictionary] = []
+	for road in active_roads():
+		if Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<210:
+			roads.append(road)
+	_scenery.refresh(center,roads,footprints,terrain,bounds_m)
+	if _city_mode:
+		var poi: Array = []
+		for points in _pois.values():
+			poi.append_array(points)
+		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
 
 func loaded_count() -> int:
 	return _loaded.size()
 
-func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
+func _read_tile(filename: String) -> Variant:
+	if _packed_index.has(filename):
+		var entry: Array = _packed_index[filename]
+		if entry.size() != 4 or int(entry[2]) <= 0 or int(entry[3]) > 8_000_000:
+			return null
+		var file := FileAccess.open(_directory.path_join("tiles_%03d.bin" % int(entry[0])),FileAccess.READ)
+		if file == null or int(entry[1])+int(entry[2]) > file.get_length():
+			return null
+		file.seek(int(entry[1]))
+		var bytes := file.get_buffer(int(entry[2])).decompress(int(entry[3]),FileAccess.COMPRESSION_DEFLATE)
+		return JSON.parse_string(bytes.get_string_from_utf8()) if not bytes.is_empty() else null
 	var path := _directory.path_join(filename)
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
+	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
+
+func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
+	var data: Variant = _read_tile(filename)
 	if not data is Dictionary or not data.get("roads") is Array:
 		return null
 	var surface := SurfaceTool.new()
@@ -139,6 +188,12 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var tile_origin := Vector2(tile)*chunk_size
 	_bridges[tile] = []
 	_road_cache[tile] = []
+	_pois[tile] = []
+	_rails[tile] = []
+	for item in data.get("pois",[]):
+		if item.get("p") is Array and item["p"].size() == 2:
+			_pois[tile].append({"id":item["id"],"p":Vector2(float(item["p"][0]),float(item["p"][1]))+tile_origin,
+				"kind":item["kind"],"name":item["name"],"bn":item.get("bn","")})
 	for road in data["roads"]:
 		if not road is Dictionary or not road.get("a") is Array or not road.get("b") is Array:
 			continue
@@ -151,12 +206,13 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
 		_road_cache[tile].append({"a":a+tile_origin,"b":b+tile_origin,
 			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
-			"class":String(road.get("class","residential")),"bridge":bool(road.get("bridge",false))})
+			"class":String(road.get("class","residential")),"bridge":bool(road.get("bridge",false)),
+			"name":String(road.get("name",""))})
 		var offset: Array = road.get("deck_offset",[0.0,0.0])
 		var bridge: bool = bool(road.get("bridge",false))
 		if bridge:
 			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
-		var parts: int = maxi(1,ceili(a.distance_to(b)/5.0)) if terrain.available() or bridge else 1
+		var parts: int = maxi(1,ceili(a.distance_to(b)/(10.0 if _city_mode and not bridge else 5.0))) if terrain.available() or bridge else 1
 		for part in parts:
 			var t0: float = float(part)/parts
 			var t1: float = float(part+1)/parts
@@ -280,11 +336,38 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		chunk.add_child(lane_markings)
 	if data.get("buildings") is Array:
 		_add_buildings(chunk,data["buildings"])
+	if data.get("water") is Array and not data["water"].is_empty():
+		_add_water(chunk,data["water"],tile_origin)
+	if data.get("rails") is Array and not data["rails"].is_empty():
+		_add_railway(chunk,data["rails"],tile_origin,tile)
 	if chunk.get_child_count() == 0:
 		chunk.free()
 		return null
 	add_child(chunk)
 	return chunk
+
+func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count: int = 0
+	for feature in features:
+		var polygon := PackedVector2Array()
+		for pair in feature.get("footprint",[]):
+			polygon.append(Vector2(float(pair[0]),float(pair[1])))
+		var indices := Geometry2D.triangulate_polygon(polygon)
+		for i in indices:
+			var point := polygon[i]
+			surface.set_normal(Vector3.UP)
+			surface.add_vertex(Vector3(point.x,terrain.height_at(point+origin)+0.08,point.y))
+			count += 1
+	if count > 0:
+		surface.index()
+		var mesh := MeshInstance3D.new()
+		mesh.name = "MappedWater"
+		mesh.mesh = surface.commit()
+		mesh.material_override = _water_material
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.add_child(mesh)
 
 func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	var walls := SurfaceTool.new()
@@ -332,7 +415,9 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 			var normal2 := (b-a).orthogonal().normalized() * (1.0 if not clockwise else -1.0)
 			var length: float = a.distance_to(b)
 			var commercial: bool = false
-			if length >= 2.8 and height>=3.0 and posmod(String(item.get("way","")).hash(),3) != 0:
+			if _city_mode:
+				commercial = length >= 2.8 and height>=3.0 and (item.has("shop") or item.get("type") in ["retail","commercial"])
+			elif length >= 2.8 and height>=3.0 and posmod(String(item.get("way","")).hash(),3) != 0:
 				var mid := (a+b)*0.5+tile_origin
 				for road: Dictionary in _road_cache.get(tile,[]):
 					if road["class"] in ["secondary","primary","tertiary"] and Geometry2D.get_closest_point_to_segment(mid,road["a"],road["b"]).distance_to(mid) < 18.0:
@@ -455,3 +540,60 @@ func _add_facade(surface: SurfaceTool, a: Vector2, b: Vector2, low: float, high:
 		surface.set_color(shade)
 		surface.set_uv(uv[i])
 		surface.add_vertex(points[i])
+
+func _add_railway(chunk: Node3D, rails: Array, origin: Vector2, tile: Vector2i) -> void:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count: int = 0
+	for rail in rails:
+		var a := Vector2(float(rail["a"][0]),float(rail["a"][1]))
+		var b := Vector2(float(rail["b"][0]),float(rail["b"][1]))
+		if a.distance_to(b)<0.1:
+			continue
+		var h: float = float(rail["height"])
+		_rails[tile].append({"a":a+origin,"b":b+origin,"height":h})
+		var length: float = a.distance_to(b)
+		var mid := (a+b)*0.5
+		var level: float = terrain.height_at(mid+origin)+h
+		var along := (b-a).normalized()
+		var side := along.orthogonal()
+		# OSM gives the guideway alignment, not engineering dimensions.
+		_rail_box(mesh,mid,along,3.2,length,level-0.9,level,Color("#bdbbb0"))
+		for sign_value in [-1.0,1.0]:
+			_rail_box(mesh,mid+side*float(sign_value)*0.72,along,0.12,length,level,level+0.12,Color("#51565b"))
+			_rail_box(mesh,mid+side*float(sign_value)*1.42,along,0.22,length,level,level+0.6,Color("#989d9b"))
+		# Global spacing prevents a pier on every short OSM segment.
+		var axis: int = 0 if absf(along.x)>absf(along.y) else 1
+		var low: float = minf(a[axis],b[axis])+origin[axis]
+		var high: float = maxf(a[axis],b[axis])+origin[axis]
+		for n in range(ceili(low/45.0),ceili(high/45.0)):
+			var t: float = (n*45.0-origin[axis]-a[axis])/(b[axis]-a[axis])
+			var p := a.lerp(b,t)
+			_rail_box(mesh,p,along,1.4,1.6,terrain.height_at(p+origin),level-0.9,Color("#a3a29b"))
+		count += 1
+	if count == 0:
+		return
+	var node := MeshInstance3D.new()
+	node.name = "ElevatedRail"
+	mesh.index()
+	node.mesh = mesh.commit()
+	node.material_override = _rail_mat
+	chunk.add_child(node)
+
+func _rail_box(mesh: SurfaceTool, center: Vector2, along: Vector2, width: float, length: float, lo: float, hi: float, tint: Color) -> void:
+	if hi <= lo:
+		return
+	var side := along.orthogonal()*width*0.5
+	var half := along*length*0.5
+	var p: Array[Vector2] = [center-half-side,center+half-side,center+half+side,center-half+side]
+	mesh.set_color(tint)
+	mesh.set_normal(Vector3.UP)
+	for i in [0,1,2,0,2,3]:
+		mesh.add_vertex(Vector3(p[i].x,hi,p[i].y))
+	for i in 4:
+		var a := p[i]
+		var b := p[(i+1)%4]
+		var n := (b-a).orthogonal().normalized()
+		mesh.set_normal(Vector3(n.x,0,n.y))
+		for v in [Vector3(a.x,lo,a.y),Vector3(b.x,lo,b.y),Vector3(a.x,hi,a.y),Vector3(a.x,hi,a.y),Vector3(b.x,lo,b.y),Vector3(b.x,hi,b.y)]:
+			mesh.add_vertex(v)

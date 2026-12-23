@@ -1,6 +1,7 @@
 extends Node3D
 
-const REGION_PATH: String = "res://world/regions/dhaka_university"
+const REGION_PATH: String = "res://world/regions/dhaka_city"
+@export var region_path: String = REGION_PATH
 @export var use_real_region: bool = true
 var garage := Vector3(-2.4,0.87,25.0)
 var pickup := Vector3(-2.4,0.87,-35.0)
@@ -17,6 +18,10 @@ const STOP_SPEED: float = 2.2
 const SAVE_FILE: String = "user://ostad_shift_v1.json"
 var _routes: Array[Dictionary] = []
 var _route_index: int = 0
+var _nav_path := PackedVector2Array()
+var _nav_timer: float = 0.0
+var _nav_next := Vector2.ZERO
+var _nav_remaining: float = 0.0
 var _board_wait: float = 0.0
 var _save_timer: float = 0.0
 var _rider: PassengerVisual
@@ -81,13 +86,13 @@ func _ready() -> void:
 
 func _open_real_region() -> bool:
 	stream = get_node_or_null("Stream") as WorldStream
-	if stream == null or not stream.open_region(REGION_PATH):
+	if stream == null or not stream.open_region(region_path):
 		_region_label = "MAP UNAVAILABLE"
 		_message = "Could not load the bundled region."
 		return false
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(REGION_PATH.path_join("jobs.json")))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(region_path.path_join("jobs.json")))
 	if not data is Dictionary:
-		_message = "Could not load pilot jobs."
+		_message = "Could not load region jobs."
 		return false
 	garage = Vector3(float(data["garage"][0]),DriverVehicle.ROOT_HEIGHT,float(data["garage"][1]))
 	pickup = Vector3(float(data["pickup"][0]),DriverVehicle.ROOT_HEIGHT,float(data["pickup"][1]))
@@ -111,7 +116,21 @@ func _open_real_region() -> bool:
 		set(stop,pos)
 	player.position = garage
 	_routes = [{"pickup":pickup,"dropoff":dropoff}]
-	if data.get("return_route") is Dictionary:
+	if data.get("routes") is Array:
+		_routes.clear()
+		for raw: Dictionary in data["routes"]:
+			var route: Dictionary = raw.duplicate()
+			for key in ["pickup","dropoff"]:
+				var stop := Vector2(float(raw[key][0]),float(raw[key][1]))
+				route[key] = Vector3(stop.x,DriverVehicle.ROOT_HEIGHT+stream.terrain.height_at(stop)+0.16,stop.y)
+			for key in ["path","approach","return_path"]:
+				var path := PackedVector2Array()
+				for pair: Array in raw.get(key,[]):
+					path.append(Vector2(float(pair[0]),float(pair[1])))
+				route[key] = path
+			_routes.append(route)
+		_set_route(0)
+	elif data.get("return_route") is Dictionary:
 		var other: Dictionary = data["return_route"]
 		var p := Vector2(float(other["pickup"][0]),float(other["pickup"][1]))
 		var d := Vector2(float(other["dropoff"][0]),float(other["dropoff"][1]))
@@ -123,7 +142,7 @@ func _update_tiles() -> void:
 	if stream == null:
 		return
 	if stream.keep_in_region(player):
-		_message = "Pilot region boundary. Turn back."
+		_message = "Map boundary. Turn back."
 	var xz := Vector2(player.position.x,player.position.z)
 	var cell := Vector2i(floori(xz.x/stream.chunk_size),floori(xz.y/stream.chunk_size))
 	if cell == _last_cell:
@@ -177,19 +196,70 @@ func _process(delta: float) -> void:
 	_target_label.text = "GARAGE" if destination == garage else ("DROP OFF" if passenger_onboard else ("CARGO" if selected["job"] == "cargo" else "RIDER"))
 	_target_label.visible = shift.active
 	_update_rider()
-	var local_direction := player.global_basis.inverse() * (destination-player.global_position)
+	var guidance := destination
+	var distance_m := _distance_to(destination)
+	if shift.active and not _routes.is_empty() and _routes[_route_index].has("path"):
+		var route: Dictionary = _routes[_route_index]
+		var next_path: PackedVector2Array = route["return_path"] if destination == garage else (route["path"] if passenger_onboard else route["approach"])
+		if next_path != _nav_path:
+			_nav_path = next_path
+			_nav_timer = 0.0
+		_nav_timer -= delta
+		if _nav_timer <= 0.0:
+			_nav_timer = 0.25
+			_update_route_guidance(destination)
+		if _nav_path.size() > 1 and distance_m > STOP_RADIUS:
+			guidance = Vector3(_nav_next.x,player.position.y,_nav_next.y)
+			distance_m = _nav_remaining
+		if destination != garage:
+			task = "%s · %s" % [task,route["dropoff_name"] if passenger_onboard else route["pickup_name"]]
+	else:
+		_nav_path = PackedVector2Array()
+	var local_direction := player.global_basis.inverse() * (guidance-player.global_position)
 	var heading: String = "ahead" if local_direction.z < 0 else "behind"
 	if absf(local_direction.x) > absf(local_direction.z)*0.5:
 		heading = "right" if local_direction.x > 0 else "left"
 	if _distance_to(destination) <= STOP_RADIUS and not enabled:
 		heading = "slow down"
 	var angle: float = atan2(local_direction.x,-local_direction.z)
-	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action_label,enabled,_message,_distance_to(destination),_region_label,heading,stream.attribution if stream else "",not passenger_onboard,_returning,angle)
-	hud.update_minimap(stream,player,destination,shift.active,delta)
+	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action_label,enabled,_message,distance_m,_region_label,heading,stream.attribution if stream else "",not passenger_onboard,_returning,angle)
+	hud.update_minimap(stream,player,destination,shift.active,delta,_nav_path)
 	_save_timer += delta
 	if _save_timer > 10.0:
 		_save_timer = 0.0
 		_save_progress()
+
+func _update_route_guidance(destination: Vector3) -> void:
+	var here := Vector2(player.position.x,player.position.z)
+	_nav_next = Vector2(destination.x,destination.z)
+	_nav_remaining = here.distance_to(_nav_next)
+	if _nav_path.size() < 2:
+		return
+	var closest := INF
+	var nearest: int = 0
+	var projection := here
+	for i in _nav_path.size()-1:
+		var p := Geometry2D.get_closest_point_to_segment(here,_nav_path[i],_nav_path[i+1])
+		var d := p.distance_to(here)
+		if d < closest:
+			closest = d
+			nearest = i
+			projection = p
+	_nav_remaining = closest+projection.distance_to(_nav_path[nearest+1])
+	for i in range(nearest+1,_nav_path.size()-1):
+		_nav_remaining += _nav_path[i].distance_to(_nav_path[i+1])
+	if closest > 18.0:
+		_nav_next = projection
+		return
+	var ahead := 18.0
+	var p := projection
+	for i in range(nearest+1,_nav_path.size()):
+		var length := p.distance_to(_nav_path[i])
+		if length >= ahead:
+			_nav_next = p.move_toward(_nav_path[i],ahead)
+			return
+		ahead -= length
+		p = _nav_path[i]
 
 func _distance_to(target: Vector3) -> float:
 	return Vector2(player.position.x,player.position.z).distance_to(Vector2(target.x,target.z))
@@ -204,6 +274,10 @@ func _update_rider() -> void:
 	if not waiting:
 		return
 	var direction := Vector2(dropoff.x-pickup.x,dropoff.z-pickup.z).normalized()
+	if not _routes.is_empty() and _routes[_route_index].has("path"):
+		var path: PackedVector2Array = _routes[_route_index]["path"]
+		if path.size()>1:
+			direction = (path[1]-path[0]).normalized()
 	var curb := Vector2(pickup.x,pickup.z)+direction.orthogonal()*4.6
 	var y: float = stream.surface_height(curb) if stream else pickup.y-DriverVehicle.ROOT_HEIGHT
 	_rider.position = Vector3(curb.x,y,curb.y)
@@ -231,7 +305,7 @@ func _perform_action() -> void:
 			_set_route(0)
 			player.power_available = true
 			hud.open_inventory(false)
-			_message = "Follow the arrow. Slow down beside the marked stop."
+			_message = "Follow the green route on your map. Stop beside the marked rider."
 			_save_progress()
 		return
 	if _at(garage) and not passenger_onboard and (_returning or shift.can_settle() or shift.remaining_charge() < 1.0):
@@ -292,7 +366,7 @@ func _select_vehicle(id: String) -> void:
 func _save_progress() -> void:
 	if DisplayServer.get_name() == "headless" or not _region_loaded:
 		return
-	var value := {"version":1,"ledger":shift.snapshot(),"vehicle":selected["id"],"route":_route_index,
+	var value := {"version":1,"region":region_path,"ledger":shift.snapshot(),"vehicle":selected["id"],"route":_route_index,
 		"onboard":passenger_onboard,"returning":_returning,
 		"x":player.position.x,"z":player.position.z,"yaw":player.rotation.y}
 	var file := FileAccess.open(SAVE_FILE+".tmp",FileAccess.WRITE)
@@ -327,6 +401,12 @@ func _restore_state(value: Variant) -> void:
 	_returning = shift.active and not passenger_onboard and bool(value.get("returning",false))
 	var point := Vector2(float(value.get("x",garage.x)),float(value.get("z",garage.z)))
 	var yaw: float = float(value.get("yaw",_garage_yaw))
+	if String(value.get("region","res://world/regions/dhaka_university")) != region_path:
+		_set_route(0)
+		passenger_onboard = false
+		_returning = false
+		point = Vector2(garage.x,garage.z)
+		yaw = _garage_yaw
 	if shift.active and point.is_finite() and is_finite(yaw) and stream != null and stream.bounds_m.has_point(point) and stream.can_drive_at(point):
 		player.position = Vector3(point.x,stream.surface_height(point)+DriverVehicle.ROOT_HEIGHT,point.y)
 		player.rotation.y = yaw

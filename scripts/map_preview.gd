@@ -16,7 +16,7 @@ func _ready() -> void:
 	hud.camera_requested.connect(player.toggle_camera)
 	hud.mute_requested.connect(player.audio.set_muted)
 	var args := OS.get_cmdline_user_args()
-	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_university"
+	var folder: String = args[0] if not args.is_empty() else "res://world/regions/dhaka_city"
 	_open_region(folder)
 
 func _open_region(folder: String) -> void:

@@ -1,0 +1,39 @@
+import json, math, unittest, zlib
+from pathlib import Path
+
+class CityDatasetTest(unittest.TestCase):
+    def test_all_packed_tiles_and_routes(self):
+        region=Path(__file__).resolve().parents[1]/"world/regions/dhaka_city"
+        manifest=json.loads((region/"manifest.json").read_text())
+        index=json.loads((region/"tile_index.json").read_text())
+        self.assertEqual(set(manifest["tiles"]),set(index))
+        self.assertGreater(len(index),5000)
+        edges=set(); counts=dict(roads=0,buildings=0,rails=0,pois=0,water=0)
+        shards={}
+        for name,(shard,offset,compressed,raw) in index.items():
+            if shard not in shards:
+                shards[shard]=(region/f"tiles_{shard:03}.bin").read_bytes()
+            blob=shards[shard]
+            self.assertLessEqual(offset+compressed,len(blob))
+            unpacked=zlib.decompress(blob[offset:offset+compressed])
+            self.assertEqual(len(unpacked),raw)
+            tile=json.loads(unpacked)
+            for key in counts: counts[key]+=len(tile.get(key,[]))
+            x,z=tile["tile"]; size=manifest["chunk_m"]
+            for road in tile["roads"]:
+                a=tuple(round(v+k*size,2) for v,k in zip(road["a"],(x,z)))
+                b=tuple(round(v+k*size,2) for v,k in zip(road["b"],(x,z)))
+                if road["oneway"]!="-1":edges.add((a,b))
+                if road["oneway"] not in ("yes","1","true"):edges.add((b,a))
+        for key,metric in (("roads","road_segments"),("buildings","buildings"),("rails","rail_segments"),("pois","mapped_pois"),("water","water_polygons")):
+            self.assertEqual(counts[key],manifest[metric])
+        jobs=json.loads((region/"jobs.json").read_text())
+        self.assertEqual(len(jobs["routes"]),5)
+        for route in jobs["routes"]:
+            for key in ("path","approach","return_path"):
+                path=route[key]
+                self.assertTrue(path)
+                for a,b in zip(path,path[1:]):
+                    self.assertIn((tuple(a),tuple(b)),edges)
+            self.assertGreater(route["distance_m"],1000)
+            self.assertAlmostEqual(sum(math.dist(a,b) for a,b in zip(route["path"],route["path"][1:])),route["distance_m"],delta=1)

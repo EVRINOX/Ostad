@@ -68,6 +68,8 @@ func _clear(point: Vector2, roads: Array[Dictionary], buildings: Array, clearanc
 		if Geometry2D.get_closest_point_to_segment(point,road["a"],road["b"]).distance_to(point) < float(road["width"])*0.5+clearance:
 			return false
 	for polygon: PackedVector2Array in buildings:
+		if polygon.is_empty() or polygon[0].distance_to(point)>75.0:
+			continue
 		if Geometry2D.is_point_in_polygon(point,polygon):
 			return false
 		for i in polygon.size():

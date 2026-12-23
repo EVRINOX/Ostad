@@ -3,7 +3,7 @@ extends CanvasLayer
 const INK := Color("#14221f")
 const PAPER := Color("#f4f1e7")
 const ACCENT := Color("#c7d65d")
-const REGIONS: Array[String] = ["dhaka_university","padma_bridge","chattogram"]
+const REGIONS: Array[String] = ["dhaka_city","padma_bridge","chattogram","dhaka_university"]
 const DRIVE_ACTIONS: Array[StringName] = [&"steer_left",&"steer_right",&"reverse",&"brake",&"accelerate"]
 
 signal action_requested
@@ -37,6 +37,10 @@ var _returning: bool = false
 var _selected: String = "cng"
 var _inspect: String = "cng"
 var _instrument: PanelContainer
+var _charge: ProgressBar
+var _wallet: Label
+var _overview: CityOverview
+var _overview_open: bool = false
 var _minimap: DrivingMinimap
 var _route: PanelContainer
 var _route_text: Label
@@ -62,9 +66,20 @@ func _ready() -> void:
 	_instrument.add_child(instrument_box)
 	info = _label("0 km/h",32)
 	instrument_box.add_child(info)
+	_wallet = _label("Tk 0   ·   100% charge",16)
+	instrument_box.add_child(_wallet)
+	_charge = ProgressBar.new()
+	_charge.show_percentage = false
+	_charge.custom_minimum_size = Vector2(200,8)
+	_charge.max_value = 100
+	var charge_style := StyleBoxFlat.new()
+	charge_style.bg_color = Color("#aede88")
+	charge_style.set_corner_radius_all(3)
+	_charge.add_theme_stylebox_override("fill",charge_style)
+	instrument_box.add_child(_charge)
 	_minimap = DrivingMinimap.new()
 	_minimap.name = "DrivingMinimap"
-	_minimap.size = Vector2(220,154)
+	_minimap.size = Vector2(245,184)
 	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_minimap)
 	_route = _panel(0.82)
@@ -78,7 +93,8 @@ func _ready() -> void:
 	_nav_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	route_box.add_child(_nav_icon)
 	_route_text = _label("Garage",20)
-	_route_text.custom_minimum_size = Vector2(255,0)
+	_route_text.custom_minimum_size = Vector2(275,0)
+	_route_text.add_theme_font_size_override("font_size",17)
 	route_box.add_child(_route_text)
 	_message = _label("",20)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -102,11 +118,11 @@ func _ready() -> void:
 	camera_button.pressed.connect(func(): camera_requested.emit())
 	add_child(camera_button)
 	map_button = _icon_button("map","Explore map")
-	map_button.pressed.connect(_explore)
+	map_button.pressed.connect(_map_pressed)
 	add_child(map_button)
 	region_picker = OptionButton.new()
 	region_picker.custom_minimum_size = Vector2(240,52)
-	for title in ["Dhaka / Nilkhet","Padma Bridge","Chattogram hills"]:
+	for title in ["Dhaka city","Padma Bridge","Chattogram hills","Nilkhet pilot"]:
 		region_picker.add_item(title)
 	region_picker.item_selected.connect(func(i: int): region_requested.emit("res://world/regions/"+REGIONS[i]))
 	add_child(region_picker)
@@ -122,6 +138,12 @@ func _ready() -> void:
 	_horn.pressed.connect(func(): horn_requested.emit())
 	_build_inventory()
 	_build_settings()
+	_overview = CityOverview.new()
+	_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_overview)
+	_overview.hide()
+	# Keep the existing map button above the overview for dismissal.
+	move_child(map_button,-1)
 	get_viewport().size_changed.connect(_layout_controls)
 	_layout_controls()
 
@@ -313,6 +335,8 @@ func open_inventory(open: bool) -> void:
 	if _preview:
 		return
 	if open:
+		_overview_open = false
+		_overview.hide()
 		_settings.hide()
 		_inspect = _selected
 		_refresh_inventory()
@@ -321,12 +345,14 @@ func open_inventory(open: bool) -> void:
 
 func _open_settings(open: bool) -> void:
 	if open:
+		_overview_open = false
+		_overview.hide()
 		_garage.hide()
 	_settings.visible = open
 	_modal_state()
 
 func _modal_state() -> void:
-	var open: bool = _garage.visible or _settings.visible
+	var open: bool = _garage.visible or _settings.visible or _overview_open
 	for control in controls:
 		control.visible = not open
 	_horn.visible = not open
@@ -339,13 +365,24 @@ func _modal_state() -> void:
 	modal_changed.emit(open)
 
 func _refresh_hud_visibility() -> void:
-	var clear: bool = not _minimal and not _garage.visible and not _settings.visible
+	var clear: bool = not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_instrument.visible = clear
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
 
-func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float) -> void:
-	_minimap.update_map(stream,player,destination,has_target,delta)
+func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float, path := PackedVector2Array()) -> void:
+	_minimap.update_map(stream,player,destination,has_target,delta,path)
+	_overview.update_map(stream,player,destination,path,has_target)
+
+func _map_pressed() -> void:
+	if _preview or not _active:
+		_explore()
+		return
+	_overview_open = not _overview_open
+	_garage.hide()
+	_settings.hide()
+	_overview.visible = _overview_open
+	_modal_state()
 
 func _explore() -> void:
 	if _preview:
@@ -355,10 +392,12 @@ func _explore() -> void:
 
 func _layout_controls() -> void:
 	var size := get_viewport().get_visible_rect().size
-	_instrument.position = Vector2(16,16)
-	_minimap.position = Vector2(16,96)
+	_instrument.position = Vector2((size.x-230)/2,size.y-142)
+	_minimap.position = Vector2(16,16)
+	_overview.position = Vector2(18,90)
+	_overview.size = Vector2(size.x-36,size.y-115)
 	_route.position = Vector2((size.x-338)/2,16)
-	_message.position = Vector2(0,105)
+	_message.position = Vector2(0,100)
 	_message.size = Vector2(size.x,36)
 	attribution_label.position = Vector2(0,size.y-22)
 	attribution_label.size = Vector2(size.x,20)
@@ -366,7 +405,7 @@ func _layout_controls() -> void:
 		var node: Button = [camera_button,map_button,settings_button,inventory_button][i]
 		node.position = Vector2(size.x-16-(4-i)*70,16)
 	region_picker.position = Vector2(size.x/2-120,16)
-	action_button.position = Vector2((size.x-260)/2,size.y-170)
+	action_button.position = Vector2((size.x-260)/2,size.y-218)
 	var positions: Array[Vector2] = [Vector2(24,size.y-138),Vector2(144,size.y-138),
 		Vector2(size.x-248,size.y-138),Vector2(size.x-124,size.y-138),Vector2(size.x-124,size.y-258)]
 	# Brake/reverse/accelerator are separated, with the accelerator higher on the right.
@@ -378,9 +417,11 @@ func _layout_controls() -> void:
 	_settings.position = Vector2(size.x-335,92)
 
 func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, can_return: bool, returning: bool, target_angle: float = 0.0) -> void:
-	info.text = "%02d  km/h\n%d%% charge   ·   Tk %d" % [roundi(absf(speed)*3.6),roundi(shift.remaining_charge()*100.0),shift.wallet_bdt+shift.fares_bdt]
-	info.add_theme_font_size_override("font_size",21)
-	_route_text.text = "%s\n%dm  ·  %s" % [task,roundi(target_m),heading] if shift.active else "Choose a vehicle"
+	info.text = "%02d   km/h   %s" % [roundi(absf(speed)*3.6),"R" if speed < -0.1 else "D"]
+	info.add_theme_font_size_override("font_size",30)
+	_wallet.text = "Tk %d   ·   %d%% charge" % [shift.wallet_bdt+shift.fares_bdt,roundi(shift.remaining_charge()*100.0)]
+	_charge.value = shift.remaining_charge()*100.0
+	_route_text.text = "%s\n%s  ·  %s" % [task,("%.1f km" % (target_m/1000.0)) if target_m>=1000 else ("%d m" % roundi(target_m)),heading] if shift.active else "Choose a vehicle"
 	_nav_icon.pivot_offset = Vector2(22,22)
 	_nav_icon.rotation = target_angle
 	if _active != shift.active or _returning != returning:
@@ -389,11 +430,11 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 		_refresh_inventory()
 	return_button.disabled = not can_return
 	_early_button.disabled = not shift.active
-	map_button.disabled = shift.active
+	map_button.disabled = false
 	action_button.text = action_label
 	action_button.icon = _icon("person" if "BOARD" in action_label or "PICK" in action_label else "pin")
 	action_button.disabled = not enabled
-	action_button.visible = enabled and not _garage.visible and not _settings.visible
+	action_button.visible = enabled and not _garage.visible and not _settings.visible and not _overview_open
 	if message != _last_message:
 		_last_message = message
 		_message.text = message
