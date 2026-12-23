@@ -39,7 +39,7 @@ func _physics_process(delta: float) -> void:
 	var brake: bool = Input.is_action_pressed("brake") or input_locked or (forward and reverse)
 	var steering: float = Input.get_axis("steer_left", "steer_right") if not input_locked else 0.0
 	if audio != null:
-		audio.update_speed(speed_mps,forward or reverse,vehicle_id == "electric_sedan",power_available)
+		audio.update_speed(speed_mps,forward or reverse,vehicle_id,power_available)
 		if Input.is_action_just_pressed("horn") and not input_locked:
 			audio.effect("horn")
 		if brake and not _braking and absf(speed_mps)>4.0 and not input_locked:

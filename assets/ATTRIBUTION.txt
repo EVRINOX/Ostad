@@ -72,3 +72,19 @@ https://polyhaven.com/license
 Generic facade: original window module composited over Concrete by Rob Tuytel / Poly Haven (CC0).
 https://polyhaven.com/a/concrete
 Not a photograph of a specific Bangladesh building.
+
+Noto Sans Bengali, The Noto Project Authors, SIL Open Font License 1.1.
+https://github.com/notofonts/bengali
+The font is used for mapped Bengali place and storefront signage.
+
+Recorded sound (edited, looped, normalized, Ogg Vorbis):
+- kalhan, Bajaj auto-rickshaw engine, CC BY 4.0, https://freesound.org/people/kalhan/sounds/261059/
+- bikesnbassboi, bus idle, CC0, https://freesound.org/people/bikesnbassboi/sounds/540398/
+- C-V, diesel engine, CC0, https://freesound.org/people/C-V/sounds/565597/
+- Athul_PR, street traffic, CC0, https://freesound.org/people/Athul_PR/sounds/585569/
+- xserra, auto-rickshaw ride (Chennai), CC BY 4.0, https://freesound.org/people/xserra/sounds/161817/
+- Jokerman83, car horn, CC0, https://freesound.org/people/Jokerman83/sounds/732545/
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+These recordings are not claimed to have been captured in Dhaka.
+Noto Sans Bengali font: SIL Open Font License 1.1, see fonts/OFL.txt.

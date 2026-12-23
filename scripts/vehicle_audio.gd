@@ -1,68 +1,68 @@
 class_name VehicleAudio
 extends Node
 
+const ENGINES := {
+	"cng": preload("res://assets/audio/cng_engine.ogg"),
+	"bus": preload("res://assets/audio/bus_engine.ogg"),
+	"dump_truck": preload("res://assets/audio/diesel_engine.ogg")
+}
+const DIESEL := preload("res://assets/audio/diesel_engine.ogg")
+const HORN := preload("res://assets/audio/real_horn.ogg")
 var _engine: AudioStreamPlayer
 var _road: AudioStreamPlayer
 var _ambient: AudioStreamPlayer
 var _effect: AudioStreamPlayer
-var _electric: bool = false
+var _vehicle_id := ""
 var _muted: bool = false
-const EFFECTS = {
-	"horn":preload("res://assets/audio/horn.wav"),
-	"board":preload("res://assets/audio/board.wav"),
-	"fare":preload("res://assets/audio/fare.wav"),
-	"brake":preload("res://assets/audio/brake.wav")
-}
 
 func _ready() -> void:
-	_engine = _loop(preload("res://assets/audio/engine.wav"),-24.0)
-	_road = _loop(preload("res://assets/audio/road.wav"),-50.0)
-	_ambient = _loop(preload("res://assets/audio/ambience.wav"),-23.0)
+	_engine = _loop(ENGINES["cng"],-55.0)
+	_road = _loop(preload("res://assets/audio/road_recording.ogg"),-65.0)
+	_ambient = _loop(preload("res://assets/audio/street_traffic.ogg"),-20.0)
 	_effect = AudioStreamPlayer.new()
-	_effect.volume_db = -7.0
+	_effect.volume_db = -6.0
 	add_child(_effect)
 
-func _loop(source: AudioStreamWAV, db: float) -> AudioStreamPlayer:
-	var stream: AudioStreamWAV = source.duplicate()
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = roundi(stream.get_length()*stream.mix_rate)
+func _stream(source: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
+	var stream: AudioStreamOggVorbis = source.duplicate()
+	stream.loop = true
+	return stream
+
+func _loop(source: AudioStreamOggVorbis, db: float) -> AudioStreamPlayer:
 	var audio := AudioStreamPlayer.new()
-	audio.stream = stream
+	audio.stream = _stream(source)
 	audio.volume_db = db
 	add_child(audio)
 	if DisplayServer.get_name() != "headless":
 		audio.play()
 	return audio
 
-func update_speed(speed: float, throttle: bool, electric: bool, enabled: bool) -> void:
+func update_speed(speed: float, throttle: bool, id: String, enabled: bool) -> void:
 	if _engine == null:
 		return
-	if electric != _electric:
-		_electric = electric
-		var source: AudioStreamWAV = preload("res://assets/audio/electric.wav") if electric else preload("res://assets/audio/engine.wav")
-		var stream: AudioStreamWAV = source.duplicate()
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_end = roundi(stream.get_length()*stream.mix_rate)
-		_engine.stream = stream
+	if id != _vehicle_id:
+		_vehicle_id = id
+		_engine.stream = _stream(ENGINES.get(id,DIESEL))
 		if DisplayServer.get_name() != "headless":
 			_engine.play()
 	var load: float = clampf(absf(speed)/22.0,0,1)
-	_engine.pitch_scale = lerpf(_engine.pitch_scale,0.8+load*1.15+(0.25 if throttle else 0),0.12)
-	_engine.volume_db = -70.0 if _muted or not enabled else -22.0+load*10.0+(3.0 if throttle else 0.0)
-	_road.volume_db = -70.0 if _muted else lerpf(-60.0,-20.0,load)
-	_ambient.volume_db = -70.0 if _muted else -23.0
+	_engine.pitch_scale = lerpf(_engine.pitch_scale,0.88+load*0.72+(0.16 if throttle else 0.0),0.12)
+	_engine.volume_db = -80.0 if _muted or not enabled or id == "electric_sedan" else -13.0+load*5.0+(2.0 if throttle else 0.0)
+	_road.volume_db = -80.0 if _muted else lerpf(-70.0,-24.0,load)
+	_ambient.volume_db = -80.0 if _muted else -19.0
 
 func effect(id: String) -> void:
-	if DisplayServer.get_name() != "headless" and not _muted and EFFECTS.has(id) and _effect != null:
-		_effect.stream = EFFECTS[id]
+	# Recorded horn only. Avoid synthetic beeps masquerading as real-world sounds.
+	if DisplayServer.get_name() != "headless" and not _muted and id == "horn" and _effect != null:
+		_effect.stream = HORN
 		_effect.play()
 
 func set_muted(enabled: bool) -> void:
 	_muted = enabled
 	if enabled:
 		_effect.stop()
-
+		for audio in [_engine,_road,_ambient]:
+			audio.volume_db = -80.0
 
 func _exit_tree() -> void:
 	for audio in [_engine,_road,_ambient,_effect]:
