@@ -16,6 +16,8 @@ var _footprints: Dictionary = {}
 var _pois: Dictionary = {}
 var _rails: Dictionary = {}
 var _packed_index: Dictionary = {}
+var _clearance_index: Dictionary = {}
+var controls: StreetControls
 var _city_details: CityDetails
 var _city_mode: bool = false
 var _rail_mat: StandardMaterial3D = Geometry.material(Color.WHITE,0.82)
@@ -28,6 +30,10 @@ var _available: Dictionary = {}
 var _loaded: Dictionary = {}
 var _asphalt: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/road_albedo.jpg"),0.94)
 var _paving: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/paving_albedo.jpg"),0.93)
+var _photo_wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/painted_wall.jpg"))
+var _brick: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/weathered_brick.jpg"))
+var _shutter: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/shop_shutter.jpg"))
+var _glass: StandardMaterial3D = Geometry.material(Color("#37454a"),0.38)
 var _wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/facade.png"))
 var _marking: StandardMaterial3D = Geometry.material(Color("#b9b4a0"),0.98)
 var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/concrete.png"))
@@ -37,6 +43,8 @@ func _ready() -> void:
 	add_child(_scenery)
 	_city_details = CityDetails.new()
 	add_child(_city_details)
+	controls = StreetControls.new()
+	add_child(controls)
 
 func open_region(directory: String) -> bool:
 	_shop.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -51,6 +59,9 @@ func open_region(directory: String) -> bool:
 	_water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall.vertex_color_use_as_albedo = true
+	for mat in [_photo_wall,_brick,_shutter,_glass]:
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.vertex_color_use_as_albedo = true
 	var path: String = directory.path_join("manifest.json")
 	if not FileAccess.file_exists(path):
 		return false
@@ -69,6 +80,8 @@ func open_region(directory: String) -> bool:
 	_pois.clear()
 	_rails.clear()
 	_packed_index.clear()
+	_clearance_index.clear()
+	controls.open(directory)
 	_city_mode = false
 	_city_details.reset()
 	if _scenery != null:
@@ -82,6 +95,11 @@ func open_region(directory: String) -> bool:
 			return false
 		_packed_index = index
 		_city_mode = true
+		var patch_path := directory.path_join("building_clearance_index.json")
+		if FileAccess.file_exists(patch_path):
+			var patches: Variant = JSON.parse_string(FileAccess.get_file_as_string(patch_path))
+			if patches is Dictionary:
+				_clearance_index = patches.get("index",{})
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	attribution = String(parsed.get("attribution",""))
@@ -134,6 +152,7 @@ func update_center(region_position: Vector2) -> void:
 	refresh_scenery(region_position)
 
 func refresh_scenery(center: Vector2) -> void:
+	_city_details.driver_position = center
 	if _scenery == null or _scenery._center.distance_to(center) < 65.0:
 		return
 	var footprints: Array = []
@@ -151,6 +170,7 @@ func refresh_scenery(center: Vector2) -> void:
 		for points in _pois.values():
 			poi.append_array(points)
 		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
+		controls.refresh(center,roads,footprints,terrain,_scenery)
 
 func loaded_count() -> int:
 	return _loaded.size()
@@ -168,6 +188,30 @@ func _read_tile(filename: String) -> Variant:
 		return JSON.parse_string(bytes.get_string_from_utf8()) if not bytes.is_empty() else null
 	var path := _directory.path_join(filename)
 	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
+
+func _clear_buildings(filename: String, buildings: Array) -> Array:
+	if not _clearance_index.has(filename):
+		return buildings
+	var entry: Array = _clearance_index[filename]
+	var file := FileAccess.open(_directory.path_join("clearance_%03d.bin" % int(entry[0])),FileAccess.READ)
+	if file == null or int(entry[1])+int(entry[2]) > file.get_length():
+		return buildings
+	file.seek(int(entry[1]))
+	var bytes := file.get_buffer(int(entry[2])).decompress(int(entry[3]),FileAccess.COMPRESSION_DEFLATE)
+	var patches: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+	if not patches is Dictionary:
+		return buildings
+	var result: Array = []
+	for building in buildings:
+		var key := String(building.get("way",""))
+		if not patches.has(key):
+			result.append(building)
+			continue
+		for ring in patches[key]:
+			var part: Dictionary = building.duplicate()
+			part["footprint"] = ring
+			result.append(part)
+	return result
 
 func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 	var data: Variant = _read_tile(filename)
@@ -335,7 +379,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		lane_markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk.add_child(lane_markings)
 	if data.get("buildings") is Array:
-		_add_buildings(chunk,data["buildings"])
+		_add_buildings(chunk,_clear_buildings(filename,data["buildings"]))
 	if data.get("water") is Array and not data["water"].is_empty():
 		_add_water(chunk,data["water"],tile_origin)
 	if data.get("rails") is Array and not data["rails"].is_empty():
@@ -373,6 +417,13 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	var walls := SurfaceTool.new()
 	var roofs := SurfaceTool.new()
 	var shops := SurfaceTool.new()
+	var brick := SurfaceTool.new()
+	brick.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var glass := SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var brick_count: int = 0
+	var glass_count: int = 0
+	var wall_count: int = 0
 	shops.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var shop_count: int = 0
 	var tile_origin := Vector2(chunk.position.x,chunk.position.z)
@@ -428,21 +479,56 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 				_add_facade(shops,a,b,base,base+lower,length/5.0,1.0,normal2,Color.WHITE)
 				shop_count += 6
 			if height > lower:
-				_add_facade(walls,a,b,base+lower,base+height,length/3.0,(height-lower)/3.0,normal2,shade)
+				var use_brick := _city_mode and posmod(String(item.get("way","")).hash(),5)==0
+				var target := brick if use_brick else walls
+				_add_facade(target,a,b,base+lower,base+height,length/2.5,(height-lower)/2.5,normal2,shade)
+				if use_brick:
+					brick_count+=6
+				else:
+					wall_count+=6
+				# Original architectural modules over photographic surfaces, not baked AI facade patterns.
+				if _city_mode and length>2.6 and height-lower>=2.8 and item.get("type") not in ["shed","garage","warehouse"]:
+					var columns := mini(10,maxi(1,floori(length/2.8)))
+					var floors := mini(12,floori((height-lower)/2.8))
+					for floor_index in floors:
+						for column in columns:
+							var u := (float(column)+.5)/columns
+							var middle := a.lerp(b,u)+normal2*.035
+							var half_width := (b-a).normalized()*minf(.65,length/columns*.29)
+							var bottom := base+lower+float(floor_index)*2.8+.85
+							_add_facade(glass,middle-half_width,middle+half_width,bottom,minf(base+height-.15,bottom+1.18),1,1,normal2,Color.WHITE)
+							glass_count+=6
 		count += 1
 	if count == 0:
 		return
 	var wall_mesh := MeshInstance3D.new()
 	wall_mesh.name = "BuildingWalls"
-	walls.index()
-	walls.set_material(_wall)
-	wall_mesh.mesh = walls.commit()
+	var combined := ArrayMesh.new()
+	if wall_count>0:
+		walls.index()
+		walls.set_material(_photo_wall if _city_mode else _wall)
+		walls.commit(combined)
+	if brick_count>0:
+		brick.index()
+		brick.set_material(_brick)
+		brick.commit(combined)
+	wall_mesh.mesh = combined
 	if shop_count > 0:
 		shops.index()
-		shops.set_material(_shop)
+		shops.set_material(_shutter if _city_mode else _shop)
 		shops.commit(wall_mesh.mesh)
 	chunk.add_child(wall_mesh)
 	wall_mesh.create_trimesh_collision()
+	# Decorative window panes never participate in the physics mesh.
+	if glass_count>0:
+		glass.index()
+		var windows := MeshInstance3D.new()
+		windows.name = "FacadeWindows"
+		windows.mesh = glass.commit()
+		windows.material_override = _glass
+		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		windows.visibility_range_end = 170.0
+		chunk.add_child(windows)
 	var roof_mesh := MeshInstance3D.new()
 	roof_mesh.name = "BuildingRoofs"
 	roofs.index()

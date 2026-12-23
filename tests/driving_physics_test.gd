@@ -54,6 +54,7 @@ func _run() -> void:
 	Input.action_release("accelerate")
 	assert(player.position.z > -3.0, "Vehicle penetrated the wall")
 	assert(absf(player.speed_mps) < 0.1)
+	assert(player.condition < 100.0, "Impact must lower vehicle condition")
 	print("PASS: stationary steering, forward/reverse braking, conflicting pedals, slope, fleet handling, deck discontinuity and wall collision")
 	quit()
 

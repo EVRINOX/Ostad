@@ -30,3 +30,6 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 
 ### Dhaka city build
 Default rental scene uses `world/regions/dhaka_city`; do not replace with a small test map. Legacy pilot remains for deterministic tests. Rebuild city from the documented Geofabrik pipeline in `world/data/dhaka_city/README.md`. Keep independent zlib tile shards, validate actual map data and provenance; do not invent specific shops or vehicle art. Run `tests/city_test.gd` plus the full check suite and exported resource-pack test after changes. Use only verified reusable audio/artist models. Headless tests are not a claim of Android visual quality or zero bugs.
+
+### 0.7 authenticity and regression rules
+Read `docs/GAME_VISION.md` before making gameplay or art changes. Maintain the full Dhaka extent, keep original map IDs, and rebuild road clearance overlays with `python3 tools/build_road_clearance.py ...` then `python3 tools/pack_clearance.py ...` (Shapely at build time only). Regenerate mapped signals via `tools/build_street_controls.py` (pyosmium). Street control timing, police appearances, pedestrians and generic facade design are simulations, not live observations. Preserve the artist license for adaptations and original animation sources; do not use generative vehicles or claim headless verification equals device QA.

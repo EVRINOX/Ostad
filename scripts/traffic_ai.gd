@@ -1,7 +1,7 @@
 class_name TrafficAI
 extends Node3D
 
-const MAX_CARS: int = 8
+const MAX_CARS: int = 22
 const SPAWN_MIN: float = 30.0
 const SPAWN_MAX: float = 140.0
 const DESPAWN_DISTANCE: float = 180.0
@@ -11,7 +11,7 @@ const CNG_SIZE := Vector3(1.4,1.8,2.66)
 const BUS_SIZE := Vector3(2.47,3.75,8.7)
 var stream: WorldStream
 var player: DriverVehicle
-var limit: int = MAX_CARS
+var limit: int = 8
 var cars: Array[Dictionary] = []
 var edges: Dictionary = {}
 var outgoing: Dictionary = {}
@@ -32,6 +32,7 @@ func _ready() -> void:
 		add_child(visual)
 		_visuals.append(visual)
 		var collider := AnimatableBody3D.new()
+		collider.set_meta("traffic_slot",n)
 		collider.collision_layer = 1
 		collider.collision_mask = 0
 		var shape := CollisionShape3D.new()
@@ -46,6 +47,9 @@ func _ready() -> void:
 func configure(world: WorldStream, driver: DriverVehicle) -> void:
 	stream = world
 	player = driver
+	limit = MAX_CARS if stream._city_mode else 8
+	if not player.impact.is_connected(_on_impact):
+		player.impact.connect(_on_impact)
 	cars.clear()
 	rebuild()
 
@@ -94,7 +98,7 @@ func rebuild() -> void:
 	_render()
 
 func set_low_graphics(low: bool) -> void:
-	limit = 4 if low else MAX_CARS
+	limit = (10 if low else MAX_CARS) if stream != null and stream._city_mode else (4 if low else 8)
 	while cars.size() > limit:
 		cars.pop_back()
 	_render()
@@ -112,7 +116,10 @@ func _player_xz() -> Vector2:
 func _refill() -> void:
 	if player == null or cars.size() >= limit:
 		return
-	var candidates: Array = edges.values()
+	var candidates: Array = []
+	for edge in edges.values():
+		if float(edge["width"]) >= 3.5 and Geometry2D.get_closest_point_to_segment(_player_xz(),edge["a"],edge["b"]).distance_to(_player_xz())<SPAWN_MAX:
+			candidates.append(edge)
 	if candidates.is_empty():
 		return
 	for attempt in 120:
@@ -129,7 +136,7 @@ func _refill() -> void:
 			if point.distance_to(car["position"]) < 8.0:
 				clear = false
 		if clear:
-			cars.append({"edge":edge,"distance":distance,"position":point,"speed":0.0,"bus": float(edge["width"]) >= 10.0 and float(edge["length"]) >= 16.0 and _rng.randf()<0.25})
+			cars.append({"edge":edge,"distance":distance,"position":point,"speed":0.0,"impact_pause":0.0,"bus": float(edge["width"]) >= 10.0 and float(edge["length"]) >= 16.0 and _rng.randf()<0.25})
 
 func _ahead_blocked(position_xz: Vector2, direction: Vector2, other: Vector2) -> bool:
 	var delta: Vector2 = other-position_xz
@@ -144,6 +151,17 @@ func _advance(car: Dictionary, delta: float) -> bool:
 		if not is_same(other,car) and _ahead_blocked(position_xz,direction,other["position"]):
 			blocked = true
 	var target: float = 0.0 if blocked else float(edge["speed"])
+	if stream.controls != null:
+		target = stream.controls.limit_speed(position_xz,direction,target,6.5 if car["bus"] else 4.0)
+	car["impact_pause"] = maxf(0.0,float(car.get("impact_pause",0.0))-delta)
+	if car["impact_pause"]>0.0:
+		target=0.0
+	# Give crossing traffic room at junctions.
+	var end: Vector2 = edge["b"]
+	if position_xz.distance_to(end)<7.0:
+		for other in cars:
+			if other != car and Vector2(other["position"]).distance_to(end)<3.0:
+				target=minf(target,2.0)
 	car["speed"] = move_toward(float(car["speed"]),target,5.0*delta)
 	var distance: float = float(car["distance"])+float(car["speed"])*delta
 	# Carry progress across short mapped segments; do not jump gaps.
@@ -176,6 +194,14 @@ func _physics_process(delta: float) -> void:
 		_respawn = 0.0
 		_refill()
 	_render()
+
+func _on_impact(severity: float, collider: Object) -> void:
+	if severity<2.5 or not is_instance_valid(collider) or not collider.has_meta("traffic_slot"):
+		return
+	var slot := int(collider.get_meta("traffic_slot"))
+	if slot>=0 and slot<cars.size():
+		cars[slot]["impact_pause"]=2.0
+		cars[slot]["speed"]=0.0
 
 func _render() -> void:
 	if _visuals.is_empty():

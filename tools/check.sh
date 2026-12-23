@@ -21,5 +21,6 @@ godot --headless --path . --script res://tests/minimap_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd
+godot --headless --path . --script res://tests/street_life_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/city_test.gd
 bash tools/check_export.sh

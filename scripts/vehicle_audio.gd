@@ -7,6 +7,7 @@ const ENGINES := {
 	"dump_truck": preload("res://assets/audio/diesel_engine.ogg")
 }
 const DIESEL := preload("res://assets/audio/diesel_engine.ogg")
+const IMPACT := preload("res://assets/audio/impact.ogg")
 const HORN := preload("res://assets/audio/real_horn.ogg")
 var _engine: AudioStreamPlayer
 var _road: AudioStreamPlayer
@@ -55,7 +56,17 @@ func effect(id: String) -> void:
 	# Recorded horn only. Avoid synthetic beeps masquerading as real-world sounds.
 	if DisplayServer.get_name() != "headless" and not _muted and id == "horn" and _effect != null:
 		_effect.stream = HORN
+		_effect.pitch_scale = 1.0
+		_effect.volume_db = -6.0
 		_effect.play()
+
+func play_impact(severity: float) -> void:
+	if DisplayServer.get_name() == "headless" or _muted or _effect == null:
+		return
+	_effect.stream=IMPACT
+	_effect.volume_db=lerpf(-17.0,-3.0,clampf(severity/12.0,0,1))
+	_effect.pitch_scale=lerpf(1.1,.86,clampf(severity/12.0,0,1))
+	_effect.play()
 
 func set_muted(enabled: bool) -> void:
 	_muted = enabled

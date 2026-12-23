@@ -14,8 +14,8 @@ script = ExtResource("1")
 environment = ExtResource("6")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-39, -54, 0)
-light_color = Color(1,0.95,0.87,1)
+rotation_degrees = Vector3(-32, -54, 0)
+light_color = Color(1,0.91,0.78,1)
 light_energy = 1.22
 shadow_enabled = true
 directional_shadow_max_distance = 95.0

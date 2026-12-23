@@ -1,6 +1,12 @@
 class_name DriverVehicle
 extends CharacterBody3D
 
+signal impact(severity: float, collider: Object)
+var condition: float = 100.0
+var _impact_cooldown: float = 0.0
+var _impact_shake: float = 0.0
+var _impact_clock: float = 0.0
+
 @export var max_speed_mps: float = 18.0
 @export var acceleration_mps2: float = 4.0
 @export var braking_mps2: float = 9.0
@@ -34,6 +40,8 @@ func _ready() -> void:
 	add_child(audio)
 
 func _physics_process(delta: float) -> void:
+	_impact_cooldown = maxf(0.0,_impact_cooldown-delta)
+	_impact_clock += delta
 	var forward: bool = Input.is_action_pressed("accelerate") and power_available and not input_locked
 	var reverse: bool = Input.is_action_pressed("reverse") and power_available and not input_locked
 	var brake: bool = Input.is_action_pressed("brake") or input_locked or (forward and reverse)
@@ -48,7 +56,7 @@ func _physics_process(delta: float) -> void:
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
-		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else max_speed_mps,
+		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else max_speed_mps*lerpf(.48,1.0,condition/100.0),
 			(braking_mps2 if speed_mps < 0.0 else acceleration_mps2) * delta)
 	elif reverse:
 		speed_mps = move_toward(speed_mps, 0.0 if speed_mps > 0.0 else -4.0,
@@ -67,7 +75,22 @@ func _physics_process(delta: float) -> void:
 	rotate_y(-yaw_rate * delta)
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
+	var incoming := velocity
 	move_and_slide()
+	if _impact_cooldown<=0.0:
+		for i in get_slide_collision_count():
+			var collision := get_slide_collision(i)
+			var normal := collision.get_normal()
+			var severity := maxf(0.0,-incoming.dot(normal))
+			if severity<2.5 or absf(normal.y)>.65:
+				continue
+			condition = maxf(0.0,condition-severity*1.6)
+			_impact_shake = clampf(severity*.025,.06,.30)
+			_impact_cooldown = .85
+			if audio != null:
+				audio.play_impact(severity)
+			impact.emit(severity,collision.get_collider())
+			break
 	var xz := Vector2(global_position.x,global_position.z)
 	if drive_allowed.is_valid() and not bool(drive_allowed.call(xz)):
 		global_position = previous
@@ -101,7 +124,9 @@ func _update_suspension(xz: Vector2, delta: float, yaw_rate: float) -> void:
 func _update_camera_motion(delta: float, yaw_rate: float) -> void:
 	var arm: SpringArm3D = $SpringArm3D
 	_camera_yaw = lerpf(_camera_yaw,clampf(yaw_rate*0.25,-0.16,0.16) if _camera_mode != 2 else 0.0,1.0-exp(-6.0*delta))
-	arm.rotation.y = _camera_yaw
+	_impact_shake = move_toward(_impact_shake,0.0,delta*.55)
+	arm.rotation.y = _camera_yaw+sin(_impact_clock*44.0)*_impact_shake*.32
+	arm.rotation.z = sin(_impact_clock*38.0)*_impact_shake*.22
 	var camera: Camera3D = $SpringArm3D/Camera3D
 	camera.fov = lerpf(camera.fov,(63.0 if _camera_mode == 0 else 68.0)+minf(absf(speed_mps)*0.2,4.0),1.0-exp(-3.0*delta))
 
@@ -151,6 +176,8 @@ func configure_vehicle(id: String) -> bool:
 	braking_mps2 = profile["brake"]
 	steer_rate = profile["steer"]
 	vehicle_id = id
+	condition = 100.0
+	_impact_shake = 0.0
 	_apply_camera()
 	reset_drive()
 	return true

@@ -50,6 +50,8 @@ func _ready() -> void:
 	hud.modal_changed.connect(func(open: bool): player.input_locked = open)
 	hud.camera_requested.connect(player.toggle_camera)
 	hud.mute_requested.connect(player.audio.set_muted)
+	player.impact.connect(func(_severity: float,_collider: Object):
+		_message="Collision · vehicle condition %d%%" % roundi(player.condition))
 	if use_real_region:
 		_region_loaded = _open_real_region()
 	_marker = MeshInstance3D.new()
@@ -300,6 +302,7 @@ func _perform_action() -> void:
 	_board_wait = 0.0
 	if not shift.active:
 		if shift.rent(int(selected["rent"])):
+			player.condition = 100.0
 			passenger_onboard = false
 			_returning = false
 			_set_route(0)
@@ -366,7 +369,7 @@ func _select_vehicle(id: String) -> void:
 func _save_progress() -> void:
 	if DisplayServer.get_name() == "headless" or not _region_loaded:
 		return
-	var value := {"version":1,"region":region_path,"ledger":shift.snapshot(),"vehicle":selected["id"],"route":_route_index,
+	var value := {"version":1,"region":region_path,"ledger":shift.snapshot(),"vehicle":selected["id"],"condition":player.condition,"route":_route_index,
 		"onboard":passenger_onboard,"returning":_returning,
 		"x":player.position.x,"z":player.position.z,"yaw":player.rotation.y}
 	var file := FileAccess.open(SAVE_FILE+".tmp",FileAccess.WRITE)
@@ -396,6 +399,7 @@ func _restore_state(value: Variant) -> void:
 		return
 	selected = profile
 	player.configure_vehicle(String(profile["id"]))
+	player.condition=clampf(float(value.get("condition",100.0)),0,100)
 	_set_route(int(value.get("route",0)))
 	passenger_onboard = shift.active and bool(value.get("onboard",false))
 	_returning = shift.active and not passenger_onboard and bool(value.get("returning",false))
@@ -416,4 +420,6 @@ func _apply_graphics_profile(low: bool) -> void:
 	$Sun.shadow_enabled = not low
 	if traffic != null:
 		traffic.set_low_graphics(low)
+	if stream != null:
+		stream._city_details.low_graphics=low
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0
