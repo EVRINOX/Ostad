@@ -9,6 +9,7 @@ const MODELS: Array[PackedScene] = [
 ]
 var _index: int = -1
 var _animation: AnimationPlayer
+var _model: Node
 
 func _ready() -> void:
 	choose(0)
@@ -18,11 +19,14 @@ func choose(index: int) -> void:
 	if index == _index:
 		return
 	_index = index
-	for child in get_children():
-		remove_child(child)
-		child.queue_free()
+	# Only the figure is swapped; owners may attach collision bodies beside it.
+	if is_instance_valid(_model):
+		remove_child(_model)
+		_model.queue_free()
 	var model := MODELS[index].instantiate()
+	_model = model
 	add_child(model)
+	move_child(model,0)
 	for node in model.find_children("*","AnimationPlayer",true,false):
 		_animation = node as AnimationPlayer
 		for label in ["Walk","Idle"]:

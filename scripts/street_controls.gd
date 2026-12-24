@@ -50,6 +50,17 @@ func _ready() -> void:
 		_posts.append(post)
 		var officer := OFFICER.instantiate() as Node3D
 		add_child(officer)
+		var guard := StaticBody3D.new()
+		var guard_shape := CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.3
+		capsule.height = 1.75
+		guard_shape.shape = capsule
+		guard_shape.position.y = 0.9
+		guard_shape.disabled = true
+		guard.add_child(guard_shape)
+		officer.add_child(guard)
+		officer.visibility_changed.connect(func(): guard_shape.set_deferred("disabled",not officer.visible))
 		officer.hide()
 		for node in officer.find_children("*","AnimationPlayer",true,false):
 			var player := node as AnimationPlayer
@@ -129,6 +140,22 @@ func phase(control: Dictionary,direction: Vector2) -> int:
 	if absf(direction.dot(control["axis"]))<.707:
 		t=fposmod(t+14,28.0)
 	return 2 if t<10 else (1 if t<12 else 0)
+
+func posts() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for node in _posts+_officers:
+		if node.visible:
+			result.append(Vector3(node.position.x,node.position.z,0.3))
+	return result
+
+func pedestrians_may_cross(crossing: Dictionary) -> bool:
+	# Walk while the signal holds the traffic that would drive over this zebra.
+	var middle: Vector2 = (crossing["a"]+crossing["b"])*0.5
+	var direction: Vector2 = (crossing["b"]-crossing["a"]).normalized().orthogonal()
+	for control in active:
+		if control["point"].distance_to(middle) < 34.0:
+			return phase(control,direction) == 0
+	return true
 
 func limit_speed(point: Vector2,direction: Vector2,speed: float,stop_gap: float=4.0) -> float:
 	for control in active:

@@ -28,12 +28,20 @@ class CityDatasetTest(unittest.TestCase):
         for key,metric in (("roads","road_segments"),("buildings","buildings"),("rails","rail_segments"),("pois","mapped_pois"),("water","water_polygons")):
             self.assertEqual(counts[key],manifest[metric])
         jobs=json.loads((region/"jobs.json").read_text())
-        self.assertEqual(len(jobs["routes"]),5)
+        self.assertEqual(len(jobs["routes"]),9)
         for route in jobs["routes"]:
             for key in ("path","approach","return_path"):
                 path=route[key]
                 self.assertTrue(path)
                 for a,b in zip(path,path[1:]):
                     self.assertIn((tuple(a),tuple(b)),edges)
-            self.assertGreater(route["distance_m"],1000)
+            self.assertGreater(route["distance_m"],500)
             self.assertAlmostEqual(sum(math.dist(a,b) for a,b in zip(route["path"],route["path"][1:])),route["distance_m"],delta=1)
+
+    def test_infill_overlay_is_separate_and_well_formed(self):
+        region=Path(__file__).resolve().parents[1]/"world/regions/dhaka_city"
+        overlay=json.loads((region/"infill_index.json").read_text())
+        blob=(region/"infill.bin").read_bytes()
+        self.assertIn("not map data",overlay["source"])
+        self.assertEqual(sum(count for _,count in overlay["index"].values())*overlay["record_bytes"],len(blob))
+        self.assertEqual({blob[i+8] for i in range(0,len(blob),10)},set(range(7)))

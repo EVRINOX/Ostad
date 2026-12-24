@@ -25,6 +25,11 @@ var _camera_yaw: float = 0.0
 const MAX_LATERAL_ACCEL: float = 4.5
 var _contact_shadow: MeshInstance3D
 var power_available: bool = true
+# Flat battery: the vehicle can still creep to the kerb or a charger.
+var limp: bool = false
+const LIMP_SPEED: float = 3.5
+var _turn_query := PhysicsShapeQueryParameters3D.new()
+var _turn_box := BoxShape3D.new()
 var distance_m: float = 0.0
 var ground_height: Callable
 var drive_allowed: Callable
@@ -56,7 +61,7 @@ func _physics_process(delta: float) -> void:
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
-		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else max_speed_mps*lerpf(.48,1.0,condition/100.0),
+		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else _top_speed(),
 			(braking_mps2 if speed_mps < 0.0 else acceleration_mps2) * delta)
 	elif reverse:
 		speed_mps = move_toward(speed_mps, 0.0 if speed_mps > 0.0 else -4.0,
@@ -72,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		yaw_rate = clampf(yaw_rate, -grip_limit, grip_limit)
 	else:
 		yaw_rate = 0.0
-	rotate_y(-yaw_rate * delta)
+	_turn(-yaw_rate * delta)
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	var incoming := velocity
@@ -111,6 +116,34 @@ func _physics_process(delta: float) -> void:
 	if is_on_wall():
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
 	_update_camera_motion(delta,yaw_rate)
+
+func _top_speed() -> float:
+	return LIMP_SPEED if limp else max_speed_mps*lerpf(.48,1.0,condition/100.0)
+
+func body_size() -> Vector3:
+	return ($CollisionShape3D.shape as BoxShape3D).size
+
+func _overlaps() -> bool:
+	_turn_query.transform = Transform3D(global_basis,global_position+Vector3.UP*($CollisionShape3D.position.y+0.12))
+	return not get_world_3d().direct_space_state.intersect_shape(_turn_query,1).is_empty()
+
+func _turn(angle: float) -> void:
+	# Sliding stops the body from driving into things, but a long vehicle could still swing its
+	# tail through a wall. Refuse the part of a turn that would push it into something solid.
+	if absf(angle) < 0.00001:
+		return
+	var was_inside := _overlaps()
+	rotate_y(angle)
+	if was_inside or not _overlaps():
+		return
+	# Give the tail room by easing the body off the obstacle, as a real driver's arc would.
+	var origin := global_position
+	for shift: float in [0.05,-0.05,0.12,-0.12]:
+		global_position = origin+global_basis.x*shift
+		if not _overlaps():
+			return
+	global_position = origin
+	rotate_y(-angle)
 
 func _update_suspension(xz: Vector2, delta: float, yaw_rate: float) -> void:
 	var fwd := Vector2(-global_basis.z.x,-global_basis.z.z)*_wheelbase*0.5
@@ -167,6 +200,11 @@ func configure_vehicle(id: String) -> bool:
 	_contact_shadow.position.y = -ROOT_HEIGHT+0.025
 	var bounds := BoxShape3D.new()
 	bounds.size = size
+	# Slightly inside the real body so scraping along a kerb still allows steering.
+	_turn_box.size = Vector3(size.x-0.14,maxf(0.4,size.y-0.4),size.z-0.14)
+	_turn_query.shape = _turn_box
+	_turn_query.collision_mask = collision_mask
+	_turn_query.exclude = [get_rid()]
 	$CollisionShape3D.shape = bounds
 	$CollisionShape3D.position.y = size.y / 2.0 - ROOT_HEIGHT
 	$SpringArm3D.position = Vector3(0,size.y+0.9-ROOT_HEIGHT,size.z*0.15)

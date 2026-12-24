@@ -27,6 +27,12 @@ var _save_timer: float = 0.0
 var _rider: PassengerVisual
 var _cargo: Node3D
 var _garage_yaw: float = 0.0
+var _loop_from: int = 0
+# Set after a drop-off until the vehicle moves on, so the next rider never climbs in uninvited.
+var _hold_boarding: bool = false
+var _last_stop := Vector2.INF
+var _warned_charge: float = 1.0
+var _boarder: PassengerVisual
 var selected := VehicleCatalog.get_vehicle("cng")
 
 @onready var player: DriverVehicle = $Vehicle
@@ -42,10 +48,7 @@ func _ready() -> void:
 	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	hud.action_requested.connect(_perform_action)
 	hud.vehicle_requested.connect(_select_vehicle)
-	hud.return_requested.connect(func():
-		if not passenger_onboard:
-			_returning = not _returning
-			_board_wait = 0.0)
+	hud.return_requested.connect(_toggle_return)
 	hud.early_return_requested.connect(_end_early)
 	hud.modal_changed.connect(func(open: bool): player.input_locked = open)
 	hud.camera_requested.connect(player.toggle_camera)
@@ -66,6 +69,9 @@ func _ready() -> void:
 	_rider = PassengerVisual.new()
 	add_child(_rider)
 	_rider.hide()
+	_boarder = PassengerVisual.new()
+	add_child(_boarder)
+	_boarder.hide()
 	_cargo = Node3D.new()
 	add_child(_cargo)
 	for i in 3:
@@ -106,7 +112,7 @@ func _open_real_region() -> bool:
 	if not stream.terrain.available():
 		_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_update_tiles()
-	player.ground_height = stream.surface_height
+	player.ground_height = func(xz: Vector2): return stream.surface_near(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
 	player.drive_allowed = stream.can_drive_at
 	if traffic == null:
 		traffic = TrafficAI.new()
@@ -119,6 +125,7 @@ func _open_real_region() -> bool:
 		set(stop,pos)
 	player.position = garage
 	_routes = [{"pickup":pickup,"dropoff":dropoff}]
+	_loop_from = int(data.get("loop_from",0))
 	if data.get("routes") is Array:
 		_routes.clear()
 		for raw: Dictionary in data["routes"]:
@@ -162,7 +169,11 @@ func _process(delta: float) -> void:
 	_update_tiles()
 	shift.record_distance(maxf(0.0, player.distance_m - _last_odometer))
 	_last_odometer = player.distance_m
-	player.power_available = _region_loaded and shift.active and shift.remaining_charge() > 0.0
+	player.power_available = _region_loaded and shift.active
+	player.limp = shift.active and shift.remaining_charge() <= 0.0
+	_warn_about_charge()
+	if _hold_boarding and Vector2(player.position.x,player.position.z).distance_to(_last_stop) > STOP_RADIUS+3.0:
+		_hold_boarding = false
 	var near_garage: bool = _at(garage)
 	var destination: Vector3 = dropoff if passenger_onboard else pickup
 	var action_label: String
@@ -183,7 +194,7 @@ func _process(delta: float) -> void:
 		action_label = "DROP OFF" if passenger_onboard else ("LOAD CARGO" if selected["job"] == "cargo" else "BOARD PASSENGER")
 		enabled = _at(destination)
 		# Low-speed dwell boards/delivers without requiring a tap while driving.
-		if enabled and not player.input_locked:
+		if enabled and not player.input_locked and not (_hold_boarding and not passenger_onboard):
 			_board_wait += delta
 			if _board_wait >= 0.45:
 				_board_wait = 0.0
@@ -191,6 +202,9 @@ func _process(delta: float) -> void:
 				return
 		else:
 			_board_wait = 0.0
+	if _needs_charger() and not enabled:
+		action_label = "CALL CHARGER · Tk %d" % ShiftLedger.ROADSIDE_CHARGE_BDT
+		enabled = true
 	var xz := Vector2(destination.x,destination.z)
 	var surface: float = stream.surface_height(xz) if stream != null else destination.y-DriverVehicle.ROOT_HEIGHT
 	_marker.position = Vector3(destination.x,surface+0.04,destination.z)
@@ -225,7 +239,8 @@ func _process(delta: float) -> void:
 	if _distance_to(destination) <= STOP_RADIUS and not enabled:
 		heading = "slow down"
 	var angle: float = atan2(local_direction.x,-local_direction.z)
-	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action_label,enabled,_message,distance_m,_region_label,heading,stream.attribution if stream else "",not passenger_onboard,_returning,angle)
+	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action_label,enabled,_message,distance_m,_region_label,heading,stream.attribution if stream else "",passenger_onboard,_returning,angle)
+	hud.recovery_fee = _recovery_fee()
 	hud.update_minimap(stream,player,destination,shift.active,delta,_nav_path)
 	_save_timer += delta
 	if _save_timer > 10.0:
@@ -272,7 +287,7 @@ func _at(target: Vector3) -> bool:
 
 func _update_rider() -> void:
 	var waiting: bool = shift.active and not passenger_onboard and not _returning
-	_rider.visible = waiting and selected["job"] != "cargo"
+	_rider.visible = waiting and not _boarder.visible and selected["job"] != "cargo"
 	_cargo.visible = waiting and selected["job"] == "cargo"
 	if not waiting:
 		return
@@ -291,21 +306,69 @@ func _update_rider() -> void:
 func _set_route(index: int) -> void:
 	if _routes.is_empty():
 		return
-	_route_index = posmod(index,_routes.size())
+	# Later laps skip the first entry, which starts at the garage.
+	_route_index = index if index >= 0 and index < _routes.size() else clampi(_loop_from,0,_routes.size()-1)
 	if _rider != null:
 		_rider.choose(shift.day+index)
 	pickup = _routes[_route_index]["pickup"]
 	dropoff = _routes[_route_index]["dropoff"]
 
+func _toggle_return() -> void:
+	# With a passenger aboard this queues the garage for after the drop-off.
+	_returning = not _returning
+	_board_wait = 0.0
+	if _returning and passenger_onboard:
+		_message = "Garage next, after this drop-off."
+	elif _returning:
+		_message = "Follow the green route back to the garage."
+	else:
+		_message = "Back on the job."
+
+func _recovery_fee() -> int:
+	return ShiftLedger.recovery_fee(maxf(0.0,_distance_to(garage)-STOP_RADIUS))
+
+func _needs_charger() -> bool:
+	return shift.active and shift.remaining_charge() <= 0.05 and absf(player.speed_mps) < 0.6 and _distance_to(garage) > STOP_RADIUS
+
+func _warn_about_charge() -> void:
+	var charge := shift.remaining_charge() if shift.active else 1.0
+	for level: float in [0.2,0.1,0.0]:
+		if charge <= level and _warned_charge > level:
+			_message = "Battery empty. Creep to the kerb and stop to call a charger." if level == 0.0 else "Battery at %d%%. The garage recharges for free." % roundi(level*100.0)
+	_warned_charge = charge
+
+func _show_boarding() -> void:
+	# The waiting rider walks to the vehicle instead of blinking out at the kerb.
+	if selected["job"] == "cargo" or not is_inside_tree():
+		return
+	_boarder.choose(_rider._index)
+	_boarder.position = _rider.position
+	var door := player.position-Vector3.UP*DriverVehicle.ROOT_HEIGHT
+	var to := door-_boarder.position
+	_boarder.rotation.y = atan2(to.x,to.z)
+	_boarder.show()
+	_boarder.set_motion(true,1.6)
+	var tween := create_tween()
+	tween.tween_property(_boarder,"position",_boarder.position+to*maxf(0.0,1.0-1.1/maxf(1.1,to.length())),clampf(to.length()/2.6,0.4,1.8))
+	tween.tween_callback(_boarder.hide)
+
 func _perform_action() -> void:
 	if not _region_loaded:
 		return
 	_board_wait = 0.0
+	if _needs_charger() and not (_at(dropoff) if passenger_onboard else (_at(pickup) and not _returning)):
+		if shift.roadside_charge():
+			_warned_charge = shift.remaining_charge()
+			_message = "Charger came: +%d%% for Tk %d." % [roundi(ShiftLedger.ROADSIDE_CHARGE_SHARE*100.0),ShiftLedger.ROADSIDE_CHARGE_BDT]
+			_save_progress()
+		return
 	if not shift.active:
 		if shift.rent(int(selected["rent"])):
 			player.condition = 100.0
 			passenger_onboard = false
 			_returning = false
+			_hold_boarding = false
+			_warned_charge = 1.0
 			_set_route(0)
 			player.power_available = true
 			hud.open_inventory(false)
@@ -329,6 +392,7 @@ func _perform_action() -> void:
 		return
 	if not _returning and not passenger_onboard and _at(pickup):
 		passenger_onboard = true
+		_show_boarding()
 		_update_rider()
 		player.play_effect("board")
 		_message = "Passenger aboard. Drive to the drop-off." if selected["job"] != "cargo" else "Cargo loaded. Deliver to the marked stop."
@@ -336,14 +400,26 @@ func _perform_action() -> void:
 	elif passenger_onboard and _at(dropoff):
 		if shift.complete_trip(int(selected["fare"])):
 			passenger_onboard = false
+			_hold_boarding = true
+			_last_stop = Vector2(player.position.x,player.position.z)
 			player.play_effect("fare")
+			if selected["job"] != "cargo" and stream != null and stream.crowd() != null:
+				var kerb := Vector2(player.global_basis.x.x,player.global_basis.x.z)*(player.body_size().x*0.5+0.6)
+				stream.crowd().release(_last_stop-kerb,_rider._index)
 			_set_route(_route_index+1)
 			_update_rider()
-			_message = "Trip complete: +Tk %d" % int(selected["fare"])
+			var line := "Trip complete: +Tk %d. " % int(selected["fare"])
+			if _returning:
+				_message = line+"Now back to the garage."
+			elif shift.can_settle():
+				_message = line+"Rent is covered: return to the garage or keep earning."
+			else:
+				_message = line+"Tk %d to go for today's rent." % (shift.rent_bdt-shift.wallet_bdt-shift.fares_bdt)
 			_save_progress()
 
 func _end_early() -> void:
-	if not shift.settle_early():
+	var fee := _recovery_fee()
+	if not shift.settle_early(fee):
 		return
 	passenger_onboard = false
 	_returning = false
@@ -352,7 +428,7 @@ func _end_early() -> void:
 	player.rotation.y = _garage_yaw
 	player.power_available = false
 	_set_route(0)
-	_message = "Rental ended. Rent charged to virtual wallet."
+	_message = "Rental ended. Rent%s charged." % (" and Tk %d recovery" % fee if fee > 0 else "")
 	hud._active = false
 	hud.open_inventory(true)
 	_save_progress()
@@ -403,7 +479,7 @@ func _restore_state(value: Variant) -> void:
 	player.condition=clampf(float(value.get("condition",100.0)),0,100)
 	_set_route(int(value.get("route",0)))
 	passenger_onboard = shift.active and bool(value.get("onboard",false))
-	_returning = shift.active and not passenger_onboard and bool(value.get("returning",false))
+	_returning = shift.active and bool(value.get("returning",false))
 	var point := Vector2(float(value.get("x",garage.x)),float(value.get("z",garage.z)))
 	var yaw: float = float(value.get("yaw",_garage_yaw))
 	if String(value.get("region","res://world/regions/dhaka_university")) != region_path:

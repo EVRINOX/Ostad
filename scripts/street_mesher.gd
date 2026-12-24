@@ -16,6 +16,8 @@ var signals: Array[Vector2] = []
 # Island centre lines in region metres, used for planting and pedestrians.
 var islands: Array[Dictionary] = []
 var barrier := PackedVector3Array()
+# Zebra crossings pedestrians may use.
+var crossings: Array[Dictionary] = []
 var asphalt := QuadMesh3D.new()
 var paint := QuadMesh3D.new()
 var paving := QuadMesh3D.new()
@@ -28,7 +30,10 @@ func _init(network: RoadNetwork, ground: TerrainGrid, tile_origin: Vector2) -> v
 	terrain = ground
 	origin = tile_origin
 
+var _tile: Vector2i
+
 func build(tile: Vector2i) -> void:
+	_tile = tile
 	for road: RoadNetwork.Road in net.roads(tile):
 		_carriageway(road)
 		if road.bridge:
@@ -46,6 +51,32 @@ func build(tile: Vector2i) -> void:
 					_footpath(road,span,float(side))
 		if road.major:
 			_lines(road)
+
+func walkways(is_clear: Callable) -> Array[Dictionary]:
+	# Continuous strips people can walk: footpaths on main roads, road edges in lanes and alleys.
+	var result: Array[Dictionary] = crossings.duplicate()
+	for road: RoadNetwork.Road in net.roads(_tile):
+		if road.bridge or road.length < 2.0 or road.kind in ["motorway","motorway_link","trunk_link"]:
+			continue
+		var island := net.twin_gap(road,road.length*0.5) < RoadNetwork.MAX_ISLAND
+		for side in [-1,1]:
+			if island and side == -road.flow:
+				continue
+			var lateral: float = (road.half+(0.8 if road.major else 0.45))*float(side)
+			for span in net.free_spans(road,lateral,0.3):
+				var run := -1.0
+				var steps := maxi(1,ceili((span.y-span.x)/1.5))
+				for i in steps+1:
+					var along := lerpf(span.x,span.y,float(i)/steps)
+					var open: bool = is_clear.call(road.at(along,lateral))
+					if open and run < 0.0:
+						run = along
+					if run >= 0.0 and (not open or i == steps):
+						var stop := along if open else lerpf(span.x,span.y,float(i-1)/steps)
+						if stop-run > 2.5:
+							result.append({"a":road.at(run,lateral),"b":road.at(stop,lateral),"rise":FOOTPATH_RISE if road.major else -0.13,"crossing":false,"road":road})
+						run = -1.0
+	return result
 
 func _point(xz: Vector2, height: float) -> Vector3:
 	return Vector3(xz.x-origin.x,terrain.height_at(xz)+height,xz.y-origin.y)
@@ -181,6 +212,9 @@ func _island(road: RoadNetwork.Road) -> bool:
 func _island_piece(road: RoadNetwork.Road, from: float, to: float, gap0: float, gap1: float, right: float) -> void:
 	var gap := (gap0+gap1)*0.5
 	var narrow := gap < 0.5
+	# Carriageways merging into one leave no room for a divider.
+	if minf(gap0,gap1) < -road.half*0.5:
+		return
 	# When the mapped carriageways touch or overlap, only one side builds a slim divider on the shared line.
 	if narrow and road.flow*road.dir.x+road.flow*road.dir.y*0.013 < 0.0:
 		return
@@ -188,8 +222,9 @@ func _island_piece(road: RoadNetwork.Road, from: float, to: float, gap0: float, 
 	var pieces := maxi(1,ceili((to-from)/2.5))
 	var run := -1.0
 	for i in pieces+1:
-		var along := lerpf(from,to,minf(1.0,(float(i)+0.5)/pieces))
-		var open := i == pieces or _open(road,along,probe*right,narrow)
+		var open := i == pieces
+		for part: float in [0.05,0.5,0.95]:
+			open = open or _open(road,lerpf(from,to,(float(i)+part)/pieces),probe*right,narrow)
 		if not open and run < 0.0:
 			run = lerpf(from,to,float(i)/pieces)
 		if open and run >= 0.0:
@@ -313,6 +348,8 @@ func _crossing(road: RoadNetwork.Road, end: float, inward: float, approaching: b
 		var p := end+inward*0.8
 		var q := end+inward*3.8
 		_paint(road,minf(p,q),maxf(p,q),lateral,0.5)
+	var middle := end+inward*2.3
+	crossings.append({"a":road.at(middle,-road.half-0.8),"b":road.at(middle,road.half+0.8),"rise":0.0,"crossing":true,"road":road})
 	if approaching:
 		var stop := end+inward*5.0
 		var inner := -road.half+0.4

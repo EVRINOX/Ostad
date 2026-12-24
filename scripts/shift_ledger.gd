@@ -4,6 +4,11 @@ extends RefCounted
 const RENT_BDT: int = 1000
 const RANGE_METERS: float = 100000.0
 const REWARDED_AD_BDT: int = 200
+# Ending a rental away from the garage means the owner sends someone to fetch the vehicle.
+const RECOVERY_BASE_BDT: int = 100
+const RECOVERY_PER_KM_BDT: int = 40
+const ROADSIDE_CHARGE_BDT: int = 150
+const ROADSIDE_CHARGE_SHARE: float = 0.25
 
 var active: bool = false
 var rent_bdt: int = RENT_BDT
@@ -48,6 +53,17 @@ func recharge() -> void:
 	if active:
 		meters_since_charge = 0.0
 
+func roadside_charge() -> bool:
+	# A mobile charger costs money on the spot; charging at the garage stays free.
+	if not active or remaining_charge() > 0.05:
+		return false
+	wallet_bdt -= ROADSIDE_CHARGE_BDT
+	meters_since_charge = RANGE_METERS*(1.0-ROADSIDE_CHARGE_SHARE)
+	return true
+
+static func recovery_fee(distance_m: float) -> int:
+	return 0 if distance_m <= 0.0 else RECOVERY_BASE_BDT+ceili(distance_m/1000.0)*RECOVERY_PER_KM_BDT
+
 func can_settle() -> bool:
 	return active and wallet_bdt + fares_bdt >= rent_bdt
 
@@ -61,10 +77,10 @@ func settle() -> bool:
 
 
 # An abandoned shift still owes the owner the contracted rent; negative wallet is virtual debt.
-func settle_early() -> bool:
-	if not active:
+func settle_early(recovery_bdt: int = 0) -> bool:
+	if not active or recovery_bdt < 0:
 		return false
-	wallet_bdt += fares_bdt-rent_bdt
+	wallet_bdt += fares_bdt-rent_bdt-recovery_bdt
 	fares_bdt = 0
 	active = false
 	return true

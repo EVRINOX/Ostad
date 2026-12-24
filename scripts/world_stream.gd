@@ -41,12 +41,21 @@ var _plaster: StandardMaterial3D = _tinted(preload("res://assets/textures/facade
 var _brick: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_brick.jpg"))
 var _office: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_office.jpg"),0.7)
 var _shops: StandardMaterial3D = _tinted(preload("res://assets/textures/shop_bays.jpg"))
+var _apartment: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_apartment.jpg"))
+var _school: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_school.jpg"))
+var _mosque: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_mosque.jpg"))
+var _signs: StandardMaterial3D = _tinted(preload("res://assets/textures/landmark_signs.jpg"))
 var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
 # Parsed tiles are kept one ring beyond the visible ones so geometry matches across seams.
 var _tile_data: Dictionary = {}
 var _network := RoadNetwork.new()
 var _islands: Dictionary = {}
 var _queue: Array[Vector2i] = []
+# Tiles whose streets are up but whose buildings are still to come: tile -> [chunk, StreetMesher].
+var _unfinished: Dictionary = {}
+var _solids: Dictionary = {}
+var _walkways: Dictionary = {}
+var _infill: Dictionary = {}
 
 static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMaterial3D:
 	var mat := Geometry.textured_material(texture,roughness)
@@ -101,6 +110,10 @@ func open_region(directory: String) -> bool:
 	_tile_data.clear()
 	_network.clear()
 	_queue.clear()
+	_unfinished.clear()
+	_solids.clear()
+	_walkways.clear()
+	_infill.clear()
 	_packed_index.clear()
 	_clearance_index.clear()
 	controls.open(directory)
@@ -122,6 +135,11 @@ func open_region(directory: String) -> bool:
 			var patches: Variant = JSON.parse_string(FileAccess.get_file_as_string(patch_path))
 			if patches is Dictionary:
 				_clearance_index = patches.get("index",{})
+		var plots_path := directory.path_join("infill_index.json")
+		if FileAccess.file_exists(plots_path):
+			var plots: Variant = JSON.parse_string(FileAccess.get_file_as_string(plots_path))
+			if plots is Dictionary and int(plots.get("record_bytes",0)) == 10:
+				_infill = plots.get("index",{})
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ground_material.albedo_texture = preload("res://assets/textures/ground_dust.jpg") if _city_mode else preload("res://assets/textures/ground.png")
@@ -169,6 +187,9 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			_pois.erase(tile)
 			_rails.erase(tile)
 			_islands.erase(tile)
+			_solids.erase(tile)
+			_walkways.erase(tile)
+			_unfinished.erase(tile)
 	for tile: Vector2i in _tile_data.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
 			_tile_data.erase(tile)
@@ -181,6 +202,8 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 	if not spread or not _loaded.has(center):
 		while not _queue.is_empty():
 			_build_next()
+		for tile: Vector2i in _unfinished.keys():
+			_finish(tile)
 	refresh_scenery(region_position)
 
 func _filename(tile: Vector2i) -> String:
@@ -191,11 +214,25 @@ func _exists(tile: Vector2i) -> bool:
 
 func _build_next() -> void:
 	var tile: Vector2i = _queue.pop_front()
-	var node := _build_chunk(tile,_filename(tile))
+	var node := _build_chunk(tile)
 	if node != null:
 		_loaded[tile] = node
 
+func _finish(tile: Vector2i) -> void:
+	var chunk: Node3D = _unfinished[tile][0]
+	var streets: StreetMesher = _unfinished[tile][1]
+	_unfinished.erase(tile)
+	var buildings: Variant = _tile_data.get(tile,{}).get("buildings")
+	_add_buildings(chunk,_clear_buildings(_filename(tile),buildings) if buildings is Array else [])
+	_walkways[tile] = streets.walkways(func(point: Vector2): return is_open(point,0.32))
+
 func _process(_delta: float) -> void:
+	if not _unfinished.is_empty():
+		_finish(_unfinished.keys()[0])
+		if _queue.is_empty() and _unfinished.is_empty() and _scenery != null:
+			_scenery.stale = true
+		tiles_changed.emit()
+		return
 	if _queue.is_empty():
 		return
 	# Parse at most one missing neighbour per frame, then build; both are tens of milliseconds on a phone.
@@ -204,8 +241,6 @@ func _process(_delta: float) -> void:
 			_load_data(near)
 			return
 	_build_next()
-	if _queue.is_empty() and _scenery != null:
-		_scenery.stale = true
 	tiles_changed.emit()
 
 func _neighbourhood(tile: Vector2i) -> Array[Vector2i]:
@@ -241,8 +276,9 @@ func refresh_scenery(center: Vector2) -> void:
 		var poi: Array = []
 		for points in _pois.values():
 			poi.append_array(points)
-		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery,active_islands())
+		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
 		controls.refresh(center,roads,footprints,terrain,_scenery)
+		_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts())
 
 func loaded_count() -> int:
 	return _loaded.size()
@@ -285,7 +321,7 @@ func _clear_buildings(filename: String, buildings: Array) -> Array:
 			result.append(part)
 	return result
 
-func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
+func _build_chunk(tile: Vector2i) -> Node3D:
 	for near in _neighbourhood(tile):
 		_load_data(near)
 	var data: Dictionary = _tile_data.get(tile,{})
@@ -378,17 +414,16 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		deck.material_override = _roof
 		chunk.add_child(deck)
 		deck.create_trimesh_collision()
-	_add_streets(chunk,tile,tile_origin)
-	if data.get("buildings") is Array:
-		_add_buildings(chunk,_clear_buildings(filename,data["buildings"]))
+	var streets := _add_streets(chunk,tile,tile_origin)
 	if data.get("water") is Array and not data["water"].is_empty():
 		_add_water(chunk,data["water"],tile_origin)
 	if data.get("rails") is Array and not data["rails"].is_empty():
 		_add_railway(chunk,data["rails"],tile_origin,tile)
-	if chunk.get_child_count() == 0:
+	if chunk.get_child_count() == 0 and (not data.get("buildings") is Array or data["buildings"].is_empty()):
 		chunk.free()
 		return null
 	add_child(chunk)
+	_unfinished[tile] = [chunk,streets]
 	return chunk
 
 func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
@@ -414,7 +449,7 @@ func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk.add_child(mesh)
 
-func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> void:
+func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> StreetMesher:
 	for near in _neighbourhood(tile):
 		_network.miter(near)
 	var streets := StreetMesher.new(_network,terrain,tile_origin)
@@ -432,13 +467,14 @@ func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> void:
 	streets.planting.commit(mesh,_planting)
 	streets.dust.commit(mesh,_dust)
 	if mesh.get_surface_count() == 0:
-		return
+		return streets
 	var node := MeshInstance3D.new()
 	node.name = "Streets"
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
 	_add_barrier(chunk,"IslandBarrier",streets.barrier)
+	return streets
 
 func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> void:
 	if faces.is_empty():
@@ -461,7 +497,12 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	for item in buildings:
 		if item is Dictionary and item.get("footprint") is Array:
 			blocks.add(item)
+	_add_plots(tile,blocks)
 	_footprints[tile] = blocks.footprints
+	var solids := SolidIndex.new()
+	for polygon in blocks.footprints+blocks.walls:
+		solids.add(polygon)
+	_solids[tile] = solids
 	if blocks.footprints.is_empty():
 		return
 	var mesh := ArrayMesh.new()
@@ -470,6 +511,10 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	blocks.office.commit(mesh,_office)
 	blocks.plain.commit(mesh,_plain)
 	blocks.shops.commit(mesh,_shops)
+	blocks.apartment.commit(mesh,_apartment)
+	blocks.school.commit(mesh,_school)
+	blocks.mosque.commit(mesh,_mosque)
+	blocks.signs.commit(mesh,_signs)
 	blocks.dark.commit(mesh,_tank)
 	blocks.roofs.commit(mesh,_roof)
 	var node := MeshInstance3D.new()
@@ -477,6 +522,44 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	node.mesh = mesh
 	chunk.add_child(node)
 	_add_barrier(chunk,"BuildingBarrier",blocks.barrier)
+
+func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
+	# Illustrative buildings on frontage that OpenStreetMap leaves empty; see tools/build_infill.py.
+	var entry: Variant = _infill.get(_filename(tile))
+	if not entry is Array:
+		return
+	var file := FileAccess.open(_directory.path_join("infill.bin"),FileAccess.READ)
+	if file == null:
+		return
+	file.seek(int(entry[0]))
+	var data := file.get_buffer(int(entry[1])*10)
+	for i in data.size()/10:
+		var at := i*10
+		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
+		blocks.add_plot(center,Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU),data[at+6]*0.25,data[at+7]*0.25,data[at+8],data[at+9])
+
+func is_open(point: Vector2, margin: float) -> bool:
+	# False inside or within margin of any building or boundary wall.
+	var cell := Vector2i((point/chunk_size).floor())
+	for tile in _neighbourhood(cell):
+		if _solids.has(tile):
+			if tile != cell and not Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size).grow(30.0).has_point(point):
+				continue
+			if not _solids[tile].clear(point,margin):
+				return false
+	return true
+
+func walkways() -> Array:
+	var result: Array = []
+	for items: Array in _walkways.values():
+		result.append_array(items)
+	return result
+
+func crowd() -> PedestrianCrowd:
+	return _city_details.crowd if _city_mode else null
+
+func network() -> RoadNetwork:
+	return _network
 
 func building_mesh_count() -> int:
 	var total: int = 0
@@ -536,6 +619,25 @@ func surface_height(xz: Vector2) -> float:
 				lift = lerpf(float(road["offset"][0]),float(road["offset"][1]),a.distance_to(point)/a.distance_to(b))
 	return ground+lift+0.16 if terrain.available() or nearest < INF else ground
 
+
+func surface_near(xz: Vector2, level: float) -> float:
+	# Roads can pass over each other: pick the deck or ground closest to where the vehicle already is.
+	var ground: float = terrain.height_at(xz)
+	var best: float = ground+0.16 if terrain.available() or not _bridges.get(Vector2i((xz/chunk_size).floor()),[]).is_empty() else ground
+	var cell := Vector2i((xz/chunk_size).floor())
+	for tile in _neighbourhood(cell):
+		if tile != cell and not Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size).grow(16.0).has_point(xz):
+			continue
+		for road: Dictionary in _bridges.get(tile,[]):
+			var a: Vector2 = road["a"]
+			var b: Vector2 = road["b"]
+			var point := Geometry2D.get_closest_point_to_segment(xz,a,b)
+			if point.distance_to(xz) > float(road["width"])+0.3:
+				continue
+			var deck: float = ground+0.16+lerpf(float(road["offset"][0]),float(road["offset"][1]),a.distance_to(point)/a.distance_to(b))
+			if absf(deck-level) < absf(best-level):
+				best = deck
+	return best
 
 func can_drive_at(xz: Vector2) -> bool:
 	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5

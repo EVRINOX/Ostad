@@ -6,7 +6,7 @@ extends RefCounted
 # tagged height are map data; storeys of untagged buildings and all facades are illustrative.
 const FLOOR: float = 3.0
 const SHOP: float = 3.2
-const PLAIN_TYPES: Array[String] = ["shed","garage","garages","warehouse","roof","hut","industrial","construction","mosque","hangar"]
+const PLAIN_TYPES: Array[String] = ["shed","garage","garages","warehouse","roof","hut","industrial","construction","hangar"]
 const INSTITUTIONS: Array[String] = ["school","university","college","hospital","mosque","church","temple","government","civic","dormitory","kindergarten","public"]
 const PAINTS: Array[Color] = [Color("#d8d6cc"),Color("#d3c39e"),Color("#cbb084"),Color("#c9a593"),Color("#a9bda9"),
 	Color("#a8b9c4"),Color("#bfb9ab"),Color("#a59e92"),Color("#d2bd7c"),Color("#b98f78"),Color("#97a79d"),Color("#dccdb0")]
@@ -23,6 +23,12 @@ var plain := QuadMesh3D.new()
 var shops := QuadMesh3D.new()
 var roofs := QuadMesh3D.new()
 var dark := QuadMesh3D.new()
+var apartment := QuadMesh3D.new()
+var school := QuadMesh3D.new()
+var mosque := QuadMesh3D.new()
+var signs := QuadMesh3D.new()
+# Extra solid outlines (boundary walls) that are not buildings.
+var walls: Array[PackedVector2Array] = []
 var barrier := PackedVector3Array()
 var footprints: Array[PackedVector2Array] = []
 
@@ -38,12 +44,18 @@ static func area_of(polygon: PackedVector2Array) -> float:
 	return absf(total)*0.5
 
 static func storeys(item: Dictionary, area: float, code: int, main_road: bool) -> int:
+	if item.has("levels"):
+		return int(item["levels"])
 	# Mapped heights win. Otherwise pick a repeatable storey count from the plot size.
 	if String(item.get("height_source","default estimate")) != "default estimate":
 		return maxi(1,roundi(float(item.get("height",5.5))/FLOOR))
 	if str(item.get("type","yes")) in PLAIN_TYPES or area < 28.0:
 		return 1
 	var roll := float((code/7)%100)/100.0
+	if item.get("type") in ["mosque","school","kindergarten"]:
+		return 2 if item["type"] == "mosque" else 3
+	if main_road and area > 230.0 and area < 1100.0 and code%4 == 0:
+		return 8+floori(roll*6.0)
 	if area > 1400.0:
 		return 1+floori(roll*3.0)
 	var low := 1 if area < 70.0 else 2
@@ -92,7 +104,14 @@ func add(item: Dictionary) -> void:
 	var paint: Color = PAINTS[code%PAINTS.size()]
 	var target := plaster
 	var style := (code/13)%10
-	if kind in ["office","commercial","retail","hotel","bank"] or (floors >= 7 and style < 3):
+	if kind == "mosque":
+		target = mosque
+		paint = Color("#dcdcd4")
+	elif kind in ["school","college","university","kindergarten"]:
+		target = school
+	elif kind == "apartments" or (floors >= 8 and kind == "yes"):
+		target = apartment
+	elif kind in ["office","commercial","retail","hotel","bank"] or (floors >= 7 and style < 3):
 		target = office
 	elif style < 3:
 		target = brick
@@ -100,7 +119,7 @@ func add(item: Dictionary) -> void:
 		paint = PAINTS[0].lerp(paint,0.35)
 	var facade_paint := Color("#d6d2cc") if target == brick else paint
 	var trim := Color("#aaa69c") if target == brick else paint
-	var trades: bool = floors >= 2 and not blank and kind not in INSTITUTIONS and area < 1800.0
+	var trades: bool = floors >= 2 and not blank and kind not in INSTITUTIONS and (area < 1800.0 or kind == "market")
 	for i in polygon.size():
 		var a := polygon[i]
 		var b := polygon[(i+1)%polygon.size()]
@@ -109,7 +128,7 @@ func add(item: Dictionary) -> void:
 			continue
 		var normal := (b-a).orthogonal().normalized()*outward
 		var road: RoadNetwork.Road = streets[i]
-		var shopfront: bool = trades and road != null and length > 2.8 and ((road.major and code%10 < 8) or (not road.major and code%10 < 2) or item.has("shop"))
+		var shopfront: bool = trades and road != null and length > 2.8 and ((road.major and code%10 < 8) or (not road.major and code%10 < (4 if detailed else 2)) or item.has("shop") or kind == "market")
 		var start: float = SHOP if shopfront else 0.0
 		# A plinth only where someone can see it; elsewhere the facade runs into the ground.
 		var sunk: float = 0.0 if road != null else base-low+0.4
@@ -124,7 +143,7 @@ func add(item: Dictionary) -> void:
 			var levels := maxi(1,roundi((height-start)/FLOOR))
 			var shift := float((code/3+i)%2)*0.5
 			_wall_quad(target,a,b,base+start-sunk,base+height,normal,facade_paint,float(bays)*0.5,float(levels)*0.5,shift,sunk*float(levels)*0.5/(height-start))
-			if detailed and road != null and road.major and target != office:
+			if detailed and road != null and road.major and target in [plaster,brick]:
 				_street_details(a,b,normal,base+start,(height-start)/levels,bays,levels,code+i,trim)
 		if height > 2.6 and kind != "roof" and (road != null or floors > 4):
 			_wall_quad(plain,a,b,base+height,base+height+(0.9 if floors > 1 else 0.3),normal,trim,length/3.0,0.3)
@@ -133,8 +152,140 @@ func add(item: Dictionary) -> void:
 		var up := Vector3.UP*(base+height+0.9-low+0.4)
 		barrier.append_array([p,q,p+up,p+up,q,q+up])
 	_roof(polygon,triangles,base+height)
-	if detailed and floors >= 2 and area > 55.0 and not blank and (main_road or (beside_road and code%5 == 0) or floors > 6):
+	if kind == "mosque" and area > 50.0:
+		_mosque_top(polygon,area,base+height)
+		_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
+	elif kind in ["school","kindergarten","college","university"] and not item.has("levels"):
+		_sign_on_longest(polygon,streets,outward,base+3.0,1 if kind != "college" else 3,4.4)
+	elif kind == "market":
+		_sign_on_longest(polygon,streets,outward,base+height-1.4,4+code%2,6.0)
+	elif target == apartment and code%3 == 0:
+		_sign_on_longest(polygon,streets,outward,base+3.3,6+code%2,2.6)
+	if detailed and kind != "mosque" and floors >= 2 and area > 55.0 and not blank and (main_road or (beside_road and code%5 == 0) or floors > 6):
 		_rooftop(polygon,area,base+height,code,trim)
+
+func add_plot(center: Vector2, facing: Vector2, width: float, depth: float, kind: int, floors: int) -> void:
+	# Illustrative plot from the infill overlay; facing points at its street.
+	var axis := facing.orthogonal()
+	var yard: float = 6.0 if kind in [4,5] else 0.0
+	var middle := center-facing*yard*0.5
+	var half := Vector2(width,depth-yard)*0.5
+	var ring: Array = []
+	for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		var p := middle+axis*corner.x*half.x+facing*corner.y*half.y-origin
+		ring.append([p.x,p.y])
+	var type: String = ["yes","yes","apartments","mosque","school","college","market"][kind]
+	add({"way":"plot %d %d" % [roundi(center.x),roundi(center.y)],"footprint":ring,"type":type,"levels":floors})
+	if yard > 0.0:
+		_school_yard(center,facing,axis,width,depth,kind)
+
+func _school_yard(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float, kind: int) -> void:
+	var front := center+facing*depth*0.5
+	var back := front-facing*6.0
+	var left := axis*width*0.5
+	var gate := axis*2.1
+	var ground := terrain.height_at(front)
+	for run: Array in [[back-left,front-left],[front-left,front-gate],[front+gate,front+left],[front+left,back+left]]:
+		_boundary(run[0],run[1],ground)
+	for side in [-1.0,1.0]:
+		_box(plain,front+gate*side,axis,Vector2(0.3,0.3),ground-0.3,ground+3.2,Color("#c9b48c"))
+	var cell := 3 if kind == 5 else 1+absi(roundi(center.x))%2
+	_sign(front-gate*1.15,front+gate*1.15,facing,ground+3.1,1.15,cell)
+	_sign(front-gate*1.15,front+gate*1.15,-facing,ground+3.1,1.15,cell)
+	# National flag in the yard: ten by six, red disc slightly towards the pole.
+	var pole := back+facing*2.2+left*0.55
+	_box(plain,pole,axis,Vector2(0.05,0.05),ground,ground+7.5,Color("#b9bcbc"))
+	var fly := pole+axis*1.9
+	var low := ground+6.2
+	for look: Vector2 in [facing,-facing]:
+		_wall_quad(plain,pole+look*0.01,fly+look*0.01,low,low+1.14,look,Color("#0b6a4e"),0.1,0.1)
+		var disc := pole+axis*0.86+look*0.03
+		for i in 4:
+			var t := PI*(float(i)+0.5)/4.0
+			var rise := cos(PI*float(i)/4.0)*0.38
+			var fall := cos(PI*float(i+1)/4.0)*0.38
+			_wall_quad(plain,disc-axis*sin(t)*0.38,disc+axis*sin(t)*0.38,low+0.57+fall,low+0.57+rise,look,Color("#d0333c"),0.05,0.05)
+
+func _boundary(p: Vector2, q: Vector2, ground: float) -> void:
+	if p.distance_to(q) < 0.3:
+		return
+	var along := (q-p).normalized()
+	var half := Vector2(p.distance_to(q)*0.5,0.1)
+	_box(plain,(p+q)*0.5,along,half,ground-0.4,ground+1.7,Color("#b7ab93"))
+	var side := along.orthogonal()*0.12
+	walls.append(PackedVector2Array([p-side,q-side,q+side,p+side]))
+	var a := Vector3(p.x-origin.x,ground-0.4,p.y-origin.y)
+	var b := Vector3(q.x-origin.x,ground-0.4,q.y-origin.y)
+	var up := Vector3.UP*2.4
+	barrier.append_array([a,b,a+up,a+up,b,b+up])
+
+func _sign(a: Vector2, b: Vector2, normal: Vector2, low: float, tall: float, cell: int) -> void:
+	var u := float(cell%2)*0.5
+	var v := float(cell/2)*0.25
+	var left := u+0.003
+	var right := u+0.497
+	if (b-a).cross(normal) < 0.0:
+		var swap := left
+		left = right
+		right = swap
+	var out := normal*0.12
+	signs.quad(Vector3(a.x+out.x-origin.x,low,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low,b.y+out.y-origin.y),
+		Vector3(a.x+out.x-origin.x,low+tall,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low+tall,b.y+out.y-origin.y),
+		Vector3(normal.x,0,normal.y),Vector2(left,v+0.247),Vector2(right,v+0.247),Vector2(left,v+0.003),Vector2(right,v+0.003),Color("#d6d6d6"))
+
+func _sign_on_longest(polygon: PackedVector2Array, streets: Array, outward: float, low: float, cell: int, wide: float) -> void:
+	var best: int = -1
+	var score: float = 3.0
+	for i in polygon.size():
+		var length := polygon[i].distance_to(polygon[(i+1)%polygon.size()])
+		if streets[i] != null and length > score:
+			score = length
+			best = i
+	if best < 0:
+		return
+	var a := polygon[best]
+	var b := polygon[(best+1)%polygon.size()]
+	var middle := (a+b)*0.5
+	var half := (b-a).normalized()*minf(wide,score*0.9)*0.5
+	_sign(middle-half,middle+half,(b-a).orthogonal().normalized()*outward,low,minf(wide,score*0.9)*0.25,cell)
+
+func _dome(center: Vector2, radius: float, low: float, tint: Color, sides: int) -> void:
+	const RINGS := 4
+	for r in RINGS:
+		var t0 := PI*0.5*float(r)/RINGS
+		var t1 := PI*0.5*float(r+1)/RINGS
+		for i in sides:
+			var d0 := Vector2.from_angle(TAU*i/sides)
+			var d1 := Vector2.from_angle(TAU*(i+1)/sides)
+			var corners: Array[Vector3] = []
+			for t in [t0,t1]:
+				for d in [d0,d1]:
+					corners.append(Vector3(center.x+d.x*cos(t)*radius-origin.x,low+sin(t)*radius*1.12,center.y+d.y*cos(t)*radius-origin.y))
+			var middle := (d0+d1).normalized()*cos((t0+t1)*0.5)
+			plain.quad(corners[0],corners[1],corners[2],corners[3],Vector3(middle.x,sin((t0+t1)*0.5),middle.y).normalized(),
+				Vector2.ZERO,Vector2(0.2,0),Vector2(0,0.2),Vector2(0.2,0.2),tint)
+
+func _tower(center: Vector2, radius: float, low: float, high: float, tint: Color) -> void:
+	for i in 8:
+		var p := center+Vector2.from_angle(TAU*i/8.0)*radius
+		var q := center+Vector2.from_angle(TAU*(i+1)/8.0)*radius
+		_wall_quad(plain,p,q,low,high,((p+q)*0.5-center).normalized(),tint,0.3,(high-low)/3.0)
+
+func _mosque_top(polygon: PackedVector2Array, area: float, top: float) -> void:
+	var center := Vector2.ZERO
+	for point in polygon:
+		center += point/polygon.size()
+	if not Geometry2D.is_point_in_polygon(center,polygon):
+		return
+	var white := Color("#e2e2da")
+	var green := Color("#4f8a63")
+	var radius := clampf(sqrt(area)*0.2,1.3,3.4)
+	_tower(center,radius*1.05,top,top+0.9,white)
+	_dome(center,radius,top+0.9,green,12)
+	var corner := polygon[0].lerp(center,0.16)
+	_tower(corner,0.8,top-0.5,top+8.0,white)
+	_tower(corner,1.15,top+5.4,top+6.1,white)
+	_dome(corner,0.85,top+8.0,green,8)
 
 func _wall_quad(target: QuadMesh3D, a: Vector2, b: Vector2, low: float, high: float, normal: Vector2, tint: Color, u: float, v: float, shift: float = 0.0, below: float = 0.0) -> void:
 	if high <= low:

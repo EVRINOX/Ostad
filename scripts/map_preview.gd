@@ -37,7 +37,7 @@ func _open_region(folder: String) -> void:
 		ground = Geometry.box(self, Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_ready_region = true
 	_update_tiles()
-	player.ground_height = stream.surface_height
+	player.ground_height = func(xz: Vector2): return stream.surface_near(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
 	player.drive_allowed = stream.can_drive_at
 	if traffic == null:
 		traffic = TrafficAI.new()

@@ -11,9 +11,9 @@ func _run() -> void:
 	assert(scene.stream.terrain.available())
 	assert(scene.stream._packed_index.size() > 5000)
 	assert(scene.stream.loaded_count() > 0 and scene.stream.loaded_count() <= 9)
-	assert(scene._routes.size() == 5)
+	assert(scene._routes.size() == 9)
 	assert(scene._routes[0]["pickup_name"] == "Nilkhet")
-	assert(scene._routes[0]["dropoff_name"] == "Mirpur 10")
+	assert(scene._routes[0]["dropoff_name"] == "Science Lab")
 	assert(scene.stream.active_roads().size() > 100)
 	var initial: Dictionary = scene.stream.render_budget()
 	print("DHAKA INITIAL BUDGET ",initial)
@@ -43,8 +43,8 @@ func _run() -> void:
 	assert(scene.passenger_onboard)
 	await process_frame
 	await process_frame
-	assert(scene._nav_path.size() > 100)
-	assert(scene._nav_remaining > 5000.0)
+	assert(scene._nav_path.size() > 20)
+	assert(scene._nav_remaining > 900.0 and scene._nav_remaining < 2500.0)
 	scene.hud.map_button.pressed.emit()
 	await process_frame
 	assert(scene.hud._overview.visible and scene.hud._overview.map != null)
@@ -55,7 +55,7 @@ func _run() -> void:
 	var tiles: int = 0
 	# Test representative chunks all along the real route; never retain >9.
 	var path: PackedVector2Array = scene._routes[0]["path"]
-	for i in range(0,path.size(),25):
+	for i in range(0,path.size(),4):
 		scene.stream.update_center(path[i])
 		assert(scene.stream.loaded_count() <= 9 and scene.stream.loaded_count() > 0)
 		tiles += 1
@@ -68,7 +68,7 @@ func _run() -> void:
 	scene._perform_action()
 	assert(not scene.passenger_onboard and scene.shift.fares_bdt == 300)
 	assert(scene._route_index == 1)
-	assert(scene._routes[1]["dropoff_name"] == "Uttara")
+	assert(scene._routes[1]["dropoff_name"] == "Kalabagan")
 	assert(scene.player.audio._engine.stream is AudioStreamOggVorbis)
 	scene.player.audio.update_speed(0,false,"bus",true)
 	assert(scene.player.audio._vehicle_id == "bus")

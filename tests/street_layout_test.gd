@@ -14,6 +14,8 @@ func _run() -> void:
 	var player: DriverVehicle = scene.player
 	player.set_physics_process(false)
 	scene.traffic.set_physics_process(false)
+	stream.crowd().process_mode = Node.PROCESS_MODE_DISABLED
+	stream.crowd().limit = 0
 	for slot in scene.traffic._colliders:
 		slot.get_child(0).disabled = true
 	var space := scene.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
@@ -28,9 +30,10 @@ func _run() -> void:
 	var trees: int = 0
 	var slowest: int = 0
 	for index in scene._routes.size():
-		for name in ["path","return_path"]:
+		for name in ["path","approach","return_path"]:
 			var path: PackedVector2Array = scene._routes[index][name]
 			var since := INF
+			var level: float = stream.terrain.height_at(path[0])
 			for i in path.size()-1:
 				var length := path[i].distance_to(path[i+1])
 				var direction := (path[i+1]-path[i]).normalized()
@@ -47,7 +50,11 @@ func _run() -> void:
 						islands = maxi(islands,stream.active_islands().size())
 						trees += stream._scenery._trunks.visible_instance_count
 					# Centre of the mapped carriageway, just above any slope in the surface.
-					query.transform = Transform3D(Basis.IDENTITY,Vector3(point.x,stream.surface_height(point)+0.95,point.y))
+					var surface: float = stream.surface_near(point,level)
+					if along > 0.0 and absf(surface-level) > 0.9:
+						blocked.append("route %d %s jumps %.1f m at %s" % [index,name,surface-level,point])
+					level = surface
+					query.transform = Transform3D(Basis.IDENTITY,Vector3(point.x,surface+0.95,point.y))
 					for hit in space.intersect_shape(query,4):
 						blocked.append("route %d %s at %s: %s %s under %s" % [index,name,point,hit["collider"].name,hit["collider"].global_position,hit["collider"].get_parent().name])
 					probes += 1

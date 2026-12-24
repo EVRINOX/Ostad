@@ -57,6 +57,8 @@ var _garage_label: Label
 var _vehicle_rows: Array[Button] = []
 var _confirm: ConfirmationDialog
 var _horn: TouchScreenButton
+var garage_button: Button
+var recovery_fee: int = 0
 
 func _ready() -> void:
 	_instrument = _panel(0.82)
@@ -132,6 +134,11 @@ func _ready() -> void:
 	action_button.pressed.connect(func(): action_requested.emit())
 	add_child(action_button)
 	action_button.hide()
+	garage_button = _button("To garage",Vector2(190,52))
+	garage_button.icon = _icon("garage")
+	garage_button.pressed.connect(func(): return_requested.emit())
+	add_child(garage_button)
+	garage_button.hide()
 	for i in DRIVE_ACTIONS.size():
 		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
 	_horn = _touch(&"horn","horn")
@@ -251,19 +258,26 @@ func _build_inventory() -> void:
 		open_inventory(false))
 	list.add_child(return_button)
 	_early_button = _button("End rental early",Vector2(365,48))
-	_early_button.pressed.connect(func(): _confirm.popup_centered(Vector2i(480,210)))
+	_early_button.pressed.connect(func():
+		_confirm.dialog_text = _early_text()
+		_confirm.popup_centered(Vector2i(520,240)))
 	list.add_child(_early_button)
 	_explore_button = _button("Free drive / regions",Vector2(365,50))
 	_explore_button.pressed.connect(_explore)
 	list.add_child(_explore_button)
 	_confirm = ConfirmationDialog.new()
 	_confirm.title = "End rental?"
-	_confirm.dialog_text = "Return the vehicle now. Daily rent is charged; any shortfall becomes virtual wallet debt. An incomplete trip earns nothing."
 	_confirm.ok_button_text = "End rental"
 	_confirm.confirmed.connect(func(): early_return_requested.emit())
 	add_child(_confirm)
 	_garage.hide()
 	_refresh_inventory()
+
+func _early_text() -> String:
+	var text := "Daily rent is charged and an unfinished trip earns nothing. Any shortfall becomes debt."
+	if recovery_fee > 0:
+		text = "The garage must fetch the vehicle: Tk %d extra. Driving back is free.\n\n" % recovery_fee+text
+	return text
 
 func _build_settings() -> void:
 	_settings = _panel()
@@ -327,7 +341,6 @@ func _refresh_inventory() -> void:
 	_rent_button.text = "Current rental: "+String(VehicleCatalog.get_vehicle(_selected)["label"]) if _active else "Rent selected vehicle"
 	_rent_button.disabled = _active
 	return_button.visible = _active
-	return_button.text = "Resume jobs" if _returning else "Drive to garage"
 	_early_button.visible = _active
 	_explore_button.visible = not _active
 
@@ -361,6 +374,7 @@ func _modal_state() -> void:
 		Input.action_release(action)
 	Input.action_release("horn")
 	action_button.visible = false
+	garage_button.visible = false
 	_refresh_hud_visibility()
 	modal_changed.emit(open)
 
@@ -406,6 +420,7 @@ func _layout_controls() -> void:
 		node.position = Vector2(size.x-16-(4-i)*70,16)
 	region_picker.position = Vector2(size.x/2-120,16)
 	action_button.position = Vector2((size.x-260)/2,size.y-218)
+	garage_button.position = Vector2((size.x-garage_button.size.x)/2,86)
 	var positions: Array[Vector2] = [Vector2(24,size.y-138),Vector2(144,size.y-138),
 		Vector2(size.x-248,size.y-138),Vector2(size.x-124,size.y-138),Vector2(size.x-124,size.y-258)]
 	# Brake/reverse/accelerator are separated, with the accelerator higher on the right.
@@ -416,7 +431,7 @@ func _layout_controls() -> void:
 	_garage.position = Vector2(18,92)
 	_settings.position = Vector2(size.x-335,92)
 
-func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, can_return: bool, returning: bool, target_angle: float = 0.0) -> void:
+func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, onboard: bool, returning: bool, target_angle: float = 0.0) -> void:
 	info.text = "%02d   km/h   %s" % [roundi(absf(speed)*3.6),"R" if speed < -0.1 else "D"]
 	info.add_theme_font_size_override("font_size",30)
 	_wallet.text = "Tk %d   ·   %d%% charge" % [shift.wallet_bdt+shift.fares_bdt,roundi(shift.remaining_charge()*100.0)]
@@ -428,7 +443,10 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 		_active = shift.active
 		_returning = returning
 		_refresh_inventory()
-	return_button.disabled = not can_return
+	return_button.disabled = false
+	return_button.text = "Keep working" if returning else ("Garage after this trip" if onboard else "Drive to garage")
+	garage_button.text = return_button.text
+	garage_button.visible = shift.active and not returning and shift.can_settle() and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_early_button.disabled = not shift.active
 	map_button.disabled = false
 	action_button.text = action_label

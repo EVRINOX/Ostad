@@ -249,6 +249,22 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 	_poles.visible_instance_count = lights
 	_heads.visible_instance_count = lights
 
+func posts() -> Array[Vector3]:
+	# x, z and radius of everything round and solid beside the road.
+	var result: Array[Vector3] = []
+	for i in _trunks.visible_instance_count:
+		var spot := _solids[i].position
+		result.append(Vector3(spot.x,spot.z,0.26))
+	for i in _poles.visible_instance_count:
+		var spot := _solids[MAX_TREES+i].position
+		result.append(Vector3(spot.x,spot.z,0.14))
+	if _shelter.visible:
+		var along := Vector2.from_angle(-_shelter.rotation.y)
+		for step in [-2.2,-1.1,0.0,1.1,2.2]:
+			var spot := Vector2(_shelter_solid.position.x,_shelter_solid.position.z)+along*float(step)
+			result.append(Vector3(spot.x,spot.y,0.7))
+	return result
+
 func _place_solid(index: int, base: Vector3) -> void:
 	_solids[index].position = base+Vector3.UP*1.5
 	_solids[index].set_deferred("disabled",false)

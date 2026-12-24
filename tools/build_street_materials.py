@@ -251,6 +251,103 @@ def facades(src):
     return plaster
 
 
+def landmarks(plaster):
+    grain = plaster - cv2.GaussianBlur(plaster, (0, 0), 40)
+    white = np.array([206, 212, 214], np.float32) + grain * 1.1
+    s = PX
+
+    # Apartment tower: every bay pairs a recessed verandah with a bedroom window.
+    img = white.copy()
+    weather(img, 141, .2)
+    for f, y in enumerate((512, 1024)):
+        for k, x in enumerate((0, 512)):
+            x0, x1 = x + .18 * s, x + 1.62 * s
+            y0, y1 = y - 2.62 * s, y - .14 * s
+            rect(img, x0, y0, x1, y1, (84, 92, 98))
+            shade(img, x0, y0, x1, y1, .45, .95)
+            rect(img, x0 + 16, y - 2.2 * s, x0 + 112, y1, (46, 62, 84))
+            glass(img, x0 + 130, y - 2.2 * s, x1 - 16, y1 - 20, 150 + f * 2 + k, None)
+            if (f + k) % 2 == 0:  # washing on a line
+                line = y - 2.0 * s
+                rect(img, x0, line, x1, line + 2, (160, 166, 168))
+                for q, tone in enumerate([(150, 110, 80), (190, 196, 198), (84, 84, 160), (112, 150, 176)]):
+                    rect(img, x0 + 18 + q * 52, line, x0 + 54 + q * 52, line + 70 + 14 * (q % 3), tone)
+            top = y - 1.08 * s
+            rect(img, x0 - 6, top, x1 + 6, top + 9, (150, 156, 158))
+            for g in np.arange(x0, x1, 13):
+                rect(img, g, top, g + 4, y1, (70, 76, 80))
+            rect(img, x0 - 6, y1 - 6, x1 + 6, y, (176, 182, 184))
+            window(img, x + 2.32 * s, y, 160 + f * 2 + k, width=1.05, sill=.95, height=1.3, curtain=[(150, 170, 205), None, (178, 160, 120), (120, 150, 120)][f * 2 + k])
+        slab(img, y, (182, 188, 191), .13)
+    save("facade_apartment.jpg", img, 88)
+
+    # School / college: open corridor behind columns, classroom doors and louvred windows.
+    img = white.copy()
+    weather(img, 143, .22)
+    for f, y in enumerate((512, 1024)):
+        rect(img, 0, y - 2.55 * s, 1024, y - .1 * s, (96, 112, 118))
+        shade(img, 0, y - 2.55 * s, 1024, y - .1 * s, .5, 1.05)
+        for k, x in enumerate((0, 512)):
+            rect(img, x + 90, y - 2.15 * s, x + 220, y - .1 * s, (74, 98, 44))
+            rect(img, x + 153, y - 2.15 * s, x + 157, y - .1 * s, (40, 56, 24))
+            for q in range(6):
+                rect(img, x + 270, y - 2.05 * s + q * 30, x + 440, y - 2.05 * s + q * 30 + 22, (66, 90, 50))
+            shade(img, x + 80, y - 2.55 * s, x + 450, y - 1.9 * s, .7, 1)
+        rail = y - 1.0 * s
+        rect(img, 0, rail, 1024, rail + 12, (190, 196, 198))
+        for g in range(6, 1024, 26):
+            rect(img, g, rail, g + 9, y - .1 * s, (170, 176, 178))
+        for x in (0, 512):
+            rect(img, x, y - 3 * s, x + 46, y, (188, 194, 197))
+            shade_w = np.linspace(.65, 1, 20, dtype=np.float32)[None, :, None]
+            img[int(y - 2.55 * s):int(y - .1 * s), x + 46:x + 66] *= shade_w
+        slab(img, y, (176, 182, 185), .18)
+    save("facade_school.jpg", img, 88)
+
+    # Mosque: pointed arches with green glazing between white piers.
+    img = white.copy() * 1.03
+    weather(img, 147, .12)
+    for f, y in enumerate((512, 1024)):
+        for k, x in enumerate((0, 512)):
+            cx, half, spring, foot = x + 256, 118, y - 1.55 * s, y - .5 * s
+            def arch(grow):
+                h2 = half + grow
+                t = np.linspace(0, 1, 24)
+                left = [(cx - h2 * (1 - u ** 1.7), spring - (150 + grow) * u ** .62) for u in t]
+                right = [(2 * cx - px_, py) for px_, py in left[::-1]]
+                return np.int32(np.array([(cx - h2, foot + grow)] + left + right + [(cx + h2, foot + grow)]) * 16)
+            cv2.fillPoly(img, [arch(26)], (150, 160, 160), cv2.LINE_AA, 4)
+            cv2.fillPoly(img, [arch(16)], (96, 132, 70), cv2.LINE_AA, 4)
+            cv2.fillPoly(img, [arch(0)], (44, 56, 34), cv2.LINE_AA, 4)
+            for g in np.arange(cx - half + 22, cx + half - 6, 34):
+                rect(img, g, spring - 30, g + 5, foot, (146, 160, 150))
+            for q in np.arange(spring, foot, 46):
+                rect(img, cx - half, q, cx + half, q + 5, (146, 160, 150))
+        rect(img, 0, y - 34, 1024, y - 14, (92, 128, 66))
+        slab(img, y, (196, 202, 204), .08)
+    save("facade_mosque.jpg", img, 88)
+
+    names = [("জামে মসজিদ", (60, 96, 28)), ("প্রাথমিক বিদ্যালয়", (120, 72, 30)), ("উচ্চ বিদ্যালয়", (40, 44, 122)), ("ডিগ্রি কলেজ", (92, 48, 24)),
+             ("সুপার মার্কেট", (32, 36, 150)), ("কাঁচাবাজার", (40, 96, 40)), ("আবাসিক ভবন", (70, 74, 78)), ("ভাড়া হবে", (36, 110, 190))]
+    sheet = np.zeros((512, 1024, 3), np.float32)
+    for i, (name, tone) in enumerate(names):
+        cell = np.repeat(np.linspace(1.1, .9, 128, dtype=np.float32)[:, None, None], 512, 1) * np.array(tone, np.float32)
+        pil = Image.new("L", (512, 128), 0)
+        d = ImageDraw.Draw(pil)
+        font = ImageFont.truetype(FONT, 72, layout_engine=ImageFont.Layout.RAQM)
+        box = d.textbbox((0, 0), name, font=font)
+        while box[2] - box[0] > 440:
+            font = ImageFont.truetype(FONT, font.size - 4, layout_engine=ImageFont.Layout.RAQM)
+            box = d.textbbox((0, 0), name, font=font)
+        d.text(((512 - box[2] - box[0]) / 2, (128 - box[3] - box[1]) / 2), name, font=font, fill=255, stroke_width=2, stroke_fill=255)
+        m = (np.asarray(pil, np.float32) / 255)[..., None]
+        cell = cell * (1 - m) + np.array([210, 234, 240], np.float32) * m
+        for a in ((0, 0, 512, 6), (0, 122, 512, 128), (0, 0, 6, 128), (506, 0, 512, 128)):
+            rect(cell, *a, (196, 206, 210))
+        sheet[(i // 2) * 128:(i // 2 + 1) * 128, (i % 2) * 512:(i % 2 + 1) * 512] = cell
+    save("landmark_signs.jpg", sheet, 90)
+
+
 TRADES = [("মুদি দোকান", (52, 74, 30), "open"), ("ফার্মেসি", (62, 108, 24), "open"), ("চায়ের দোকান", (36, 52, 142), "open"),
           ("হার্ডওয়্যার", (120, 66, 24), "shut"), ("ফটোকপি", (40, 128, 176), "open"), ("টেইলার্স", (104, 34, 92), "open"),
           ("মোবাইল সার্ভিসিং", (146, 84, 20), "shut"), ("লাইব্রেরি", (44, 44, 128), "open"), ("কনফেকশনারি", (34, 96, 184), "open"),
@@ -442,4 +539,5 @@ if __name__ == "__main__":
     plaster = facades(source)
     kerb(plaster)
     shops(source, plaster)
+    landmarks(plaster)
     leaves()
