@@ -42,6 +42,7 @@ func _open_region(folder: String) -> void:
 	if traffic == null:
 		traffic = TrafficAI.new()
 		add_child(traffic)
+		stream.tiles_changed.connect(traffic.rebuild)
 	traffic.configure(stream,player)
 	player.position.y = DriverVehicle.ROOT_HEIGHT + stream.surface_height(stream.spawn_xz)
 
@@ -59,7 +60,7 @@ func _update_tiles() -> void:
 		stream.refresh_scenery(region_pos)
 	if cell != _last_cell:
 		_last_cell = cell
-		stream.update_center(region_pos)
+		stream.update_center(region_pos,true)
 		if traffic != null:
 			traffic.rebuild()
 		if ground != null:

@@ -33,6 +33,18 @@ func _ready() -> void:
 		add_child(person)
 		person.choose(i)
 		person.hide()
+		# Solid enough to stop a vehicle; follows the walking animation.
+		var body := StaticBody3D.new()
+		var collision := CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.25
+		capsule.height = 1.7
+		collision.shape = capsule
+		collision.position.y = 0.85
+		collision.disabled = true
+		body.add_child(collision)
+		person.add_child(body)
+		person.visibility_changed.connect(func(): collision.set_deferred("disabled",not person.visible))
 		people.append(person)
 
 func reset() -> void:
@@ -42,7 +54,7 @@ func reset() -> void:
 	for person in people:
 		person.hide()
 
-func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, scenery: StreetScenery) -> void:
+func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, scenery: StreetScenery, islands: Array[Dictionary] = []) -> void:
 	reset()
 	var nearby_roads: Array[Dictionary] = []
 	for road in roads:
@@ -125,7 +137,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 				var point: Vector2 = a.lerp(b,fraction)+edge*float(sign_value)*(float(road["width"])*.5+.8)
 				if point.distance_to(center)>95 or terrain.is_water(point) or not scenery._clear(point,nearby_roads,near_buildings,.2):
 					continue
-				var clear := true
+				var clear := not StreetScenery._on_island(point,islands)
 				for other in accepted:
 					if other.distance_to(point)<3.2:
 						clear=false

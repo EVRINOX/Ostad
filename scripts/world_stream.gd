@@ -1,6 +1,8 @@
 class_name WorldStream
 extends Node3D
 
+signal tiles_changed
+
 const VIEW_RADIUS: int = 1
 var chunk_size: float = 500.0
 var attribution: String = ""
@@ -22,21 +24,38 @@ var _city_details: CityDetails
 var _city_mode: bool = false
 var _rail_mat: StandardMaterial3D = Geometry.material(Color.WHITE,0.82)
 var _scenery: StreetScenery
-var _shop: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/shopfront.png"))
 var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
-var _ground_material: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95)
+var _ground_material: StandardMaterial3D = _tinted(preload("res://assets/textures/ground.png"),0.95)
 var _directory: String
 var _available: Dictionary = {}
 var _loaded: Dictionary = {}
 var _asphalt: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/road_albedo.jpg"),0.94)
-var _paving: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/paving_albedo.jpg"),0.93)
-var _photo_wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/painted_wall.jpg"))
-var _brick: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/weathered_brick.jpg"))
-var _shutter: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/shop_shutter.jpg"))
-var _glass: StandardMaterial3D = Geometry.material(Color("#37454a"),0.38)
-var _wall: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/facade.png"))
-var _marking: StandardMaterial3D = Geometry.material(Color("#b9b4a0"),0.98)
-var _roof: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/concrete.png"))
+var _paving: StandardMaterial3D = _tinted(preload("res://assets/textures/paving_albedo.jpg"),0.93)
+var _marking: StandardMaterial3D = Geometry.material(Color("#b7b4a8"),0.98)
+var _kerb: StandardMaterial3D = _tinted(preload("res://assets/textures/kerb_paint.jpg"),0.9)
+var _planting: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground_dust.jpg"),0.98)
+var _dust: StandardMaterial3D = _tinted(preload("res://assets/textures/ground_dust.jpg"),0.97)
+var _roof: StandardMaterial3D = _tinted(preload("res://assets/textures/concrete.png"))
+var _plain: StandardMaterial3D = _tinted(preload("res://assets/textures/wall_plaster.jpg"))
+var _plaster: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_plaster.jpg"))
+var _brick: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_brick.jpg"))
+var _office: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_office.jpg"),0.7)
+var _shops: StandardMaterial3D = _tinted(preload("res://assets/textures/shop_bays.jpg"))
+var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
+# Parsed tiles are kept one ring beyond the visible ones so geometry matches across seams.
+var _tile_data: Dictionary = {}
+var _network := RoadNetwork.new()
+var _islands: Dictionary = {}
+var _queue: Array[Vector2i] = []
+
+static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMaterial3D:
+	var mat := Geometry.textured_material(texture,roughness)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.metallic_specular = 0.12
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return mat
 
 func _ready() -> void:
 	_scenery = StreetScenery.new()
@@ -47,21 +66,20 @@ func _ready() -> void:
 	add_child(controls)
 
 func open_region(directory: String) -> bool:
-	_shop.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_asphalt.normal_enabled = true
+	_asphalt.metallic_specular = 0.08
+	_asphalt.albedo_color = Color("#c4c6ca")
+	_marking.metallic_specular = 0.1
 	_asphalt.normal_texture = preload("res://assets/textures/road_normal.jpg")
 	_asphalt.normal_scale = 0.48
-	_paving.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_roof.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_ground_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_wall.vertex_color_use_as_albedo = true
-	for mat in [_photo_wall,_brick,_shutter,_glass]:
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.vertex_color_use_as_albedo = true
+	_planting.albedo_color = Color("#75875a")
+	_planting.metallic_specular = 0.05
+	_dust.albedo_color = Color("#cfc8bb")
+	_dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var path: String = directory.path_join("manifest.json")
 	if not FileAccess.file_exists(path):
 		return false
@@ -79,6 +97,10 @@ func open_region(directory: String) -> bool:
 	_footprints.clear()
 	_pois.clear()
 	_rails.clear()
+	_islands.clear()
+	_tile_data.clear()
+	_network.clear()
+	_queue.clear()
 	_packed_index.clear()
 	_clearance_index.clear()
 	controls.open(directory)
@@ -102,6 +124,9 @@ func open_region(directory: String) -> bool:
 				_clearance_index = patches.get("index",{})
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ground_material.albedo_texture = preload("res://assets/textures/ground_dust.jpg") if _city_mode else preload("res://assets/textures/ground.png")
+	# SRTM samples include rooftops and noise; Dhaka's streets are nearly flat.
+	terrain.smoothing = 3 if _city_mode else 0
 	attribution = String(parsed.get("attribution",""))
 	if terrain.open(directory.path_join("elevation.json")):
 		attribution += "\nElevation: Mapzen / AWS Terrain Tiles (SRTM)"
@@ -124,15 +149,14 @@ func open_region(directory: String) -> bool:
 		_available[String(filename)] = true
 	return true
 
-func update_center(region_position: Vector2) -> void:
+func update_center(region_position: Vector2, spread: bool = false) -> void:
 	var center := Vector2i(floori(region_position.x / chunk_size),floori(region_position.y / chunk_size))
 	var wanted: Dictionary = {}
 	for dx in range(-VIEW_RADIUS,VIEW_RADIUS+1):
 		for dz in range(-VIEW_RADIUS,VIEW_RADIUS+1):
 			var tile := center + Vector2i(dx,dz)
-			var filename := "%d_%d.json" % [tile.x,tile.y]
-			if _available.has(filename) or (terrain.available() and bounds_m.intersects(Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size))):
-				wanted[tile] = filename
+			if _exists(tile):
+				wanted[tile] = _filename(tile)
 	for tile in _loaded.keys():
 		if not wanted.has(tile):
 			_loaded[tile].process_mode = Node.PROCESS_MODE_DISABLED
@@ -144,16 +168,64 @@ func update_center(region_position: Vector2) -> void:
 			_footprints.erase(tile)
 			_pois.erase(tile)
 			_rails.erase(tile)
-	for tile in wanted:
+			_islands.erase(tile)
+	for tile: Vector2i in _tile_data.keys():
+		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
+			_tile_data.erase(tile)
+			_network.remove_tile(tile)
+	_queue.clear()
+	for tile: Vector2i in wanted:
 		if not _loaded.has(tile):
-			var node := _build_chunk(tile,wanted[tile])
-			if node != null:
-				_loaded[tile] = node
+			_queue.append(tile)
+	# While driving, new tiles appear a full tile ahead, so one per frame is soon enough.
+	if not spread or not _loaded.has(center):
+		while not _queue.is_empty():
+			_build_next()
 	refresh_scenery(region_position)
+
+func _filename(tile: Vector2i) -> String:
+	return "%d_%d.json" % [tile.x,tile.y]
+
+func _exists(tile: Vector2i) -> bool:
+	return _available.has(_filename(tile)) or (terrain.available() and bounds_m.intersects(Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size)))
+
+func _build_next() -> void:
+	var tile: Vector2i = _queue.pop_front()
+	var node := _build_chunk(tile,_filename(tile))
+	if node != null:
+		_loaded[tile] = node
+
+func _process(_delta: float) -> void:
+	if _queue.is_empty():
+		return
+	# Parse at most one missing neighbour per frame, then build; both are tens of milliseconds on a phone.
+	for near in _neighbourhood(_queue[0]):
+		if not _tile_data.has(near) and _exists(near):
+			_load_data(near)
+			return
+	_build_next()
+	if _queue.is_empty() and _scenery != null:
+		_scenery.stale = true
+	tiles_changed.emit()
+
+func _neighbourhood(tile: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for dx in [-1,0,1]:
+		for dz in [-1,0,1]:
+			result.append(tile+Vector2i(dx,dz))
+	return result
+
+func _load_data(tile: Vector2i) -> void:
+	if _tile_data.has(tile) or not _exists(tile):
+		return
+	var data: Variant = _read_tile(_filename(tile))
+	_tile_data[tile] = data if data is Dictionary else {}
+	var items: Variant = _tile_data[tile].get("roads")
+	_network.add_tile(tile,items if items is Array else [],Vector2(tile)*chunk_size)
 
 func refresh_scenery(center: Vector2) -> void:
 	_city_details.driver_position = center
-	if _scenery == null or _scenery._center.distance_to(center) < 65.0:
+	if _scenery == null or (not _scenery.stale and _scenery._center.distance_to(center) < 65.0):
 		return
 	var footprints: Array = []
 	for values: Array in _footprints.values():
@@ -164,12 +236,12 @@ func refresh_scenery(center: Vector2) -> void:
 	for road in active_roads():
 		if Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<210:
 			roads.append(road)
-	_scenery.refresh(center,roads,footprints,terrain,bounds_m)
+	_scenery.refresh(center,roads,footprints,terrain,bounds_m,active_islands())
 	if _city_mode:
 		var poi: Array = []
 		for points in _pois.values():
 			poi.append_array(points)
-		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
+		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery,active_islands())
 		controls.refresh(center,roads,footprints,terrain,_scenery)
 
 func loaded_count() -> int:
@@ -214,18 +286,11 @@ func _clear_buildings(filename: String, buildings: Array) -> Array:
 	return result
 
 func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
-	var data: Variant = _read_tile(filename)
-	if not data is Dictionary or not data.get("roads") is Array:
+	for near in _neighbourhood(tile):
+		_load_data(near)
+	var data: Dictionary = _tile_data.get(tile,{})
+	if not data.get("roads") is Array:
 		return null
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count: int = 0
-	var sidewalks := SurfaceTool.new()
-	sidewalks.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sidewalk_count: int = 0
-	var markings := SurfaceTool.new()
-	markings.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var marking_count: int = 0
 	var bridge_surface := SurfaceTool.new()
 	bridge_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bridge_count: int = 0
@@ -256,7 +321,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		var bridge: bool = bool(road.get("bridge",false))
 		if bridge:
 			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
-		var parts: int = maxi(1,ceili(a.distance_to(b)/(10.0 if _city_mode and not bridge else 5.0))) if terrain.available() or bridge else 1
+		var parts: int = maxi(1,ceili(a.distance_to(b)/5.0)) if bridge else 0
 		for part in parts:
 			var t0: float = float(part)/parts
 			var t1: float = float(part+1)/parts
@@ -264,33 +329,6 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 			var p1 := a.lerp(b,t1)
 			var h0: float = lerpf(float(offset[0]),float(offset[1]),t0)
 			var h1: float = lerpf(float(offset[0]),float(offset[1]),t1)
-			var vertices: Array[Vector2] = [p0-side,p1-side,p0+side,p0+side,p1-side,p1+side]
-			for i in vertices.size():
-				var v: Vector2 = vertices[i]
-				surface.set_normal(Vector3.UP)
-				surface.set_uv((v+tile_origin)/3.0)
-				surface.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.16+(h1 if i in [1,4,5] else h0),v.y))
-				count += 1
-			if not bridge and road.get("class") in ["secondary","primary","tertiary"] and side.length()>=2.8:
-				for sign_value in [-1.0,1.0]:
-					var inner := side*float(sign_value)
-					var outer := inner+inner.normalized()*1.1
-					for v: Vector2 in [p0+inner,p1+inner,p0+outer,p0+outer,p1+inner,p1+outer]:
-						sidewalks.set_normal(Vector3.UP)
-						sidewalks.set_uv((v+tile_origin)/1.8)
-						sidewalks.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.28,v.y))
-						sidewalk_count += 1
-					# The raised edge is visual only; do not put collision barriers across mapped intersections.
-					var v0 := p0+inner
-					var v1 := p1+inner
-					var curb0 := Vector3(v0.x,terrain.height_at(v0+tile_origin)+0.16,v0.y)
-					var curb1 := Vector3(v1.x,terrain.height_at(v1+tile_origin)+0.16,v1.y)
-					var n := -inner.normalized()
-					for v: Vector3 in [curb0,curb1,curb0+Vector3.UP*0.12,curb0+Vector3.UP*0.12,curb1,curb1+Vector3.UP*0.12]:
-						sidewalks.set_normal(Vector3(n.x,0,n.y))
-						sidewalks.set_uv(Vector2(v.x+v.z,v.y)/1.8)
-						sidewalks.add_vertex(v)
-						sidewalk_count += 1
 			if bridge:
 				for sign in [-1.0,1.0]:
 					var left := p0+side*float(sign)
@@ -311,26 +349,12 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 				if lift > 4.0:
 					var point := a.lerp(b,t)
 					bridge_count += _bridge_pier(bridge_surface,point,terrain.height_at(point+tile_origin),lift)
-		if float(road.get("width",5.0)) >= 6.5:
-			var length: float = a.distance_to(b)
-			var direction := (b-a).normalized()
-			var lateral := direction.orthogonal()*0.07
-			for dash in range(0,int(length),8):
-				var from := a+direction*float(dash)
-				var to := a+direction*minf(float(dash)+3.0,length)
-				if from.distance_to(to)<0.2:
-					continue
-				for v in [from-lateral,to-lateral,from+lateral,from+lateral,to-lateral,to+lateral]:
-					markings.set_normal(Vector3.UP)
-					var along: float = clampf((v-a).dot(direction)/length,0.0,1.0)
-					markings.add_vertex(Vector3(v.x,terrain.height_at(v+tile_origin)+0.18+lerpf(float(offset[0]),float(offset[1]),along),v.y))
-					marking_count += 1
 	var chunk := Node3D.new()
 	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
 	if terrain.available():
 		var ground := MeshInstance3D.new()
 		ground.name = "Terrain"
-		ground.mesh = terrain.build_mesh(tile_origin,chunk_size)
+		ground.mesh = terrain.build_mesh(tile_origin,chunk_size,false,_city_mode)
 		ground.material_override = _ground_material
 		ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if ground.mesh != null:
@@ -354,30 +378,7 @@ func _build_chunk(tile: Vector2i, filename: String) -> Node3D:
 		deck.material_override = _roof
 		chunk.add_child(deck)
 		deck.create_trimesh_collision()
-	if count > 0:
-		var roads := MeshInstance3D.new()
-		roads.name = "Roads"
-		surface.generate_tangents()
-		surface.index()
-		roads.mesh = surface.commit()
-		roads.material_override = _asphalt
-		chunk.add_child(roads)
-	if sidewalk_count > 0:
-		var sidewalk := MeshInstance3D.new()
-		sidewalk.name = "Sidewalks"
-		sidewalks.index()
-		sidewalk.mesh = sidewalks.commit()
-		sidewalk.material_override = _paving
-		sidewalk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		chunk.add_child(sidewalk)
-	if marking_count > 0:
-		var lane_markings := MeshInstance3D.new()
-		lane_markings.name = "LaneMarkings"
-		markings.index()
-		lane_markings.mesh = markings.commit()
-		lane_markings.material_override = _marking
-		lane_markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		chunk.add_child(lane_markings)
+	_add_streets(chunk,tile,tile_origin)
 	if data.get("buildings") is Array:
 		_add_buildings(chunk,_clear_buildings(filename,data["buildings"]))
 	if data.get("water") is Array and not data["water"].is_empty():
@@ -413,133 +414,74 @@ func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk.add_child(mesh)
 
+func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> void:
+	for near in _neighbourhood(tile):
+		_network.miter(near)
+	var streets := StreetMesher.new(_network,terrain,tile_origin)
+	for item in controls.mapped:
+		var point := Vector2(float(item["p"][0]),float(item["p"][1]))
+		if point.distance_to(tile_origin+Vector2.ONE*chunk_size*0.5) < chunk_size:
+			streets.signals.append(point)
+	streets.build(tile)
+	_islands[tile] = streets.islands
+	var mesh := ArrayMesh.new()
+	streets.asphalt.commit(mesh,_asphalt,true)
+	streets.paint.commit(mesh,_marking)
+	streets.paving.commit(mesh,_paving)
+	streets.kerb.commit(mesh,_kerb)
+	streets.planting.commit(mesh,_planting)
+	streets.dust.commit(mesh,_dust)
+	if mesh.get_surface_count() == 0:
+		return
+	var node := MeshInstance3D.new()
+	node.name = "Streets"
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chunk.add_child(node)
+	_add_barrier(chunk,"IslandBarrier",streets.barrier)
+
+func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> void:
+	if faces.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = title
+	var collision := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	collision.shape = shape
+	body.add_child(collision)
+	chunk.add_child(body)
+
 func _add_buildings(chunk: Node3D, buildings: Array) -> void:
-	var walls := SurfaceTool.new()
-	var roofs := SurfaceTool.new()
-	var shops := SurfaceTool.new()
-	var brick := SurfaceTool.new()
-	brick.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var glass := SurfaceTool.new()
-	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var brick_count: int = 0
-	var glass_count: int = 0
-	var wall_count: int = 0
-	shops.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shop_count: int = 0
 	var tile_origin := Vector2(chunk.position.x,chunk.position.z)
 	var tile := Vector2i((tile_origin/chunk_size).round())
-	_footprints[tile] = []
-	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
-	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count: int = 0
+	var blocks := BuildingMesher.new(_network,terrain,tile_origin)
+	blocks.detailed = _city_mode
 	for item in buildings:
-		if not item is Dictionary or not item.get("footprint") is Array:
-			continue
-		var polygon := PackedVector2Array()
-		for pair in item["footprint"]:
-			if pair is Array and pair.size() == 2:
-				var point := Vector2(float(pair[0]),float(pair[1]))
-				if point.is_finite():
-					polygon.append(point)
-		if polygon.size() < 3:
-			continue
-		var indices := Geometry2D.triangulate_polygon(polygon)
-		if indices.is_empty():
-			continue
-		var height: float = clampf(float(item.get("height",5.5)),2.5,100.0)
-		var world_polygon := PackedVector2Array()
-		for point in polygon:
-			world_polygon.append(point+tile_origin)
-		_footprints[tile].append(world_polygon)
-		var base: float = terrain.height_at(polygon[0]+Vector2(chunk.position.x,chunk.position.z))
-		var shades: Array[Color] = [Color("#ffffff"),Color("#d5c3a9"),Color("#cbc9c0"),Color("#b5aba0"),Color("#e1dbcf")]
-		var shade: Color = shades[posmod(String(item.get("way","")).hash(),shades.size())]
-		for index in indices:
-			var point: Vector2 = polygon[index]
-			roofs.set_normal(Vector3.UP)
-			roofs.set_uv(point/4.0)
-			roofs.add_vertex(Vector3(point.x,base+height,point.y))
-		var clockwise: bool = Geometry2D.is_polygon_clockwise(polygon)
-		for i in polygon.size():
-			var a: Vector2 = polygon[i]
-			var b: Vector2 = polygon[(i+1)%polygon.size()]
-			var normal2 := (b-a).orthogonal().normalized() * (1.0 if not clockwise else -1.0)
-			var length: float = a.distance_to(b)
-			var commercial: bool = false
-			if _city_mode:
-				commercial = length >= 2.8 and height>=3.0 and (item.has("shop") or item.get("type") in ["retail","commercial"])
-			elif length >= 2.8 and height>=3.0 and posmod(String(item.get("way","")).hash(),3) != 0:
-				var mid := (a+b)*0.5+tile_origin
-				for road: Dictionary in _road_cache.get(tile,[]):
-					if road["class"] in ["secondary","primary","tertiary"] and Geometry2D.get_closest_point_to_segment(mid,road["a"],road["b"]).distance_to(mid) < 18.0:
-						commercial = true
-						break
-			var lower: float = minf(height,3.0) if commercial else 0.0
-			if commercial:
-				_add_facade(shops,a,b,base,base+lower,length/5.0,1.0,normal2,Color.WHITE)
-				shop_count += 6
-			if height > lower:
-				var use_brick := _city_mode and posmod(String(item.get("way","")).hash(),5)==0
-				var target := brick if use_brick else walls
-				_add_facade(target,a,b,base+lower,base+height,length/2.5,(height-lower)/2.5,normal2,shade)
-				if use_brick:
-					brick_count+=6
-				else:
-					wall_count+=6
-				# Original architectural modules over photographic surfaces, not baked AI facade patterns.
-				if _city_mode and length>2.6 and height-lower>=2.8 and item.get("type") not in ["shed","garage","warehouse"]:
-					var columns := mini(10,maxi(1,floori(length/2.8)))
-					var floors := mini(12,floori((height-lower)/2.8))
-					for floor_index in floors:
-						for column in columns:
-							var u := (float(column)+.5)/columns
-							var middle := a.lerp(b,u)+normal2*.035
-							var half_width := (b-a).normalized()*minf(.65,length/columns*.29)
-							var bottom := base+lower+float(floor_index)*2.8+.85
-							_add_facade(glass,middle-half_width,middle+half_width,bottom,minf(base+height-.15,bottom+1.18),1,1,normal2,Color.WHITE)
-							glass_count+=6
-		count += 1
-	if count == 0:
+		if item is Dictionary and item.get("footprint") is Array:
+			blocks.add(item)
+	_footprints[tile] = blocks.footprints
+	if blocks.footprints.is_empty():
 		return
-	var wall_mesh := MeshInstance3D.new()
-	wall_mesh.name = "BuildingWalls"
-	var combined := ArrayMesh.new()
-	if wall_count>0:
-		walls.index()
-		walls.set_material(_photo_wall if _city_mode else _wall)
-		walls.commit(combined)
-	if brick_count>0:
-		brick.index()
-		brick.set_material(_brick)
-		brick.commit(combined)
-	wall_mesh.mesh = combined
-	if shop_count > 0:
-		shops.index()
-		shops.set_material(_shutter if _city_mode else _shop)
-		shops.commit(wall_mesh.mesh)
-	chunk.add_child(wall_mesh)
-	wall_mesh.create_trimesh_collision()
-	# Decorative window panes never participate in the physics mesh.
-	if glass_count>0:
-		glass.index()
-		var windows := MeshInstance3D.new()
-		windows.name = "FacadeWindows"
-		windows.mesh = glass.commit()
-		windows.material_override = _glass
-		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		windows.visibility_range_end = 170.0
-		chunk.add_child(windows)
-	var roof_mesh := MeshInstance3D.new()
-	roof_mesh.name = "BuildingRoofs"
-	roofs.index()
-	roof_mesh.mesh = roofs.commit()
-	roof_mesh.material_override = _roof
-	chunk.add_child(roof_mesh)
+	var mesh := ArrayMesh.new()
+	blocks.plaster.commit(mesh,_plaster)
+	blocks.brick.commit(mesh,_brick)
+	blocks.office.commit(mesh,_office)
+	blocks.plain.commit(mesh,_plain)
+	blocks.shops.commit(mesh,_shops)
+	blocks.dark.commit(mesh,_tank)
+	blocks.roofs.commit(mesh,_roof)
+	var node := MeshInstance3D.new()
+	node.name = "Buildings"
+	node.mesh = mesh
+	chunk.add_child(node)
+	_add_barrier(chunk,"BuildingBarrier",blocks.barrier)
 
 func building_mesh_count() -> int:
 	var total: int = 0
 	for chunk: Node3D in _loaded.values():
-		if chunk.has_node("BuildingWalls"):
+		if chunk.has_node("Buildings"):
 			total += 1
 	return total
 
@@ -618,14 +560,11 @@ func _bridge_pier(surface: SurfaceTool, point: Vector2, base: float, height: flo
 			surface.add_vertex(v)
 	return 24
 
-func _add_facade(surface: SurfaceTool, a: Vector2, b: Vector2, low: float, high: float, u: float, v: float, normal: Vector2, shade: Color) -> void:
-	var points := [Vector3(a.x,low,a.y),Vector3(b.x,low,b.y),Vector3(a.x,high,a.y),Vector3(a.x,high,a.y),Vector3(b.x,low,b.y),Vector3(b.x,high,b.y)]
-	var uv := [Vector2(0,v),Vector2(u,v),Vector2.ZERO,Vector2.ZERO,Vector2(u,v),Vector2(u,0)]
-	for i in points.size():
-		surface.set_normal(Vector3(normal.x,0,normal.y))
-		surface.set_color(shade)
-		surface.set_uv(uv[i])
-		surface.add_vertex(points[i])
+func active_islands() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for items: Array in _islands.values():
+		result.append_array(items)
+	return result
 
 func _add_railway(chunk: Node3D, rails: Array, origin: Vector2, tile: Vector2i) -> void:
 	var mesh := SurfaceTool.new()
@@ -644,10 +583,10 @@ func _add_railway(chunk: Node3D, rails: Array, origin: Vector2, tile: Vector2i) 
 		var along := (b-a).normalized()
 		var side := along.orthogonal()
 		# OSM gives the guideway alignment, not engineering dimensions.
-		_rail_box(mesh,mid,along,3.2,length,level-0.9,level,Color("#bdbbb0"))
+		_rail_box(mesh,mid,along,3.2,length,level-0.9,level,Color("#9b9a92"))
 		for sign_value in [-1.0,1.0]:
 			_rail_box(mesh,mid+side*float(sign_value)*0.72,along,0.12,length,level,level+0.12,Color("#51565b"))
-			_rail_box(mesh,mid+side*float(sign_value)*1.42,along,0.22,length,level,level+0.6,Color("#989d9b"))
+			_rail_box(mesh,mid+side*float(sign_value)*1.42,along,0.22,length,level,level+0.6,Color("#858a88"))
 		# Global spacing prevents a pier on every short OSM segment.
 		var axis: int = 0 if absf(along.x)>absf(along.y) else 1
 		var low: float = minf(a[axis],b[axis])+origin[axis]
@@ -655,7 +594,24 @@ func _add_railway(chunk: Node3D, rails: Array, origin: Vector2, tile: Vector2i) 
 		for n in range(ceili(low/45.0),ceili(high/45.0)):
 			var t: float = (n*45.0-origin[axis]-a[axis])/(b[axis]-a[axis])
 			var p := a.lerp(b,t)
-			_rail_box(mesh,p,along,1.4,1.6,terrain.height_at(p+origin),level-0.9,Color("#a3a29b"))
+			var foot := _pier_spot(p+origin,side)
+			if not foot.is_finite():
+				continue
+			foot -= origin
+			var ground := terrain.height_at(foot+origin)
+			_rail_box(mesh,foot,along,1.5,1.7,ground-0.3,level-1.9,Color("#8b8a83"))
+			# Hammerhead reaches back under the guideway when the column has to stand clear of traffic.
+			var reach := foot.distance_to(p)
+			_rail_box(mesh,(foot+p)*0.5,along,4.6+reach,2.0,level-1.9,level-0.9,Color("#929189"))
+			var body := StaticBody3D.new()
+			var collision := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(1.5,5.0,1.7)
+			collision.shape = box
+			body.add_child(collision)
+			body.position = Vector3(foot.x,ground+2.5,foot.y)
+			body.rotation.y = atan2(along.x,along.y)
+			chunk.add_child(body)
 		count += 1
 	if count == 0:
 		return
@@ -665,6 +621,14 @@ func _add_railway(chunk: Node3D, rails: Array, origin: Vector2, tile: Vector2i) 
 	node.mesh = mesh.commit()
 	node.material_override = _rail_mat
 	chunk.add_child(node)
+
+func _pier_spot(point: Vector2, side: Vector2) -> Vector2:
+	# Metro columns stand in the island or footpath, never in a mapped traffic lane.
+	for offset: float in [0.0,1.0,-1.0,2.0,-2.0,3.0,-3.0,4.5,-4.5,6.0,-6.0]:
+		var spot := point+side*offset
+		if not _network.on_carriageway(spot,0.95):
+			return spot
+	return Vector2.INF
 
 func _rail_box(mesh: SurfaceTool, center: Vector2, along: Vector2, width: float, length: float, lo: float, hi: float, tint: Color) -> void:
 	if hi <= lo:

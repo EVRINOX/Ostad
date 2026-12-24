@@ -35,6 +35,17 @@ func _ready() -> void:
 			bulb.position = Vector3(0,3.64-float(k)*.29,.145)
 			bulb.material_override = _mats[k].duplicate()
 			post.add_child(bulb)
+		var solid := StaticBody3D.new()
+		var collision := CollisionShape3D.new()
+		var pole := CylinderShape3D.new()
+		pole.radius = 0.16
+		pole.height = 3.0
+		collision.shape = pole
+		collision.position.y = 1.5
+		collision.disabled = true
+		solid.add_child(collision)
+		post.add_child(solid)
+		post.visibility_changed.connect(func(): collision.set_deferred("disabled",not post.visible))
 		post.hide()
 		_posts.append(post)
 		var officer := OFFICER.instantiate() as Node3D

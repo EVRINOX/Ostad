@@ -111,6 +111,7 @@ func _open_real_region() -> bool:
 	if traffic == null:
 		traffic = TrafficAI.new()
 		add_child(traffic)
+		stream.tiles_changed.connect(traffic.rebuild)
 	traffic.configure(stream,player)
 	for stop in ["garage","pickup","dropoff"]:
 		var pos: Vector3 = get(stop)
@@ -151,7 +152,7 @@ func _update_tiles() -> void:
 		stream.refresh_scenery(xz)
 	if cell != _last_cell:
 		_last_cell = cell
-		stream.update_center(xz)
+		stream.update_center(xz,true)
 		if traffic != null:
 			traffic.rebuild()
 		if _ground != null:

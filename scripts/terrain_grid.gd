@@ -8,10 +8,15 @@ var depth: int
 var rows: Array = []
 var water_rows: Array = []
 var water_level: float = 0.0
+# Averaging radius in samples; results are cached per corner on first use.
+var smoothing: int = 0
+var _smooth := PackedFloat32Array()
+var _patches := FastNoiseLite.new()
 
 func open(path: String) -> bool:
 	rows.clear()
 	water_rows.clear()
+	_smooth.clear()
 	if not FileAccess.file_exists(path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -30,6 +35,9 @@ func open(path: String) -> bool:
 		if not row is Array or row.size() != width:
 			return false
 	rows = data["rows"]
+	if smoothing > 0:
+		_smooth.resize(width*depth)
+		_smooth.fill(INF)
 	var water_path: String = path.get_base_dir().path_join("water.json")
 	if FileAccess.file_exists(water_path):
 		var water: Variant = JSON.parse_string(FileAccess.get_file_as_string(water_path))
@@ -46,6 +54,22 @@ func open(path: String) -> bool:
 func available() -> bool:
 	return not rows.is_empty()
 
+func _corner(x: int, z: int) -> float:
+	if smoothing == 0:
+		return float(rows[z][x])
+	var key := z*width+x
+	if _smooth[key] != INF:
+		return _smooth[key]
+	var total: float = 0.0
+	var count: int = 0
+	for dz in range(maxi(0,z-smoothing),mini(depth,z+smoothing+1)):
+		var row: Array = rows[dz]
+		for dx in range(maxi(0,x-smoothing),mini(width,x+smoothing+1)):
+			total += float(row[dx])
+			count += 1
+	_smooth[key] = total/count
+	return _smooth[key]
+
 func height_at(xz: Vector2) -> float:
 	if rows.is_empty():
 		return 0.0
@@ -56,10 +80,10 @@ func height_at(xz: Vector2) -> float:
 	var z: int = mini(floori(grid.y),depth-2)
 	var u: float = grid.x-x
 	var v: float = grid.y-z
-	var a: float = float(rows[z][x])
-	var b: float = float(rows[z][x+1])
-	var c: float = float(rows[z+1][x])
-	var d: float = float(rows[z+1][x+1])
+	var a: float = _corner(x,z)
+	var b: float = _corner(x+1,z)
+	var c: float = _corner(x,z+1)
+	var d: float = _corner(x+1,z+1)
 	# Match the two triangles used by the terrain mesh.
 	return a+(b-a)*u+(c-a)*v if u+v <= 1.0 else d+(c-d)*(1-u)+(b-d)*(1-v)
 
@@ -69,7 +93,8 @@ func is_water(xz: Vector2) -> bool:
 	var cell := Vector2i(((xz-origin)/step_m).floor())
 	return cell.x >= 0 and cell.x < width-1 and cell.y >= 0 and cell.y < depth-1 and water_rows[cell.y][cell.x] == "1"
 
-func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false) -> ArrayMesh:
+func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false, urban: bool = false) -> ArrayMesh:
+	_patches.frequency = 0.011
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = ceili(size/step_m)
@@ -83,7 +108,13 @@ func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false) -> 
 			var c := Vector2(a.x,minf(a.y+step_m,size))
 			var d := Vector2(b.x,c.y)
 			for point: Vector2 in [a,b,c,c,b,d]:
-				surface.set_uv((point+tile_origin)/16.0)
+				surface.set_uv((point+tile_origin)/(5.0 if urban else 16.0))
+				if urban:
+					# Broad patches of worn grass between bare, dusty plots.
+					var grass := smoothstep(0.05,0.45,_patches.get_noise_2dv(point+tile_origin))
+					surface.set_color(Color("#cfc8bb").lerp(Color("#8a9a66"),grass*0.85))
+				else:
+					surface.set_color(Color.WHITE)
 				surface.add_vertex(Vector3(point.x,water_level if water_only else height_at(point+tile_origin),point.y))
 				vertices += 1
 	if vertices == 0:

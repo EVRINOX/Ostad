@@ -17,6 +17,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 - `tests/`: headless behavior tests and synthetic-only fixtures; label real-data tests separately.
 
 - tools/country_map.py, tools/build_terrain.py, tools/build_water.py, scripts/terrain_grid.gd: national index, regional DEM and mapped water.
+- scripts/road_network.gd, scripts/street_mesher.gd, scripts/building_mesher.gd, scripts/quad_mesh.gd: junction/island analysis and tile geometry. Run tests/street_layout_test.gd after any change here.
 - scripts/traffic_ai.gd: budgeted left-hand traffic graph, pooled licensed CNG/bus render instances and collision shapes.
 - tools/build_android.sh: local signed debug APK; see README for device installation.
 
