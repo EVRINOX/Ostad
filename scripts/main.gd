@@ -47,6 +47,7 @@ var _refused: Dispatcher.Rider
 var _riders: Array[PassengerVisual] = []
 var _rider_labels: Array[Label3D] = []
 var _loads: Array[Node3D] = []
+var sky: DayCycle
 var selected := VehicleCatalog.get_vehicle("cng")
 
 @onready var player: DriverVehicle = $Vehicle
@@ -129,6 +130,7 @@ func _ready() -> void:
 	_target_label.outline_size = 12
 	_target_label.modulate = Color("#dcf982")
 	add_child(_target_label)
+	_build_sky()
 	_restore_progress()
 	hud._selected = String(selected["id"])
 	hud._active = shift.active
@@ -220,6 +222,8 @@ func _update_tiles() -> void:
 
 func _process(delta: float) -> void:
 	_update_tiles()
+	if stream != null:
+		stream._scenery.follow(Vector2(player.position.x,player.position.z),delta)
 	shift.record_distance(maxf(0.0, player.distance_m - _last_odometer))
 	_last_odometer = player.distance_m
 	player.power_available = _region_loaded and shift.active
@@ -756,13 +760,31 @@ func _save_progress() -> void:
 		return
 	var value := {"version":1,"region":region_path,"ledger":shift.snapshot(),"vehicle":selected["id"],"condition":player.condition,"route":_route_index,
 		"trip":dispatch.snapshot() if dispatch != null else {},
-		"onboard":passenger_onboard,"returning":_returning,
+		"onboard":passenger_onboard,"returning":_returning,"sky":sky.save(),
 		"x":player.position.x,"z":player.position.z,"yaw":player.rotation.y}
 	var file := FileAccess.open(SAVE_FILE+".tmp",FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify(value))
 		file.close()
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_FILE+".tmp"),ProjectSettings.globalize_path(SAVE_FILE))
+
+func _build_sky() -> void:
+	var headlamp := SpotLight3D.new()
+	headlamp.position = Vector3(0,0.25,-1.7)
+	headlamp.rotation_degrees.x = -4.5
+	headlamp.spot_range = 48.0
+	headlamp.spot_angle = 30.0
+	headlamp.spot_attenuation = 0.55
+	headlamp.light_color = Color("#ffedc8")
+	player.add_child(headlamp)
+	sky = DayCycle.new()
+	add_child(sky)
+	sky.headlamp = headlamp
+	sky.stream = stream
+	sky.traffic = traffic
+	sky.changed.connect(hud.show_clock)
+	hud.time_requested.connect(sky.set_mode)
+	sky.setup($Sun,$WorldEnvironment)
 
 func _restore_progress() -> void:
 	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(SAVE_FILE):
@@ -783,6 +805,9 @@ func _restore_state(value: Variant) -> void:
 			shift.active = false
 		_message = "Your previous vehicle is unavailable. Choose a new rental."
 		return
+	if sky != null:
+		sky.restore(value.get("sky"))
+		hud.sync_time(-1 if sky.running else sky.part,sky.season)
 	selected = profile
 	player.configure_vehicle(String(profile["id"]))
 	player.condition=clampf(float(value.get("condition",100.0)),0,100)
@@ -811,4 +836,6 @@ func _apply_graphics_profile(low: bool) -> void:
 		traffic.set_low_graphics(low)
 	if stream != null:
 		stream._city_details.low_graphics=low
+		stream._scenery.low_graphics = low
+	RenderingServer.global_shader_parameter_set("detail",0.0 if low else 1.0)
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0

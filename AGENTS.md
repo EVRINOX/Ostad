@@ -10,7 +10,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 
 ## Source map
 - `scenes/main.tscn`, `scripts/main.gd`: rental game orchestration.
-- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller; `scripts/vehicle_catalog.gd` defines selection, prices, physics and model IDs. `assets/vehicles/` holds owner-supplied CC BY 4.0 artist GLBs and optimized traffic LOD; do not generate or ship AI-created vehicles, even for traffic. Retain author, license, origin and optimization provenance. Read `assets/vehicles/README.md`.
+- `scenes/vehicle.tscn`, `scripts/vehicle.gd`: reusable vehicle controller; `scripts/vehicle_catalog.gd` defines selection, prices, physics and model IDs. `assets/vehicles/` holds owner-supplied CC BY 4.0 artist GLBs and optimized traffic LOD; do not generate or ship AI-created vehicles, except the rickshaw and motorcycle the owner explicitly asked to have modelled (tools/build_two_wheelers.py). Retain author, license, origin and optimization provenance. Read `assets/vehicles/README.md`.
 - `scripts/shift_ledger.gd`: virtual BDT settlement, distance-based fuel and ad reward idempotency.
 - `scripts/hud.gd`: landscape, touch-friendly interface.
 - `tools/import_osm.py`, `scripts/world_stream.gd`, `scenes/map_preview.tscn`: regional geodata conversion and bounded streaming.
@@ -18,6 +18,8 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 
 - tools/country_map.py, tools/build_terrain.py, tools/build_water.py, scripts/terrain_grid.gd: national index, regional DEM and mapped water.
 - scripts/dispatcher.gd, scripts/city_router.gd, scripts/charging_yard.gd, scripts/gait.gd: riders and fares, live routing, station traffic, walk cycles. assets/traffic holds CC BY 3.0 artist vehicles; keep their credits.
+- scripts/lane_path.gd: rounded driving lines; vehicles steer along them from the rear axle and must never be placed on a new lane directly. Run tests/vehicle_motion_test.gd.
+- scripts/day_cycle.gd: four parts of the day, two seasons, lamps. assets/facade.gdshader, foliage.gdshader and glow.gdshader read its global parameters.
 - scripts/road_network.gd, scripts/street_mesher.gd, scripts/building_mesher.gd, scripts/quad_mesh.gd: junction/island analysis and tile geometry. Run tests/street_layout_test.gd after any change here.
 - scripts/traffic_ai.gd: budgeted left-hand traffic graph, pooled licensed CNG/bus render instances and collision shapes.
 - tools/build_android.sh: local signed debug APK; see README for device installation.

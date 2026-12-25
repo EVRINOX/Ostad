@@ -203,7 +203,6 @@ def facades(src):
         slab(img, y, (188, 194, 197))
         window(img, 256, y, 50 + f, curtain=curtains[f])
         window(img, 768, y, 60 + f, curtain=None if f else curtains[2], width=1.3 if f else 1.55)
-    air_conditioner(img, 512 + 5, 1024 - 20)
     pipe(img, 1000)
     save("facade_plaster.jpg", img, 88)
     save("wall_plaster.jpg", cv2.resize(white, (512, 512), interpolation=cv2.INTER_AREA), 88)
@@ -272,11 +271,12 @@ def landmarks(plaster):
                 rect(img, x0, line, x1, line + 2, (160, 166, 168))
                 for q, tone in enumerate([(150, 110, 80), (190, 196, 198), (84, 84, 160), (112, 150, 176)]):
                     rect(img, x0 + 18 + q * 52, line, x0 + 54 + q * 52, line + 70 + 14 * (q % 3), tone)
-            top = y - 1.08 * s
-            rect(img, x0 - 6, top, x1 + 6, top + 9, (150, 156, 158))
-            for g in np.arange(x0, x1, 13):
-                rect(img, g, top, g + 4, y1, (70, 76, 80))
-            rect(img, x0 - 6, y1 - 6, x1 + 6, y, (176, 182, 184))
+            top = y - 1.05 * s
+            img[int(top):int(y), int(x0 - 8):int(x1 + 8)] = white[int(top):int(y), int(x0 - 8):int(x1 + 8)] * .97
+            rect(img, x0 - 10, top - 4, x1 + 10, top + 9, (176, 182, 184))
+            for g in np.arange(x0 + 20, x1 - 26, 34):
+                rect(img, g, top + 40, g + 12, y - 52, (58, 64, 68))
+                shade(img, g, top + 40, g + 12, top + 60, .5, 1)
             window(img, x + 2.32 * s, y, 160 + f * 2 + k, width=1.05, sill=.95, height=1.3, curtain=[(150, 170, 205), None, (178, 160, 120), (120, 150, 120)][f * 2 + k])
         slab(img, y, (182, 188, 191), .13)
     save("facade_apartment.jpg", img, 88)
@@ -621,6 +621,86 @@ def leaves():
             cv2.fillPoly(a, [poly], 255, cv2.LINE_AA, 4)
     out = cv2.resize(np.dstack([rgb, a]), (512, 512), interpolation=cv2.INTER_AREA)
     cv2.imwrite(str(OUT / "leaves.png"), out)
+
+
+def relief_maps():
+    """R: recess depth (1 = 0.9 m), G: glazing, B: rooms that light up at night. Same layout as the facades."""
+    s = PX
+    def sheet(draw, name, size=512):
+        m = np.zeros((1024, 1024, 3), np.float32)
+        draw(m)
+        small = cv2.resize(m, (size, size), interpolation=cv2.INTER_AREA)
+        cv2.imwrite(str(OUT / f"{name}_relief.png"), np.clip(small[..., ::-1] * 255, 0, 255).astype(np.uint8))
+    def fill(m, x0, y0, x1, y1, deep, glass_, lit):
+        m[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = (deep, glass_, lit)
+    def pane(m, cx, floor_y, width=1.55, sill=.9, height=1.35):
+        x0, x1, y0, y1 = cx - width / 2 * s, cx + width / 2 * s, floor_y - (sill + height) * s, floor_y - sill * s
+        fill(m, x0, y0, x1, y1, .24, 1, 1)
+        for x in (x0, (x0 + x1) / 2 - 3, x1 - 6):
+            fill(m, x, y0, x + 6, y1, .18, 0, .3)
+    def plaster_(m):
+        for f, y in enumerate((512, 1024)):
+            pane(m, 256, y); pane(m, 768, y, 1.3 if f else 1.55)
+    def brick_(m):
+        for y in (512, 1024):
+            m[y - 512:y - 46] = (.07, 0, 0)
+            for x in (0, 512):
+                m[y - 512:y, x:x + 44] = 0
+            pane(m, 278, y - 10, 1.45); pane(m, 790, y - 10, 1.45)
+    def office_(m):
+        for y in (512, 1024):
+            fill(m, 0, y - 2.35 * s, 1024, y - .85 * s, .2, 1, 1)
+            for k in range(8):
+                fill(m, k * 128, y - 2.35 * s, k * 128 + 6, y - .85 * s, .1, 0, 0)
+    def apartment_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + .18 * s, y - 2.62 * s, x + 1.62 * s, y - 1.05 * s, 1, 0, .8)
+                fill(m, x + .18 * s + 130, y - 2.2 * s, x + 1.62 * s - 16, y - 1.05 * s, 1, .7, 1)
+                pane(m, x + 2.32 * s, y, 1.05, .95, 1.3)
+    def school_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + 46, y - 2.55 * s, x + 512, y - 1.0 * s, 1, 0, .5)
+    def hospital_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + .35 * s, y - 2.35 * s, x + 2.65 * s, y - .85 * s, .2, 1, 1)
+    def mosque_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                cx, spring, foot = x + 256, y - 1.55 * s, y - .5 * s
+                t = np.linspace(0, 1, 24)
+                left = [(cx - 118 * (1 - u ** 1.7), spring - 150 * u ** .62) for u in t]
+                pts = [(cx - 118, foot)] + left + [(2 * cx - a, b) for a, b in left[::-1]] + [(cx + 118, foot)]
+                cv2.fillPoly(m, [np.int32(pts)], (.35, .6, 1.0))
+    for draw, name in ((plaster_, "facade_plaster"), (brick_, "facade_brick"), (office_, "facade_office"), (apartment_, "facade_apartment"),
+                       (school_, "facade_school"), (hospital_, "facade_hospital"), (mosque_, "facade_mosque")):
+        sheet(draw, name)
+    # Shop atlas: open bays are rooms, signboards glow after dark, shutters stay flat.
+    W, H = 512, 440
+    m = np.zeros((H * 3, W * 4, 3), np.float32)
+    k = W / 3.5
+    for i, (name, _color, kind) in enumerate(TRADES):
+        cy, cx = i // 4 * H, i % 4 * W
+        top = int(.78 * k)
+        if kind == "open":
+            m[cy + top + 20:cy + H - int(.16 * k), cx + int(.2 * k):cx + W - int(.2 * k)] = (.6, 0, 1)
+        elif kind == "shut":
+            m[cy + (top if name else int(.45 * k)):cy + H - int(.16 * k), cx + int(.2 * k):cx + W - int(.2 * k)] = (.12, 0, 0)
+        if name:
+            m[cy + 4:cy + top - 8, cx:cx + W] = (0, 0, .8)
+    cv2.imwrite(str(OUT / "shop_bays_relief.png"), np.clip(cv2.resize(m, (1024, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255, 0, 255).astype(np.uint8))
+    # Balcony railing on alpha: 1 m of turned steel bars, one ring per bay.
+    r = np.zeros((256, 256, 4), np.uint8)
+    steel, lit = (58, 62, 66, 255), (120, 126, 130, 255)
+    for y0, y1 in ((6, 22), (226, 240)):
+        r[y0:y1] = steel; r[y0:y0 + 4] = lit
+    for x in range(8, 256, 32):
+        r[14:236, x:x + 8] = steel; r[14:236, x:x + 3] = lit
+        c = (x + 20, 74)
+        cv2.circle(r, c, 11, steel, 5, cv2.LINE_AA)
+    cv2.imwrite(str(OUT / "balcony_rail.png"), r)
 
 
 if __name__ == "__main__":

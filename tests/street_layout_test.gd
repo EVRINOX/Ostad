@@ -51,7 +51,7 @@ func _run() -> void:
 						await physics_frame
 						await physics_frame
 						islands = maxi(islands,stream.active_islands().size())
-						trees += stream._scenery._trunks.visible_instance_count
+						trees += stream._scenery.tree_spots.size()
 					# Centre of the mapped carriageway, just above any slope in the surface.
 					var surface: float = stream.surface_near(point,level)
 					if along > 0.0 and absf(surface-level) > 0.9:
@@ -98,7 +98,7 @@ func _run() -> void:
 		push_error("Vehicle drove through a central island (tried %d)" % tried)
 		quit(1)
 		return
-	var trunk: Vector3 = stream._scenery._trunks.get_instance_transform(0).origin
+	var trunk: Vector3 = stream._scenery.tree_spots[0]
 	var clear := Vector2(trunk.x,trunk.z)
 	await _charge(player,stream,clear-Vector2(3.4,0),Vector2.RIGHT,70)
 	print("tree stop distance ",Vector2(player.position.x,player.position.z).distance_to(clear)," condition ",player.condition)

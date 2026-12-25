@@ -18,6 +18,7 @@ signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
 signal station_requested
+signal time_requested(part: int, season: int)
 signal fare_answered(answer: int)
 
 var map_button: Button
@@ -42,6 +43,11 @@ var _inspect: String = "cng"
 var _instrument: PanelContainer
 var _charge: ProgressBar
 var _wallet: Label
+var _clock: Label
+var _time_button: Button
+var _season_button: Button
+var _time_choice: int = -1
+var _season: int = 0
 var _overview: CityOverview
 var _overview_open: bool = false
 var _minimap: DrivingMinimap
@@ -83,6 +89,8 @@ func _ready() -> void:
 	instrument_box.add_child(info)
 	_wallet = _label("Tk 0   ·   100% charge",16)
 	instrument_box.add_child(_wallet)
+	_clock = _label("",13)
+	instrument_box.add_child(_clock)
 	_charge = ProgressBar.new()
 	_charge.show_percentage = false
 	_charge.custom_minimum_size = Vector2(200,8)
@@ -367,6 +375,18 @@ func _build_settings() -> void:
 		sound.text = "Sound: Off" if _muted else "Sound: On"
 		mute_requested.emit(_muted))
 	column.add_child(sound)
+	_time_button = _button("Time: Runs by itself",Vector2(290,52))
+	_time_button.pressed.connect(func():
+		_time_choice = _time_choice+1 if _time_choice < 3 else -1
+		time_requested.emit(_time_choice,_season)
+		_label_time())
+	column.add_child(_time_button)
+	_season_button = _button("Season: Summer",Vector2(290,52))
+	_season_button.pressed.connect(func():
+		_season = 1-_season
+		time_requested.emit(_time_choice,_season)
+		_label_time())
+	column.add_child(_season_button)
 	var minimal := _button("HUD: Compact",Vector2(290,52))
 	minimal.pressed.connect(func():
 		_minimal = not _minimal
@@ -388,6 +408,18 @@ func _build_settings() -> void:
 	add_child(credits)
 	credits_button.pressed.connect(func(): credits.popup_centered(Vector2i(860,520)))
 	_settings.hide()
+
+func _label_time() -> void:
+	_time_button.text = "Time: "+("Runs by itself" if _time_choice < 0 else "Always "+DayCycle.NAMES[_time_choice].to_lower())
+	_season_button.text = "Season: "+("Winter" if _season == 1 else "Summer")
+
+func show_clock(text: String) -> void:
+	_clock.text = text
+
+func sync_time(part: int, season: int) -> void:
+	_time_choice = part
+	_season = season
+	_label_time()
 
 func _inspect_vehicle(id: String) -> void:
 	_inspect = id

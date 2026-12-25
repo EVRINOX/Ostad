@@ -122,8 +122,10 @@ func _step(car: Dictionary, delta: float) -> bool:
 			"leave":
 				var way: Dictionary = car["merge"]
 				if traffic.edges.has(way["edge"]["id"]):
-					traffic.cars.append({"edge":traffic.edges[way["edge"]["id"]],"distance":way["distance"],"position":at,"speed":1.5,"impact_pause":0.0,"kind":"cng","lane":0,
-						"side":way["side"],"paint":0,"temper":1.0,"halt":99.0,"yaw":car["yaw"],"skip":true})
+					var joined := traffic.make_car("cng",traffic.edges[way["edge"]["id"]],way["distance"],0)
+					joined.merge({"position":at,"speed":1.5,"yaw":car["yaw"],"skip":true},true)
+					traffic._plan(joined)
+					traffic.cars.append(joined)
 				return false
 		return true
 	var goal: Vector2 = path[0]

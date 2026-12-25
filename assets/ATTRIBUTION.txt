@@ -104,3 +104,7 @@ License: Creative Commons Attribution 3.0 Unported, https://creativecommons.org/
 Changes: rescaled, reoriented, textures resized, glazing darkened, bus paint weathered, body colours varied in game, fictional route boards added.
 Traffic truck: decimated, vertex-coloured version of the Tatra 815 by Randonavt credited above (CC BY 4.0).
 Model names describe the artists' work and imply no endorsement by any manufacturer.
+
+Rickshaw, motorcycle and helmet (0.11): original models and painted panels made for OSTAD (tools/build_two_wheelers.py). Generic designs, no manufacturer.
+Their riders: the credited ANTISEMITIC figures (CC BY 4.0), posed as seated static meshes, with complexion and shirt recoloured.
+Blossom, palm frond, balcony rail and facade relief sheets: drawn for OSTAD.

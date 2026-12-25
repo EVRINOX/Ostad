@@ -37,17 +37,18 @@ var _planting: StandardMaterial3D = Geometry.textured_material(preload("res://as
 var _dust: StandardMaterial3D = _tinted(preload("res://assets/textures/ground_dust.jpg"),0.97)
 var _roof: StandardMaterial3D = _tinted(preload("res://assets/textures/concrete.png"))
 var _plain: StandardMaterial3D = _tinted(preload("res://assets/textures/wall_plaster.jpg"))
-var _plaster: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_plaster.jpg"))
-var _brick: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_brick.jpg"))
-var _office: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_office.jpg"),0.7)
-var _shops: StandardMaterial3D = _tinted(preload("res://assets/textures/shop_bays.jpg"))
-var _apartment: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_apartment.jpg"))
-var _school: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_school.jpg"))
-var _mosque: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_mosque.jpg"))
+var _plaster: ShaderMaterial = _front("facade_plaster")
+var _brick: ShaderMaterial = _front("facade_brick")
+var _office: ShaderMaterial = _front("facade_office")
+var _shops: ShaderMaterial = _front("shop_bays",Vector2(14.0,10.8),Vector2(4,3),0.8)
+var _apartment: ShaderMaterial = _front("facade_apartment")
+var _school: ShaderMaterial = _front("facade_school")
+var _mosque: ShaderMaterial = _front("facade_mosque")
 var _signs: StandardMaterial3D = _tinted(preload("res://assets/textures/landmark_signs.jpg"))
-var _hospital: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_hospital.jpg"))
+var _hospital: ShaderMaterial = _front("facade_hospital")
 var _heap: StandardMaterial3D = _tinted(preload("res://assets/textures/litter_heap.jpg"),0.95)
 var _litter: StandardMaterial3D = _tinted(preload("res://assets/textures/litter.png"),0.95)
+var _rail_steel: StandardMaterial3D = _tinted(preload("res://assets/textures/balcony_rail.png"),0.7)
 var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
 # Parsed tiles are kept one ring beyond the visible ones so geometry matches across seams.
 var _tile_data: Dictionary = {}
@@ -75,6 +76,24 @@ static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMate
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
+static func _front(sheet: String, metres := Vector2(6,6), cells := Vector2(2,2), lit: float = 0.42) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/facade.gdshader")
+	mat.set_shader_parameter("albedo_map",load("res://assets/textures/%s.jpg" % sheet))
+	mat.set_shader_parameter("relief_map",load("res://assets/textures/%s_relief.png" % sheet))
+	mat.set_shader_parameter("metres",metres)
+	mat.set_shader_parameter("cells",cells)
+	mat.set_shader_parameter("lit_share",lit)
+	if sheet == "shop_bays":
+		mat.set_shader_parameter("stain",0.1)
+	return mat
+
+func set_daylight(dark: float, season: int) -> void:
+	_signs.emission_energy_multiplier = dark*0.75
+	_planting.albedo_color = Color("#a39a68") if season == DayCycle.WINTER else Color("#7f9c4c")
+	if _scenery != null:
+		_scenery.set_dark(dark)
+
 func _ready() -> void:
 	_scenery = StreetScenery.new()
 	add_child(_scenery)
@@ -94,7 +113,11 @@ func open_region(directory: String) -> bool:
 	_asphalt.normal_scale = 0.48
 	_water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_planting.albedo_color = Color("#75875a")
+	_signs.emission_enabled = true
+	_signs.emission_texture = _signs.albedo_texture
+	_signs.emission_energy_multiplier = 0.0
+	_rail_steel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_rail_steel.alpha_scissor_threshold = 0.4
 	_planting.metallic_specular = 0.05
 	_dust.albedo_color = Color("#cfc8bb")
 	_dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -521,11 +544,27 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	blocks.hospital.commit(mesh,_hospital)
 	blocks.paving.commit(mesh,_paving)
 	blocks.dark.commit(mesh,_tank)
+	blocks.rail.commit(mesh,_rail_steel)
 	blocks.roofs.commit(mesh,_roof)
 	var node := MeshInstance3D.new()
 	node.name = "Buildings"
 	node.mesh = mesh
 	chunk.add_child(node)
+	for key: Vector2i in blocks.fine:
+		var pieces: Array = blocks.fine[key]
+		var small := ArrayMesh.new()
+		pieces[0].commit(small,_plain)
+		pieces[1].commit(small,_rail_steel)
+		pieces[2].commit(small,_tank)
+		if small.get_surface_count() == 0:
+			continue
+		var block := MeshInstance3D.new()
+		block.name = "StreetFront"
+		block.mesh = small
+		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		block.visibility_range_end = 120.0
+		block.visibility_range_end_margin = 8.0
+		chunk.add_child(block)
 	_add_barrier(chunk,"BuildingBarrier",blocks.barrier)
 
 func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
@@ -597,12 +636,17 @@ func keep_in_region(vehicle: DriverVehicle) -> bool:
 	return true
 
 func render_budget() -> Dictionary:
-	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0,"vertices":0}
+	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0,"vertices":0,"near_only":0}
 	for chunk: Node3D in _loaded.values():
 		for child in chunk.get_children():
 			if child is MeshInstance3D and child.mesh is ArrayMesh:
-				stats["world_meshes"] += 1
 				var mesh: ArrayMesh = child.mesh
+				if child.visibility_range_end > 0.0:
+					# Culled beyond its range, so it is counted apart from what is always there.
+					for i in mesh.get_surface_count():
+						stats["near_only"] += mesh.surface_get_array_index_len(i)/3
+					continue
+				stats["world_meshes"] += 1
 				for i in mesh.get_surface_count():
 					var indices: int = mesh.surface_get_array_index_len(i)
 					stats["vertices"] += mesh.surface_get_array_len(i)
