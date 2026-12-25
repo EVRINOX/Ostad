@@ -75,3 +75,22 @@ Each 250 m tile permits one of each, with simple solid outlines and a 72 m
 visibility range. Moving rickshaws still use their rider and animated wheels.
 See assets/ATTRIBUTION.txt for sources, licences and adaptations.
 Placement, import and device performance remain unverified in game.
+
+### National Parliament and Central Shaheed Minar
+
+The packed city uses the original way 24448328 outline for the parliament
+plinth, including the portion north of its owner tile. The octagonal chamber,
+eight wings, geometric openings, roof flag and finishes are illustrative.
+The model origin is (84, -10) in tile (-5, -13) and the roof is 47.44 m high.
+The flag shares that origin and is unloaded with the main mesh.
+
+Way 941979151 is a square, previously extruded as a building. Its outline
+now defines paving, with a solid 36 by 14 m stepped memorial facing the
+forecourt. These artistic reconstructions are approximate. No surveyed
+interior or walkable steps are implied.
+
+A separate parked auto can appear near taxi ranks, auto stands and stations
+where the verge is clear. Its source is a South Indian vehicle adapted for
+Dhaka. It shares the 72 m cutoff and one-per-type tile limit with the
+other roadside props. The active CNG fleet, rental model and weights are
+unchanged. These additions have not been run in Godot or on a device.

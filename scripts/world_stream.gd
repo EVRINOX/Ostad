@@ -788,6 +788,10 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 # Scene instances are created on the main thread. Workers reserve the same outlines
 # for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
 const CITY_MODELS := {
+	"24448328": preload("res://assets/scenery/jatiya_sangsad.glb"),
+	"941979151": preload("res://assets/scenery/shaheed_minar.glb"),
+	"bd_flag": preload("res://assets/scenery/bd_flag.glb"),
+	"auto": preload("res://assets/scenery/dhaka_auto.glb"),
 	"624024874": preload("res://assets/scenery/lalbagh_mosque.glb"),
 	"376290169": preload("res://assets/scenery/motsho_bhaban.glb"),
 	"monument": preload("res://assets/scenery/moder_gorob.glb"),
@@ -797,11 +801,39 @@ const CITY_MODELS := {
 
 func _landmark(job: TileJob, item: Dictionary) -> bool:
 	var key := String(item.get("way",""))
-	if key != "624024874" and key != "376290169":
+	if key not in ["624024874","376290169","24448328","941979151"]:
 		return false
 	var ring := PackedVector2Array()
 	for pair in item["footprint"]:
 		ring.append(Vector2(pair[0],pair[1])+job.blocks.origin)
+	if key == "24448328":
+		# The plinth uses the full outline, including the north wing across the tile line.
+		if ring.size() != 179 or not ring[0].is_equal_approx(job.blocks.origin+Vector2(69.759,34.361)):
+			return false
+		var anchor := job.blocks.origin+Vector2(84,-10)
+		_place_model(job,key,anchor,0.0,ring,47.44,true)
+		var roof: Vector3 = job.models.back()["position"]
+		job.models.append({"key":"bd_flag","position":roof+Vector3.UP*47.44,"yaw":-0.075})
+		return true
+	if key == "941979151":
+		# The mapped way describes the whole square. Only the stepped dais is solid.
+		if ring.size() != 10:
+			return false
+		var site := job.blocks.origin+Vector2(175,124)
+		if not Geometry2D.is_point_in_polygon(site,ring):
+			return false
+		var yaw := deg_to_rad(-138.0)
+		var dais := PackedVector2Array()
+		for corner: Vector2 in [Vector2(-18,-5),Vector2(18,-5),Vector2(18,9),Vector2(-18,9)]:
+			dais.append(site+corner.rotated(-yaw))
+		_place_model(job,key,site,yaw,dais,14.45,true)
+		var rim := PackedVector3Array()
+		for point in ring:
+			var local := point-job.blocks.origin
+			rim.append(Vector3(local.x,terrain.height_at(point)+0.055,local.y))
+		var mid := Vector2(175,110)
+		job.blocks.paving.fan(Vector3(mid.x,terrain.height_at(mid+job.blocks.origin)+0.055,mid.y),rim,0.25,job.blocks.origin)
+		return true
 	# Fall back to ordinary extrusion if road clipping has changed the site.
 	if ring.size() != 4:
 		return false
@@ -832,7 +864,9 @@ func _street_models(job: TileJob) -> void:
 	for poi in job.pois:
 		var label := String(poi.name).to_lower()
 		var key: String
-		if poi.kind in ["bus_station","marketplace"] or "rickshaw" in label or "রিকশা স্ট্যান্ড" in label:
+		if "auto rickshaw" in label or "সিএনজি স্ট্যান্ড" in label or poi.kind == "station" or (poi.kind == "taxi" and "rickshaw" not in label):
+			key = "auto"
+		elif poi.kind in ["bus_station","marketplace"] or "rickshaw" in label or "রিকশা স্ট্যান্ড" in label:
 			key = "rickshaw"
 		elif poi.kind == "fast_food" or "tea stall" in label or "চা স্টল" in label:
 			key = "cart"
@@ -859,6 +893,8 @@ func _street_models(job: TileJob) -> void:
 			side = -side
 		var cart := key == "cart"
 		var half := Vector2(1.32,0.85) if cart else Vector2(1.19,0.56)
+		if key == "auto":
+			half = Vector2(1.35,0.72)
 		for offset: float in [0.0,3.5,-3.5,7.0,-7.0]:
 			var center := foot+side*(nearest.half+2.25+half.y)+nearest.dir*offset
 			if not interior.has_point(center) or not job.solids.clear(center,1.8):
@@ -879,7 +915,7 @@ func _street_models(job: TileJob) -> void:
 				_place_model(job,key,center,yaw if cart else yaw+PI*0.5,ring,2.08 if cart else 1.92,false)
 				placed[key] = true
 				break
-		if placed.size() == 2:
+		if placed.size() == 3:
 			break
 
 func _attach_models(job: TileJob) -> void:
@@ -888,7 +924,7 @@ func _attach_models(job: TileJob) -> void:
 		var model := scene.instantiate() as Node3D
 		model.position = entry.position
 		model.rotation.y = entry.yaw
-		if entry.key in ["rickshaw","cart","monument"]:
+		if entry.key in ["rickshaw","cart","monument","auto"]:
 			for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 				mesh.visibility_range_end = 135.0 if entry.key == "monument" else 72.0
 				mesh.visibility_range_end_margin = 6.0
@@ -898,7 +934,7 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 	var blocks := BuildingMesher.new(_network,terrain,Vector2(job.tile)*chunk_size)
 	blocks.detailed = _city_mode
 	job.blocks = blocks
-	var has_landmark := _city_mode and job.tile in [Vector2i(-2,6),Vector2i(5,-1)]
+	var has_landmark := _city_mode and job.tile in [Vector2i(-2,6),Vector2i(5,-1),Vector2i(-5,-13),Vector2i(2,2)]
 	for item in buildings:
 		if item is Dictionary and item.get("footprint") is Array and not _hidden.has(String(item.get("way",""))):
 			if not has_landmark or not _landmark(job,item):

@@ -135,3 +135,29 @@ vendor_cart.glb — Street stall by Víctor Hernández (https://sketchfab.com/vi
 https://sketchfab.com/3d-models/none-41e6a9883c4b4ac8bc476e167c949ff1
 Reduced geometry and replaced materials including the canopy.
 
+
+Dhaka civic landmarks and auto stands
+Jatiya Sangsad Bhaban and Central Shaheed Minar — original illustrative OSTAD meshes.
+Sites and parliament plinth © OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/way/24448328
+https://www.openstreetmap.org/way/941979151
+Parliament dimensions and architectural reference
+https://www.parliament.gov.bd/uploads/publication/202109071104Parliament_Brochure_10.pdf
+
+The following two adaptations use CC BY 4.0 models from Sketchfab
+https://creativecommons.org/licenses/by/4.0/
+Retrieved via Allen Institute for AI, Objaverse (ODC-By 1.0)
+https://huggingface.co/datasets/allenai/objaverse
+
+dhaka_auto.glb — Autorickshaw1 by IanWhittaker
+https://sketchfab.com/IanWhittaker
+https://sketchfab.com/models/51e82b5a013e4eb182a5ba69cef13b5a
+Adapted South Indian vehicle for parked Dhaka taxis. Replaced textures, added side
+grilles, lamps and Bengali lettering using Noto Sans Bengali. Rescaled and simplified.
+
+bd_flag.glb — National Flag of Bangladesh by Creative Mango
+https://sketchfab.com/creativemango
+https://sketchfab.com/models/cbe4a3c117f540e7a72bcf4b7940db55
+Rescaled, reduced mesh and baked vertex colours. Palette from the public domain SVG
+https://commons.wikimedia.org/wiki/File:Flag_of_Bangladesh.svg
