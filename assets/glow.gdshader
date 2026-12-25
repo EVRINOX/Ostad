@@ -5,6 +5,16 @@ render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled, shad
 global uniform float night;
 uniform float strength = 1.0;
 uniform bool beam = false;
+uniform float least = 0.0;
+uniform vec4 tone : source_color = vec4(1.0);
+uniform bool halo = false;
+
+void vertex() {
+	if (halo) {
+		// Always turned to the viewer.
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	}
+}
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -18,5 +28,5 @@ void fragment() {
 		float r = length(p);
 		light = pow(clamp(1.0 - r, 0.0, 1.0), 2.0);
 	}
-	ALBEDO = COLOR.rgb * light * strength * night;
+	ALBEDO = COLOR.rgb * tone.rgb * light * strength * max(night, least);
 }

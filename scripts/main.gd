@@ -48,6 +48,9 @@ var _riders: Array[PassengerVisual] = []
 var _rider_labels: Array[Label3D] = []
 var _loads: Array[Node3D] = []
 var sky: DayCycle
+var calls: StreetCalls
+var _rider_shout: Array[float] = []
+var _rider_words: Array[float] = []
 var selected := VehicleCatalog.get_vehicle("cng")
 
 @onready var player: DriverVehicle = $Vehicle
@@ -76,6 +79,9 @@ func _ready() -> void:
 	hud.modal_changed.connect(func(open: bool): player.input_locked = open)
 	hud.camera_requested.connect(player.toggle_camera)
 	hud.mute_requested.connect(player.audio.set_muted)
+	calls = StreetCalls.new()
+	add_child(calls)
+	hud.mute_requested.connect(func(off: bool): calls.muted = off)
 	player.impact.connect(func(_severity: float,_collider: Object):
 		_message="Collision · vehicle condition %d%%" % roundi(player.condition))
 	if use_real_region:
@@ -85,6 +91,8 @@ func _ready() -> void:
 		add_child(waiting)
 		waiting.hide()
 		_riders.append(waiting)
+		_rider_shout.append(1.0+0.8*i)
+		_rider_words.append(0.0)
 		var load_stack := Node3D.new()
 		add_child(load_stack)
 		for k in 3:
@@ -92,6 +100,7 @@ func _ready() -> void:
 		load_stack.hide()
 		_loads.append(load_stack)
 		var label := Label3D.new()
+		label.font = CityDetails.SIGN_FONT
 		label.font_size = 34
 		label.pixel_size = 0.008
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -434,7 +443,7 @@ func _drive_city(delta: float) -> void:
 	_target_label.position = goal+Vector3.UP*2.2
 	_target_label.text = "GARAGE" if goal == garage else ("CHARGE" if _to_station or _charging else ("DROP OFF" if passenger_onboard else ""))
 	_target_label.visible = shift.active and not _target_label.text.is_empty()
-	_show_riders()
+	_show_riders(delta)
 	_follow(delta,here,forward,goal,node)
 	var distance_m := _distance_to(goal)
 	var guidance := goal
@@ -473,7 +482,22 @@ func _kerb(rider: Dispatcher.Rider) -> Vector2:
 			break
 	return rider.at+rider.facing.orthogonal()*(wide+0.8)
 
-func _show_riders() -> void:
+func _call_over(i: int, rider: Dispatcher.Rider, away: float, delta: float) -> void:
+	# People waiting for a ride wave when the player comes near, and call out to an auto.
+	var waiting: bool = _talking != rider and rider != _refused and selected["job"] != "cargo"
+	_riders[i].hail(waiting and away < 75.0)
+	_rider_shout[i] -= delta
+	_rider_words[i] -= delta
+	if waiting and away < 42.0 and _rider_shout[i] <= 0.0 and selected["id"] == "cng" and not player.input_locked:
+		var line := calls.shout(_riders[i].position,"cng",rider.model,shift.day+calls.heard)
+		if line != "":
+			_rider_shout[i] = 5.0+float((rider.model*7+calls.heard)%5)
+			_rider_words[i] = 1.8
+			_rider_labels[i].set_meta("line",line)
+	if _rider_words[i] > 0.0:
+		_rider_labels[i].text = String(_rider_labels[i].get_meta("line",""))+"\n"+_rider_labels[i].text
+
+func _show_riders(delta: float) -> void:
 	var cargo: bool = selected["job"] == "cargo"
 	for i in _riders.size():
 		var shown: bool = shift.active and not passenger_onboard and i < dispatch.riders.size() and dispatch.riders[i].at.distance_to(Vector2(player.position.x,player.position.z)) < 170.0
@@ -492,6 +516,7 @@ func _show_riders() -> void:
 		_riders[i].rotation.y = atan2(look.x,look.y)
 		_rider_labels[i].position = base+Vector3.UP*2.15
 		_rider_labels[i].text = "%s · %.1f km" % [rider.to_name,rider.distance/1000.0]
+		_call_over(i,rider,look.length(),delta)
 		_rider_labels[i].modulate = Color("#dcf982") if i == dispatch.choice else Color("#f4f1e7")
 
 func _talk(here: Vector2) -> void:
@@ -769,22 +794,17 @@ func _save_progress() -> void:
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_FILE+".tmp"),ProjectSettings.globalize_path(SAVE_FILE))
 
 func _build_sky() -> void:
-	var headlamp := SpotLight3D.new()
-	headlamp.position = Vector3(0,0.25,-1.7)
-	headlamp.rotation_degrees.x = -4.5
-	headlamp.spot_range = 48.0
-	headlamp.spot_angle = 30.0
-	headlamp.spot_attenuation = 0.55
-	headlamp.light_color = Color("#ffedc8")
-	player.add_child(headlamp)
 	sky = DayCycle.new()
 	add_child(sky)
-	sky.headlamp = headlamp
+	player.lights_changed.connect(hud.show_lights)
+	sky.player = player
 	sky.stream = stream
 	sky.traffic = traffic
 	sky.changed.connect(hud.show_clock)
 	hud.time_requested.connect(sky.set_mode)
 	sky.setup($Sun,$WorldEnvironment)
+	if stream != null and stream.crowd() != null:
+		stream.crowd().called.connect(calls.shout)
 
 func _restore_progress() -> void:
 	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(SAVE_FILE):

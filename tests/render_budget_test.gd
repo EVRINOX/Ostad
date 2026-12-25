@@ -13,7 +13,7 @@ func _run() -> void:
 	assert(stats["triangles"] < 40000)
 	assert(stats["vertices"] < stats["triangles"]*3)
 	assert(scene.stream._scenery.tree_spots.size() > 0 and scene.stream._scenery.tree_spots.size() <= StreetScenery.MAX_TREES)
-	assert(scene.stream._scenery._poles.visible_instance_count <= 24)
+	assert(scene.stream._scenery.lamp_spots.size() <= StreetScenery.MAX_LIGHTS)
 	assert(scene.stream._scenery._shelter.visible)
 	assert(scene.stream._scenery._shelter.get_child_count() > 0)
 	for name in ["asphalt","facade","concrete","ground"]:

@@ -122,7 +122,8 @@ func _new_rider(stand: int, point: Vector2) -> Rider:
 	rider.fair = fair_fare(distance,_rate)
 	rider.offer = roundi(rider.fair*_rng.randf_range(0.6,0.84)/10.0)*10
 	rider.limit = maxi(rider.offer+10,roundi(rider.fair*_rng.randf_range(0.95,1.28)/10.0)*10)
-	rider.model = _rng.randi_range(0,PassengerVisual.MODELS.size()-1)
+	# The fourth figure's arms do not take a raised pose.
+	rider.model = _rng.randi_range(0,PassengerVisual.MODELS.size()-2)
 	rider.said = "%s যাবেন? %s টাকা দেব।" % [rider.to_bn,bangla(rider.offer)]
 	return rider
 

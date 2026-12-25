@@ -26,7 +26,7 @@ var sun: DirectionalLight3D
 var environment: Environment
 var traffic: TrafficAI
 var stream: WorldStream
-var headlamp: SpotLight3D
+var player: DriverVehicle
 var dark: float = 0.0
 var _sky: ProceduralSkyMaterial
 var _wait: float = 0.0
@@ -130,14 +130,14 @@ func apply() -> void:
 	RenderingServer.global_shader_parameter_set("night",dark)
 	RenderingServer.global_shader_parameter_set("winter",float(season))
 	RenderingServer.global_shader_parameter_set("sky_glow",(now["rim"] as Color).lerp(now["top"],0.4))
-	if headlamp != null:
-		headlamp.visible = dark > 0.12
-		headlamp.light_energy = 13.0*dark
+	var misty: bool = season == WINTER and part == Part.DAWN and t < 0.5
+	if player != null:
+		player.set_dark(maxf(dark,0.3 if misty else 0.0))
 	if stream != null:
 		stream.set_daylight(dark,season)
 	if traffic != null:
 		traffic.crowding = now["traffic"]
-		traffic.lamps_on = dark > 0.12 or (season == WINTER and part == Part.DAWN and t < 0.5)
+		traffic.gloom = maxf(dark,0.3 if misty else 0.0)
 	changed.emit(label())
 
 func save() -> Dictionary:

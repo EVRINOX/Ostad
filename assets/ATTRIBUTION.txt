@@ -106,5 +106,10 @@ Traffic truck: decimated, vertex-coloured version of the Tatra 815 by Randonavt 
 Model names describe the artists' work and imply no endorsement by any manufacturer.
 
 Rickshaw, motorcycle and helmet (0.11): original models and painted panels made for OSTAD (tools/build_two_wheelers.py). Generic designs, no manufacturer.
-Their riders: the credited ANTISEMITIC figures (CC BY 4.0), posed as seated static meshes, with complexion and shirt recoloured.
+Their riders: the credited ANTISEMITIC figures (CC BY 4.0), posed as seated static meshes, with complexion and shirt recoloured. The puller combines two of them; lungi, gamcha, rolled sleeves, neck and sandals are original geometry and cloth patterns made for OSTAD.
 Blossom, palm frond, balcony rail and facade relief sheets: drawn for OSTAD.
+
+0.12
+Street calls (assets/audio/calls): synthetic speech made with the Mimic 3 Bengali voice bn/multi_low, MycroftAI, https://github.com/MycroftAI/mimic3-voices, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+The voice was trained on OpenSLR 37 (Google, CC BY-SA 4.0) and CMU Indic recordings. Changes: sped up, filtered, street reflections added. These clips are shared under CC BY-SA 4.0. They are not recordings of real people calling.
+Vehicle models: wheels moved to separate nodes, geometry unchanged. Pedestrian figures: arm skin weights redone.

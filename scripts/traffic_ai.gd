@@ -40,13 +40,16 @@ var _visuals: Array[Node3D] = []
 # Slot -> kind -> model, created the first time a slot needs that kind.
 var _bodies: Array[Dictionary] = []
 var _paints: Dictionary = {}
+# Slot -> kind -> turning wheels.
+var _rigs: Array[Dictionary] = []
+const WHEEL_VIEW: float = 48.0
 var yard: ChargingYard
 var _colliders: Array[AnimatableBody3D] = []
 var _respawn: float = 0.0
 var _tick: int = 0
 # How busy the roads are at this time of day, and whether drivers have their lamps on.
 var crowding: float = 1.0
-var lamps_on: bool = false
+var gloom: float = 0.0
 var _glows: MultiMesh
 var _beams: MultiMesh
 var _all: Array[Dictionary] = []
@@ -59,6 +62,7 @@ func _ready() -> void:
 	for n in MAX_CARS:
 		var visual := Node3D.new()
 		_bodies.append({})
+		_rigs.append({})
 		visual.hide()
 		add_child(visual)
 		_visuals.append(visual)
@@ -273,7 +277,7 @@ func vehicles() -> Array:
 	var result: Array = []
 	for car in cars+yard.cars:
 		var size: Vector3 = SIZES[car["kind"]]
-		result.append({"at":car["position"],"forward":_heading(car),"half":Vector2(size.x,size.z)*0.5,"speed":car["speed"]})
+		result.append({"at":car["position"],"forward":_heading(car),"half":Vector2(size.x,size.z)*0.5,"speed":car["speed"],"car":car})
 	if player != null:
 		var forward := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
 		var size: Vector3 = player.body_size()
@@ -293,7 +297,7 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 	var side := lane_side(edge,lane)
 	var car := {"uid":_serial,"edge":edge,"distance":distance,"position":_spot(edge,distance,side),"speed":0.0,"impact_pause":0.0,"kind":kind,"lane":lane,"side":side,
 		"paint":_rng.randi_range(0,59),"temper":_rng.randf_range(0.85,1.12),"halt":_rng.randf_range(12.0,45.0),"yaw":(Vector2(edge["b"])-Vector2(edge["a"])).angle(),
-		"steer":0.0,"target":0.0,"waits":0,"legs":[{"edge":edge,"side":side,"goal":side}]}
+		"steer":0.0,"target":0.0,"waits":0,"fare":_rng.randf() < 0.45,"legs":[{"edge":edge,"side":side,"goal":side}]}
 	_plan(car)
 	return car
 
@@ -484,6 +488,7 @@ func _look(car: Dictionary) -> float:
 					target = minf(target,sqrt(pace*pace+2.0*braking*gap) if gap > 0.0 else pace*0.7)
 					car["waits"] = disc[3]
 					car["held"] = pace
+					car["held_gap"] = d
 					found = true
 					break
 			d += 1.1
@@ -493,6 +498,13 @@ func _look(car: Dictionary) -> float:
 		var ahead := along-float(car["distance"])
 		if ahead > -1.0 and ahead < 11.0:
 			target = minf(target,2.6+maxf(0.0,ahead-2.0)*0.45)
+	if car.has("call") and int(car["lane"]) == 0:
+		# Somebody at the kerb wants a ride: pull up beside them.
+		var gap := (Vector2(car["call"])-here).dot(facing)
+		target = minf(target,sqrt(2.0*braking*maxf(0.0,gap-0.2)))
+		if gap < 2.4 and speed < 0.25:
+			target = 0.0
+			car["call_ready"] = true
 	# Crossing streams: whoever is nearer the junction takes it.
 	var end: Vector2 = edge["b"]
 	var mine := here.distance_to(end)
@@ -516,6 +528,11 @@ func _advance(car: Dictionary, delta: float) -> bool:
 		_consider_overtaking(car,delta*4.0)
 		line = car["line"]
 	var target: float = car["target"]
+	if car.has("call"):
+		car["call_left"] = float(car["call_left"])-delta
+		if float(car["call_left"]) < 0.0:
+			car.erase("call")
+			car.erase("call_ready")
 	car["impact_pause"] = maxf(0.0,float(car["impact_pause"])-delta)
 	if float(car["impact_pause"]) > 0.0:
 		target = 0.0
@@ -585,10 +602,18 @@ func _consider_overtaking(car: Dictionary, delta: float) -> void:
 	# Behind something slow, use the other lane when there is one and it is clear.
 	var edge: Dictionary = car["edge"]
 	var count := lanes(edge)
+	if car.has("call"):
+		# Move over to the kerb lane first, then stop.
+		if int(car["lane"]) > 0 and _lane_free(car,0):
+			_change_lane(car,0)
+		return
 	var cruising: float = float(edge["speed"])*float(DRIVE[car["kind"]][3])
-	var slow: bool = int(car["waits"]) != 0 and float(car.get("held",0.0)) < cruising*0.6 and float(car.get("held",0.0)) > 0.4
-	car["bored"] = float(car.get("bored",0.0))+delta if slow else maxf(0.0,float(car.get("bored",0.0))-delta*0.5)
-	if float(car["bored"]) < 1.2 or count < 2 or car["kind"] in ["rickshaw","city_bus"] or float(car["speed"]) < 0.5:
+	var held: float = car.get("held",0.0)
+	var blocked: bool = int(car["waits"]) != 0 and held < cruising*0.6
+	# Something standing in the lane is passed too, as long as there is still room to steer round it.
+	var slow: bool = blocked and (held > 0.4 or float(car.get("held_gap",0.0)) > 5.0)
+	car["bored"] = float(car.get("bored",0.0))+delta*(3.0 if held <= 0.4 else 1.0) if slow else maxf(0.0,float(car.get("bored",0.0))-delta*0.5)
+	if float(car["bored"]) < 1.2 or count < 2 or car["kind"] == "city_bus" or (car["kind"] == "rickshaw" and held > 0.4) or float(car["speed"]) < 0.5:
 		return
 	if float(edge["length"])-float(car["distance"]) < 8.0 and int(car["leg"])+1 < car["legs"].size():
 		var next: Dictionary = car["legs"][int(car["leg"])+1]
@@ -657,9 +682,14 @@ func _render() -> void:
 		var size: Vector3 = SIZES[car["kind"]]
 		_dress(i,car)
 		visual.transform = Transform3D(basis,position_3d)
+		if _rigs[i].has(car["kind"]):
+			var rig: WheelRig = _rigs[i][car["kind"]]
+			rig.set_near(point.distance_squared_to(_player_xz()) < WHEEL_VIEW*WHEEL_VIEW)
+			# Yaw grows clockwise seen from above, wheel angles the other way.
+			rig.turn(float(car.get("rolled",0.0)),-atan(float(car["steer"])*float(DRIVE[car["kind"]][0])))
 		if _bodies[i][car["kind"]] is TwoWheeler:
 			# A rider leans until the bend's pull runs through the tyres.
-			_bodies[i][car["kind"]].roll(float(car.get("rolled",0.0)),atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81)*-1.0)
+			_bodies[i][car["kind"]].roll(float(car.get("rolled",0.0)),atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81)*-1.0,-atan(float(car["steer"])*float(DRIVE[car["kind"]][0])))
 		if collision.shape.size != size:
 			collision.shape.set_deferred("size",size)
 		_colliders[i].transform = Transform3D(basis,position_3d+Vector3.UP*size.y*0.5)
@@ -671,6 +701,8 @@ func _build_lamps() -> void:
 		shine.shader = preload("res://assets/glow.gdshader")
 		shine.set_shader_parameter("beam",beam)
 		shine.set_shader_parameter("strength",0.34 if beam else 1.6)
+		# Lenses show in fog and dusk as well; the light on the road needs darkness.
+		shine.set_shader_parameter("least",0.0 if beam else 0.6)
 		var mesh: PrimitiveMesh
 		if beam:
 			mesh = PlaneMesh.new()
@@ -697,13 +729,22 @@ func _build_lamps() -> void:
 func _light_up() -> void:
 	var glow: int = 0
 	var beam: int = 0
-	if lamps_on:
+	if gloom > 0.05:
 		for i in cars.size():
 			var car: Dictionary = cars[i]
 			var kind: String = car["kind"]
-			if kind == "rickshaw":
+			# No master switch: each driver reaches for the lamps at his own moment.
+			if gloom < 0.08+0.20*fposmod(float(car["uid"])*0.381966,1.0):
 				continue
 			var pose := _visuals[i].transform
+			if kind == "rickshaw":
+				# A small clip-on lamp and a reflector.
+				_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI).scaled(Vector3.ONE*0.5),Vector3(-0.05,0.92,-0.74)))
+				_glows.set_instance_color(glow,Color("#ffd9a0"))
+				_glows.set_instance_transform(glow+1,pose*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.3),Vector3(0.30,0.60,1.0)))
+				_glows.set_instance_color(glow+1,Color(0.8,0.05,0.02))
+				glow += 2
+				continue
 			var size: Vector3 = SIZES[kind]
 			var tall: float = 0.82 if size.y < 2.4 else 0.95
 			var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck"] else Color("#e9f1ff")
@@ -744,14 +785,16 @@ func _dress(slot: int, car: Dictionary) -> void:
 		if kind == "city_bus":
 			_add_boards(body)
 		bodies[kind] = body
+		if not body is TwoWheeler:
+			_rigs[slot][kind] = WheelRig.of(body)
 	for name: String in bodies:
 		bodies[name].visible = name == kind
-	var stamp := "%s:%d" % [kind,car["paint"]]
+	var stamp := "%s:%d:%s" % [kind,car["paint"],car.get("fare",false)]
 	if _visuals[slot].get_meta("stamp","") == stamp:
 		return
 	_visuals[slot].set_meta("stamp",stamp)
 	if bodies[kind] is TwoWheeler:
-		bodies[kind].dress(int(car["paint"]))
+		bodies[kind].dress(int(car["paint"]),bool(car.get("fare",false)))
 	var palette: Array[Color] = BIKE_PAINT if kind == "motorbike" else BUS_PAINT if kind == "city_bus" else CAR_PAINT
 	if kind not in ["motorbike","sedan","hatchback","suv","pickup","city_bus"]:
 		return

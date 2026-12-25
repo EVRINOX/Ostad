@@ -23,7 +23,50 @@ static func build(model: Node, player: AnimationPlayer) -> AnimationLibrary:
 		signs["forearm"+side] = signs["arm"+side]
 	for style in ["Walk","Run","Idle"]:
 		library.add_animation(style,_cycle(skeleton,prefix,style,signs))
+	library.add_animation("Hail",_hail(skeleton,prefix,library.get_animation("Idle")))
 	return library
+
+static func _hail(skeleton: Skeleton3D, prefix: String, idle: Animation) -> Animation:
+	# Stopping an auto: right arm up and out, forearm and hand beckoning, weight on the front foot.
+	var clip := idle.duplicate(true) as Animation
+	clip.length = 1.5
+	for track in clip.get_track_count():
+		for key in range(clip.track_get_key_count(track)-1,-1,-1):
+			if clip.track_get_key_time(track,key) > 1.5:
+				clip.track_remove_key(track,key)
+	const STEPS: int = 30
+	var side := "R" if skeleton.get_bone_global_rest(skeleton.find_bone("armR")).origin.x < 0.0 else "L"
+	var arm := skeleton.find_bone("arm"+side)
+	var fore := skeleton.find_bone("forearm"+side)
+	var spine := skeleton.find_bone("spine")
+	var tracks: Dictionary = {}
+	for bone: String in ["arm"+side,"forearm"+side,"spine"]:
+		clip.remove_track(clip.find_track(NodePath(prefix+":"+bone),Animation.TYPE_ROTATION_3D))
+	# Removing shifts the numbers of later tracks, so add only once all three are gone.
+	for bone: String in ["arm"+side,"forearm"+side,"spine"]:
+		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
+		clip.track_set_path(track,NodePath(prefix+":"+bone))
+		tracks[bone] = track
+	var arm_rest := skeleton.get_bone_global_rest(arm)
+	var fore_rest := skeleton.get_bone_global_rest(fore)
+	var trunk := skeleton.get_bone_global_rest(skeleton.get_bone_parent(arm)).basis.get_rotation_quaternion()
+	var reach := (fore_rest.origin-arm_rest.origin).normalized()
+	for key in STEPS+1:
+		var at := 1.5*float(key)/STEPS
+		var t := TAU*float(key)/STEPS
+		# Two beckoning sweeps, a breath apart, so it reads as calling and not as a machine.
+		var sweep := sin(t*2.0)*(0.75+0.25*cos(t))
+		# The figure faces +Z in its own file; its right hand is at -X.
+		var upper := Vector3(-0.66-0.05*sweep,0.30+0.08*cos(t*2.0),0.62).normalized()
+		var lower := Vector3(-0.24-0.42*sweep,0.95,0.34+0.18*sweep).normalized()
+		var arm_pose := Quaternion(reach,upper)*arm_rest.basis.get_rotation_quaternion()
+		# Bend on from the raised upper arm, so the elbow folds without twisting the sleeve.
+		var fore_pose := Quaternion(upper,lower)*Quaternion(reach,upper)*fore_rest.basis.get_rotation_quaternion()
+		clip.rotation_track_insert_key(tracks["arm"+side],at,(trunk.inverse()*arm_pose).normalized())
+		clip.rotation_track_insert_key(tracks["forearm"+side],at,(arm_pose.inverse()*fore_pose).normalized())
+		var rest := skeleton.get_bone_rest(spine).basis.get_rotation_quaternion()
+		clip.rotation_track_insert_key(tracks["spine"],at,rest*Quaternion.from_euler(Vector3(0.05,0.07+0.05*sweep,0.03*sweep)))
+	return clip
 
 static func _forward_sign(skeleton: Skeleton3D, bone: String, tip: String) -> float:
 	var id := skeleton.find_bone(bone)

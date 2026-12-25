@@ -11,7 +11,9 @@ const BODY: float = 0.28
 const LINK: float = 11.0
 const CELL: float = 11.0
 
-enum {STROLL, LINKING, WAITING, STANDING}
+enum {STROLL, LINKING, WAITING, STANDING, HAILING, BOARDING}
+signal called(at: Vector3, kind: String, model: int, take: int)
+const MAX_HAILING: int = 3
 
 class Walker:
 	var visual: PassengerVisual
@@ -34,6 +36,11 @@ class Walker:
 	var stuck: float
 	var velocity: Vector2
 	var shown: float
+	# The rickshaw or auto that is stopping for this person.
+	var ride: Dictionary
+	var shout: float
+	var take: int
+	var model: int
 
 var walkers: Array[Walker] = []
 var limit: int = MAX_PEOPLE
@@ -53,6 +60,7 @@ func _ready() -> void:
 		walker.visual = PassengerVisual.new()
 		add_child(walker.visual)
 		walker.visual.choose(i)
+		walker.model = i
 		walker.visual.hide()
 		var body := StaticBody3D.new()
 		walker.solid = CollisionShape3D.new()
@@ -124,6 +132,7 @@ func release(point: Vector2, model: int) -> void:
 	if gap > 12.0:
 		return
 	chosen.visual.choose(model)
+	chosen.model = model
 	_begin(chosen,point,best,_rng.randf() < 0.5)
 	chosen.state = LINKING
 	chosen.next = best
@@ -134,6 +143,8 @@ func release(point: Vector2, model: int) -> void:
 func _begin(walker: Walker, point: Vector2, path: Dictionary, toward_b: bool) -> void:
 	walker.live = true
 	walker.at = point
+	walker.ride = {}
+	walker.visual.hail(false)
 	walker.path = path
 	walker.toward_b = toward_b
 	walker.lane = _rng.randf_range(-0.42,0.42)
@@ -154,6 +165,7 @@ func _begin(walker: Walker, point: Vector2, path: Dictionary, toward_b: bool) ->
 
 func _retire(walker: Walker) -> void:
 	walker.live = false
+	_let_go(walker)
 	walker.visual.hide()
 	walker.solid.set_deferred("disabled",true)
 
@@ -275,11 +287,16 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 				_choose_next(walker)
 			else:
 				wish = walker.at.direction_to(walker.goal)*walker.pace*(1.35 if walker.on_road else 1.0)
-				if walker.timer < 0.0:
+				if (_frame+walker.visual.get_index()*7)%40 == 0 and _wants_ride(walker,vehicles):
+					walker.state = HAILING
+					walker.timer = _rng.randf_range(14.0,24.0)
+					walker.shout = _rng.randf_range(0.2,0.7)
+				elif walker.timer < 0.0:
 					walker.timer = _rng.randf_range(18.0,60.0)
-					if not walker.on_road and float(walker.path["rise"]) > 0.0 and _rng.randf() < 0.45:
-						walker.state = STANDING
-						walker.timer = _rng.randf_range(3.0,9.0)
+					if not walker.on_road and float(walker.path["rise"]) > 0.0:
+						if _rng.randf() < 0.45:
+							walker.state = STANDING
+							walker.timer = _rng.randf_range(3.0,9.0)
 		LINKING:
 			if walker.at.distance_to(walker.goal) < 0.55:
 				_enter_next(walker)
@@ -295,11 +312,17 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 			if walker.timer < 0.0:
 				walker.state = STROLL
 				walker.timer = _rng.randf_range(18.0,60.0)
+		HAILING:
+			_hail(walker,delta,vehicles)
+		BOARDING:
+			wish = _board(walker)
+			if not walker.live:
+				return
 	# Step out of the way of anything about to run through this spot.
 	var urgent: bool = false
 	for vehicle: Dictionary in vehicles:
 		var offset: Vector2 = walker.at-vehicle["at"]
-		if offset.length_squared() > 900.0:
+		if offset.length_squared() > 900.0 or (walker.state == BOARDING and is_same(vehicle.get("car"),walker.ride)):
 			continue
 		var forward: Vector2 = vehicle["forward"]
 		var side := forward.orthogonal()
@@ -346,6 +369,115 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 	walker.height = _stream.terrain.height_at(walker.at)
 	walker.visual.position = Vector3(walker.at.x,walker.height+StreetMesher.DECK+walker.rise,walker.at.y)
 	walker.visual.rotation.y = walker.heading
+
+func hailing() -> int:
+	var count: int = 0
+	for walker in walkers:
+		count += 1 if walker.live and walker.state in [HAILING,BOARDING] else 0
+	return count
+
+func _road_side(walker: Walker) -> Vector2:
+	# Which way the carriageway lies from this stretch of footpath.
+	var along: Vector2 = (walker.path["b"]-walker.path["a"]).normalized().orthogonal()
+	for side: float in [1.0,-1.0]:
+		if _stream.network().on_carriageway(walker.at+along*side*2.6,0.0) and _stream.is_open(walker.at+along*side*1.3,BODY):
+			return along*side
+	return Vector2.ZERO
+
+func _wants_ride(walker: Walker, vehicles: Array) -> bool:
+	# Somebody on the footpath sees a free one coming and makes up their mind.
+	if walker.on_road or float(walker.path["rise"]) <= 0.0 or posmod(walker.model,4) == 3 or hailing() >= MAX_HAILING or _rng.randf() > 0.5:
+		return false
+	var ride := _free_ride(walker,vehicles)
+	return not ride.is_empty() and float(ride["speed"]) > 1.0 and walker.at.distance_to(ride["position"]) > 14.0 and _passes(ride,walker.at) and _road_side(walker) != Vector2.ZERO
+
+func _free_ride(walker: Walker, vehicles: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var nearest: float = 40.0
+	for vehicle: Dictionary in vehicles:
+		var car: Dictionary = vehicle.get("car",{})
+		if car.is_empty() or not car["kind"] in ["rickshaw","cng"] or not car.has("line") or bool(car.get("fare",false)):
+			continue
+		if car.has("call") and not is_same(car,walker.ride):
+			continue
+		var offset: Vector2 = walker.at-vehicle["at"]
+		var forward: Vector2 = vehicle["forward"]
+		var lateral := offset.dot(forward.orthogonal())
+		# Traffic keeps left, so the kerb is on its left hand.
+		if offset.dot(forward) > -2.0 and lateral > 0.8 and lateral < 7.0 and offset.length() < nearest:
+			nearest = offset.length()
+			best = car
+	return best
+
+func _hail(walker: Walker, delta: float, vehicles: Array) -> void:
+	# Wave at the nearest free rickshaw or auto coming along this side; some drivers stop.
+	var road := _road_side(walker)
+	var best := _free_ride(walker,vehicles)
+	var nearest: float = walker.at.distance_to(best["position"]) if not best.is_empty() else INF
+	var look := road
+	if not best.is_empty():
+		look = walker.at.direction_to(best["position"])
+	if look != Vector2.ZERO:
+		walker.heading += clampf(angle_difference(walker.heading,atan2(look.x,look.y)),-delta*4.0,delta*4.0)
+	walker.visual.hail(walker.ride.is_empty() or float(walker.ride.get("speed",0.0)) > 0.6)
+	walker.shout -= delta
+	if not best.is_empty() and walker.shout <= 0.0 and walker.ride.is_empty():
+		walker.shout = _rng.randf_range(3.2,5.5)
+		walker.take += 1
+		called.emit(walker.visual.position,String(best["kind"]),walker.model,walker.take)
+		# Far enough away to brake in comfort, and the driver has to feel like it.
+		if nearest > (7.0 if int(best["lane"]) == 0 else 16.0) and _rng.randf() < 0.85 and _passes(best,walker.at):
+			walker.ride = best
+			best["call"] = walker.at
+			best["call_left"] = 16.0
+	if not walker.ride.is_empty():
+		if not walker.ride.has("call"):
+			walker.ride = {}
+		elif bool(walker.ride.get("call_ready",false)):
+			walker.visual.hail(false)
+			walker.state = BOARDING
+			walker.timer = 9.0
+			walker.on_road = true
+			return
+		else:
+			return
+	if walker.timer < 0.0:
+		walker.visual.hail(false)
+		walker.state = STROLL
+		walker.timer = _rng.randf_range(18.0,60.0)
+
+func _passes(car: Dictionary, spot: Vector2) -> bool:
+	# Only a driver whose own way leads past this kerb can stop here.
+	var line: LanePath = car.get("line")
+	if line == null:
+		return false
+	var along := line.progress(spot,float(car["s"])+spot.distance_to(car["position"]),16.0)
+	return along > float(car["s"])+5.0 and line.at(along).distance_to(spot) < 6.0
+
+func _board(walker: Walker) -> Vector2:
+	var car := walker.ride
+	if walker.timer < 0.0 or not car.has("call"):
+		_let_go(walker)
+		walker.state = LINKING
+		walker.next = walker.path
+		walker.next_toward_b = walker.toward_b
+		walker.goal = Geometry2D.get_closest_point_to_segment(walker.at,walker.path["a"],walker.path["b"])
+		return Vector2.ZERO
+	var forward := Vector2.from_angle(float(car["yaw"]))
+	# Climb in from the kerb side, by the passenger seat.
+	var door: Vector2 = car["position"]+forward.orthogonal()*0.98-forward*0.45
+	if walker.at.distance_to(door) < 0.55:
+		car["fare"] = true
+		_retire(walker)
+		return Vector2.ZERO
+	return walker.at.direction_to(door)*1.25
+
+func _let_go(walker: Walker) -> void:
+	if not walker.ride.is_empty():
+		walker.ride.erase("call")
+		walker.ride.erase("call_ready")
+	walker.ride = {}
+	walker.visual.hail(false)
 
 func _steer(walker: Walker, wish: Vector2) -> Vector2:
 	# Look a couple of seconds ahead and drift aside early instead of bouncing off at the last moment.

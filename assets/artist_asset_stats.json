@@ -7,7 +7,7 @@
       1.708,
       2.654
     ],
-    "bytes": 1698164
+    "bytes": 2299180
   },
   "vehicles/cng_traffic.glb": {
     "triangles": 2499,
@@ -17,7 +17,7 @@
       1.708,
       2.655
     ],
-    "bytes": 249636
+    "bytes": 324408
   },
   "vehicles/bus.glb": {
     "triangles": 6094,
@@ -27,7 +27,7 @@
       3.745,
       8.7
     ],
-    "bytes": 329616
+    "bytes": 463172
   },
   "vehicles/dump_truck.glb": {
     "triangles": 16603,
@@ -37,7 +37,7 @@
       3.31,
       7.423
     ],
-    "bytes": 1817332
+    "bytes": 2588296
   },
   "people/passenger_01.glb": {
     "triangles": 2199,

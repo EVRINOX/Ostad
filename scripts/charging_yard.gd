@@ -6,6 +6,7 @@ const POOL: int = 12
 var traffic: TrafficAI
 var cars: Array[Dictionary] = []
 var _bodies: Array[Node3D] = []
+var _rigs: Array[WheelRig] = []
 var _solids: Array[AnimatableBody3D] = []
 var _known: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
@@ -17,6 +18,7 @@ func _ready() -> void:
 		add_child(body)
 		body.hide()
 		_bodies.append(body)
+		_rigs.append(WheelRig.of(body))
 		var solid := AnimatableBody3D.new()
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -142,6 +144,7 @@ func _step(car: Dictionary, delta: float) -> bool:
 		car["speed"] = 0.0
 		return true
 	car["position"] = step
+	car["rolled"] = float(car.get("rolled",0.0))+at.distance_to(step)*(-1.0 if car["reverse"] else 1.0)
 	car["yaw"] = yaw if to.length() > 1.0 or car["state"] != "enter" else lerp_angle(yaw,(-car["station"]["facing"]).angle(),minf(1.0,delta*3.0))
 	car["speed"] = pace
 	return heading != Vector2.ZERO
@@ -192,4 +195,6 @@ func _render() -> void:
 		var ground := traffic.stream.surface_near(at,traffic.stream.terrain.height_at(at))
 		var pose := Transform3D(Basis.looking_at(Vector3(forward.x,0,forward.y)),Vector3(at.x,ground,at.y))
 		_bodies[i].transform = pose
+		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < 2000.0)
+		_rigs[i].turn(float(cars[i].get("rolled",0.0)),0.0)
 		_solids[i].transform = Transform3D(pose.basis,pose.origin+Vector3.UP*0.9)

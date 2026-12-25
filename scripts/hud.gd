@@ -66,6 +66,7 @@ var _garage_label: Label
 var _vehicle_rows: Array[Button] = []
 var _confirm: ConfirmationDialog
 var _horn: TouchScreenButton
+var light_button: TouchScreenButton
 var garage_button: Button
 var recovery_fee: int = 0
 var riders_waiting: int = 0
@@ -175,6 +176,7 @@ func _ready() -> void:
 		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
 	_horn = _touch(&"horn","horn")
 	_horn.pressed.connect(func(): horn_requested.emit())
+	light_button = _touch(&"lights","lights")
 	_build_inventory()
 	_build_settings()
 	_overview = CityOverview.new()
@@ -413,6 +415,10 @@ func _label_time() -> void:
 	_time_button.text = "Time: "+("Runs by itself" if _time_choice < 0 else "Always "+DayCycle.NAMES[_time_choice].to_lower())
 	_season_button.text = "Season: "+("Winter" if _season == 1 else "Summer")
 
+func show_lights(on: bool) -> void:
+	light_button.texture_normal = _icon("lights_on" if on else "lights")
+	light_button.texture_pressed = _icon("lights_on_pressed" if on else "lights_pressed")
+
 func show_clock(text: String) -> void:
 	_clock.text = text
 
@@ -466,10 +472,12 @@ func _modal_state() -> void:
 	for control in controls:
 		control.visible = not open
 	_horn.visible = not open
+	light_button.visible = not open
 	for action in DRIVE_ACTIONS:
 		# Clear driving actions on both open and close.
 		Input.action_release(action)
 	Input.action_release("horn")
+	Input.action_release("lights")
 	action_button.visible = false
 	garage_button.visible = false
 	rider_button.visible = false
@@ -530,6 +538,8 @@ func _layout_controls() -> void:
 		controls[i].position = positions[i]
 	_horn.position = Vector2(size.x-248,size.y-248)
 	_horn.scale = Vector2(0.82,0.82)
+	light_button.position = Vector2(size.x-248,size.y-346)
+	light_button.scale = Vector2(0.82,0.82)
 	_garage.position = Vector2(18,92)
 	_settings.position = Vector2(size.x-335,92)
 

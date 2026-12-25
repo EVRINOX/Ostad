@@ -3,11 +3,19 @@ extends CharacterBody3D
 
 signal impact(severity: float, collider: Object)
 signal jolted(speed: float)
+signal lights_changed(on: bool)
+# Lamps come on by themselves at dusk and go off at sunrise; the switch overrides until the next change.
+var lights_on: bool = false
+var _dark: float = 0.0
+var _headlamp: SpotLight3D
+var _lenses: Array[MeshInstance3D] = []
 var _bump_lift: float = 0.0
 var _heave: float = 0.0
 var _heave_rate: float = 0.0
 var bump_height: Callable
 var _cab: Node3D
+var _wheels: WheelRig
+var _rolled: float = 0.0
 var condition: float = 100.0
 var _impact_cooldown: float = 0.0
 var _impact_shake: float = 0.0
@@ -46,6 +54,7 @@ func _ready() -> void:
 	$SpringArm3D.add_excluded_object(get_rid())
 	_contact_shadow = MeshInstance3D.new()
 	add_child(_contact_shadow)
+	_build_lamps()
 	configure_vehicle(vehicle_id)
 	audio = VehicleAudio.new()
 	add_child(audio)
@@ -63,7 +72,11 @@ func _physics_process(delta: float) -> void:
 			audio.effect("horn")
 		if brake and not _braking and absf(speed_mps)>4.0 and not input_locked:
 			audio.effect("brake")
-	_braking = brake
+	if Input.is_action_just_pressed("lights") and not input_locked:
+		set_lights(not lights_on)
+	if brake != _braking:
+		_braking = brake
+		_show_lamps()
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
@@ -122,6 +135,9 @@ func _physics_process(delta: float) -> void:
 	distance_m += traveled
 	if is_on_wall():
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
+	_rolled = fposmod(_rolled+traveled*signf(speed_mps),1000.0)
+	if _wheels != null:
+		_wheels.turn(_rolled,-_steering)
 	_update_camera_motion(delta,yaw_rate)
 
 func _top_speed() -> float:
@@ -210,10 +226,12 @@ func configure_vehicle(id: String) -> bool:
 		$Model.remove_child(child)
 		child.queue_free()
 	$Model.add_child(instance)
+	_wheels = WheelRig.of(instance)
 	$Model.position.y = -ROOT_HEIGHT
 	var size: Vector3 = profile["size"]
 	_wheelbase = size.z*0.65
 	_track = size.x*0.8
+	_place_lamps(profile)
 	$Model.rotation = Vector3.ZERO
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size.x*1.7,size.z*1.25)
@@ -248,6 +266,65 @@ func configure_vehicle(id: String) -> bool:
 	reset_drive()
 	return true
 
+
+func _build_lamps() -> void:
+	_headlamp = SpotLight3D.new()
+	_headlamp.spot_range = 48.0
+	_headlamp.spot_angle = 30.0
+	_headlamp.spot_attenuation = 0.55
+	_headlamp.light_color = Color("#ffedc8")
+	_headlamp.rotation_degrees.x = -4.5
+	$Model.add_sibling(_headlamp)
+	for i in 4:
+		# Two lenses in front, two behind.
+		var lens := MeshInstance3D.new()
+		var disc := QuadMesh.new()
+		disc.size = Vector2(0.46,0.46) if i < 2 else Vector2(0.34,0.34)
+		lens.mesh = disc
+		var shine := ShaderMaterial.new()
+		shine.shader = preload("res://assets/glow.gdshader")
+		shine.set_shader_parameter("least",0.55)
+		lens.material_override = shine
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		$Model.add_sibling(lens)
+		_lenses.append(lens)
+
+func _place_lamps(profile: Dictionary) -> void:
+	for i in 4:
+		var at: Vector3 = profile["front"] if i < 2 else profile["rear"]
+		_lenses[i].position = Vector3(at.x*(1.0 if i%2 == 0 else -1.0),at.y-ROOT_HEIGHT,at.z+(-0.03 if i < 2 else 0.03))
+		_lenses[i].rotation.y = PI if i < 2 else 0.0
+	var front: Vector3 = profile["front"]
+	_headlamp.position = Vector3(0,front.y-ROOT_HEIGHT+0.25,front.z-0.55)
+	_show_lamps()
+
+func set_dark(value: float) -> void:
+	var was := _dark > 0.16
+	_dark = value
+	if was != (value > 0.16):
+		set_lights(value > 0.16)
+	else:
+		_show_lamps()
+
+func set_lights(on: bool) -> void:
+	var changed := on != lights_on
+	lights_on = on
+	_show_lamps()
+	if changed:
+		lights_changed.emit(on)
+
+func _show_lamps() -> void:
+	if _headlamp == null:
+		return
+	_headlamp.visible = lights_on
+	_headlamp.light_energy = lerpf(1.2,13.0,_dark)
+	for i in 4:
+		var lens := _lenses[i]
+		var stop: bool = i >= 2 and _braking and power_available
+		lens.visible = lights_on or stop
+		var shine := lens.material_override as ShaderMaterial
+		shine.set_shader_parameter("strength",1.7 if i < 2 else (1.9 if stop else 0.8))
+		shine.set_shader_parameter("tone",Color("#ffe6b8") if i < 2 else Color(0.95,0.05,0.02))
 
 func toggle_camera() -> void:
 	_camera_mode = (_camera_mode+1)%3
