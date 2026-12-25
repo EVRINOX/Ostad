@@ -13,6 +13,9 @@ var smoothing: int = 0
 var _level := PackedFloat32Array()
 var _patches := FastNoiseLite.new()
 
+func _init() -> void:
+	_patches.frequency = 0.011
+
 func open(path: String) -> bool:
 	water_rows.clear()
 	_level.clear()
@@ -114,7 +117,11 @@ func is_water(xz: Vector2) -> bool:
 	return cell.x >= 0 and cell.x < width-1 and cell.y >= 0 and cell.y < depth-1 and water_rows[cell.y][cell.x] == "1"
 
 func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false, urban: bool = false) -> ArrayMesh:
-	_patches.frequency = 0.011
+	var prepared := prepare_surface(tile_origin,size,water_only,urban)
+	return prepared.commit() if prepared != null else null
+
+# SurfaceTool owns only data until commit. Each streaming job builds its own.
+func prepare_surface(tile_origin: Vector2, size: float, water_only: bool = false, urban: bool = false) -> SurfaceTool:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = ceili(size/step_m)
@@ -141,4 +148,4 @@ func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false, urb
 		return null
 	surface.generate_normals()
 	surface.index()
-	return surface.commit()
+	return surface

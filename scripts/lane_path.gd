@@ -32,10 +32,11 @@ static func build(legs: Array, trim: float) -> LanePath:
 		var goal: float = leg["goal"]
 		var hold: float = float(leg.get("hold",0.0))
 		var room := maxf(0.0,float(edge["length"])-hold)
-		var need := absf(goal-side)/DRIFT
+		var drift: float = leg.get("drift",DRIFT)
+		var need := absf(goal-side)/drift
 		if hold > 0.5 and need > 0.5:
 			_push(raw,Vector2(edge["a"])+way*hold+normal*side,way)
-		var out := move_toward(side,goal,room*DRIFT)
+		var out := move_toward(side,goal,room*drift)
 		if need > 0.5 and need < room-1.0:
 			_push(raw,Vector2(edge["a"])+way*(hold+need)+normal*goal,way)
 		var corner: Vector2 = Vector2(edge["b"])+normal*out

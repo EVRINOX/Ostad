@@ -21,6 +21,7 @@ const DISTANT: float = 55.0
 const DISTANT_TICKS: int = 6
 
 class Walker:
+	var nearby: Array = []
 	var visual: PassengerVisual
 	var solid: CollisionShape3D
 	var live: bool = false
@@ -352,7 +353,8 @@ func _step(walker: Walker, step_time: float, delta: float, all_vehicles: Array) 
 				return
 	# Step out of the way of anything about to run through this spot.
 	var urgent: bool = false
-	var vehicles: Array = []
+	var vehicles := walker.nearby
+	vehicles.clear()
 	for vehicle: Dictionary in all_vehicles:
 		if walker.at.distance_squared_to(vehicle["at"]) < 900.0:
 			vehicles.append(vehicle)
@@ -437,7 +439,7 @@ func _free_ride(walker: Walker, vehicles: Array) -> Dictionary:
 		var car: Dictionary = vehicle.get("car",{})
 		if car.is_empty() or not car["kind"] in ["rickshaw","cng"] or not car.has("line") or bool(car.get("fare",false)):
 			continue
-		if car.has("call") and not is_same(car,walker.ride):
+		if car.has("back_left") or (car.has("call") and not is_same(car,walker.ride)):
 			continue
 		var offset: Vector2 = walker.at-vehicle["at"]
 		var forward: Vector2 = vehicle["forward"]

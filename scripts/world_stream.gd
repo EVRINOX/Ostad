@@ -5,7 +5,9 @@ signal tiles_changed
 
 class TileJob:
 	var tile: Vector2i
-	# Neighbours still to be read: only their roads are kept.
+	var detail_keys: Array = []
+	var detail_cursor := 0
+	# Neighbours still to be read.
 	var missing: Array[Vector2i] = []
 	var read: Array = []
 	var data: Dictionary = {}
@@ -17,6 +19,8 @@ class TileJob:
 	var solids: SolidIndex
 	var walkways: Array[Dictionary] = []
 	var chunk: Node3D
+	var land: SurfaceTool
+	var water: SurfaceTool
 
 const VIEW_RADIUS: int = 1
 var chunk_size: float = 500.0
@@ -37,6 +41,7 @@ var _clearance_index: Dictionary = {}
 var controls: StreetControls
 var _city_details: CityDetails
 var _city_mode: bool = false
+var _clip_pilot := false
 var _rail_mat: StandardMaterial3D = Geometry.material(Color.WHITE,0.82)
 var _scenery: StreetScenery
 var _water_material: StandardMaterial3D = Geometry.material(Color("#547d80"),0.35)
@@ -71,6 +76,12 @@ var _rail_steel: StandardMaterial3D = _tinted(preload("res://assets/textures/bal
 var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
 # Road segments are indexed one ring beyond the visible tiles so geometry matches across seams.
 var _ring: Dictionary = {}
+# Hand parsed outer tiles to workers once. Only the main thread owns this cache.
+var _prefetched: Dictionary = {}
+var road_revision := 0
+var _road_list: Array[Dictionary] = []
+var _listed_revision := -1
+var station_revision := 0
 var _network := RoadNetwork.new()
 var _islands: Dictionary = {}
 var _queue: Array[Vector2i] = []
@@ -187,6 +198,9 @@ func open_region(directory: String) -> bool:
 	_rails.clear()
 	_islands.clear()
 	_ring.clear()
+	_prefetched.clear()
+	road_revision += 1
+	station_revision += 1
 	_network.clear()
 	_queue.clear()
 	_solids.clear()
@@ -208,6 +222,7 @@ func open_region(directory: String) -> bool:
 		_scenery.reset()
 	_available.clear()
 	chunk_size = size
+	_clip_pilot = not parsed.has("packed_tiles") and FileAccess.file_exists(directory.path_join("jobs.json"))
 	_directory = directory
 	if parsed.get("packed_tiles") is String:
 		var index: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(parsed["packed_tiles"])))
@@ -289,11 +304,14 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			remove_child(_loaded[tile])
 			_loaded[tile].queue_free()
 			_loaded.erase(tile)
+			road_revision += 1
+			station_revision += 1
 			for store: Dictionary in [_bridges,_road_cache,_footprints,_pois,_rails,_islands,_solids,_walkways,_bumps,_dumps,_stations,_slim_posts]:
 				store.erase(tile)
 	for tile: Vector2i in _ring.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
 			_ring.erase(tile)
+			_prefetched.erase(tile)
 			_network.remove_tile(tile)
 	_queue.clear()
 	for tile: Vector2i in wanted:
@@ -337,6 +355,8 @@ func _build_all() -> void:
 	_queue.clear()
 	if jobs.is_empty():
 		return
+	for job in jobs:
+		_take_data(job)
 	for tile: Vector2i in _ring:
 		_network.miter(tile)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int): _work_out(jobs[i]),jobs.size(),-1,true))
@@ -352,14 +372,21 @@ func _build_all() -> void:
 
 func _work_out(job: TileJob) -> void:
 	# Runs on a worker thread: reads shared state, writes only to the job.
-	var parsed: Variant = _read_tile(job.tile) if _exists(job.tile) else null
-	job.data = parsed if parsed is Dictionary else {}
+	if job.data.is_empty() and _exists(job.tile):
+		var parsed: Variant = _read_tile(job.tile)
+		if parsed is Dictionary:
+			job.data = parsed
 	job.solids = SolidIndex.new()
 	if not job.data.get("roads") is Array:
 		return
 	_apply_decks(job.tile,job.data["roads"])
 	_list_roads(job)
 	_mesh_streets(job)
+	if terrain.available():
+		var origin := Vector2(job.tile)*chunk_size
+		job.land = terrain.prepare_surface(origin,chunk_size,false,_city_mode)
+		if not terrain.water_rows.is_empty():
+			job.water = terrain.prepare_surface(origin,chunk_size,true)
 	var buildings: Variant = job.data.get("buildings")
 	_mesh_buildings(job,_clear_buildings(job.tile,buildings) if buildings is Array else [])
 	job.data.erase("buildings")
@@ -382,7 +409,7 @@ func _process(_delta: float) -> void:
 	if _raising != null:
 		_raise_buildings()
 	elif _trimming != null:
-		_trim_buildings()
+		_trim_buildings(true)
 	elif _job_id >= 0:
 		if WorkerThreadPool.is_task_completed(_job_id):
 			_collect_job()
@@ -429,6 +456,7 @@ func _start_job(tile: Vector2i) -> void:
 			for near in job.missing:
 				job.read.append(_read_roads(near)))
 		return
+	_take_data(job)
 	_job_id = WorkerThreadPool.add_task(func():
 		for near in _neighbourhood(tile):
 			_network.miter(near)
@@ -446,12 +474,17 @@ func _load_data(tile: Vector2i) -> void:
 	if not _ring.has(tile) and _exists(tile):
 		_index_roads(tile,_read_roads(tile))
 
-func _read_roads(tile: Vector2i) -> Array:
+func _take_data(job: TileJob) -> void:
+	if _prefetched.has(job.tile):
+		job.data = _prefetched[job.tile]
+		_prefetched.erase(job.tile)
+
+func _read_roads(tile: Vector2i) -> Dictionary:
 	var data: Variant = _read_tile(tile)
 	if not data is Dictionary or not data.get("roads") is Array:
-		return []
+		return {}
 	_apply_decks(tile,data["roads"])
-	return data["roads"]
+	return data
 
 func _apply_decks(tile: Vector2i, items: Array) -> void:
 	# One continuous profile per flyover; see tools/build_deck_heights.py.
@@ -459,7 +492,12 @@ func _apply_decks(tile: Vector2i, items: Array) -> void:
 	for index: String in heights:
 		items[int(index)]["deck_offset"] = heights[index]
 
-func _index_roads(tile: Vector2i, items: Array) -> void:
+func _index_roads(tile: Vector2i, data: Dictionary) -> void:
+	# Bound retained JSON to a few incoming rows even on large maps.
+	if _prefetched.size() >= 12:
+		_prefetched.erase(_prefetched.keys()[0])
+	_prefetched[tile] = data
+	var items: Array = data.get("roads",[])
 	_ring[tile] = true
 	_network.add_tile(tile,items,Vector2(tile)*chunk_size)
 
@@ -523,7 +561,52 @@ func _read_tile(tile: Vector2i) -> Variant:
 	var path := _directory.path_join(_filename(tile))
 	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
 
+# Small, unpacked maps have no offline clearance shards. Apply the same
+# square road caps and verge as build_road_clearance.py on the worker.
+func _clear_unpacked(tile: Vector2i, buildings: Array) -> Array:
+	var origin := Vector2(tile)*chunk_size
+	var result: Array = []
+	for building: Dictionary in buildings:
+		var polygon := PackedVector2Array()
+		var roads: Dictionary = {}
+		for pair in building.get("footprint",[]):
+			if not pair is Array or pair.size() != 2:
+				continue
+			var p := Vector2(pair[0],pair[1])
+			polygon.append(p)
+			for road: RoadNetwork.Road in _network.near(p+origin):
+				if road.bridge and minf(road.lift.x,road.lift.y) >= 4.5:
+					continue
+				if Geometry2D.get_closest_point_to_segment(p+origin,road.a,road.b).distance_to(p+origin) < road.half+0.25:
+					roads[road] = true
+		if roads.is_empty() or polygon.size() < 3:
+			result.append(building)
+			continue
+		var parts := [polygon]
+		for road: RoadNetwork.Road in roads:
+			var along := road.dir*(road.half+0.25)
+			var side := along.orthogonal()
+			var a := road.a-origin-along
+			var b := road.b-origin+along
+			var cut := PackedVector2Array([a-side,a+side,b+side,b-side])
+			var next: Array = []
+			for part: PackedVector2Array in parts:
+				next.append_array(Geometry2D.clip_polygons(part,cut))
+			parts = next
+		for part: PackedVector2Array in parts:
+			if BuildingMesher.area_of(part) < maxf(3.0,BuildingMesher.area_of(polygon)*0.06):
+				continue
+			var row := building.duplicate()
+			var ring: Array = []
+			for point in part:
+				ring.append([point.x,point.y])
+			row["footprint"] = ring
+			result.append(row)
+	return result
+
 func _clear_buildings(tile: Vector2i, buildings: Array) -> Array:
+	if _clip_pilot:
+		return _clear_unpacked(tile,buildings)
 	if not _clearance_index.has(tile):
 		return buildings
 	var entry: PackedInt32Array = _clearance_index[tile]
@@ -580,6 +663,7 @@ func _lay_streets(job: TileJob) -> void:
 	var tile_origin := Vector2(tile)*chunk_size
 	_bridges[tile] = job.bridges
 	_road_cache[tile] = job.roads
+	road_revision += 1
 	_pois[tile] = job.pois
 	_rails[tile] = []
 	var chunk := Node3D.new()
@@ -587,15 +671,15 @@ func _lay_streets(job: TileJob) -> void:
 	if terrain.available():
 		var ground := MeshInstance3D.new()
 		ground.name = "Terrain"
-		ground.mesh = terrain.build_mesh(tile_origin,chunk_size,false,_city_mode)
+		ground.mesh = job.land.commit() if job.land != null else null
 		ground.material_override = _ground_material
 		ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if ground.mesh != null:
 			chunk.add_child(ground)
 		else:
 			ground.free()
-		if not terrain.water_rows.is_empty():
-			var water_mesh: ArrayMesh = terrain.build_mesh(tile_origin,chunk_size,true)
+		if job.water != null:
+			var water_mesh: ArrayMesh = job.water.commit()
 			if water_mesh != null:
 				var water := MeshInstance3D.new()
 				water.name = "Water"
@@ -717,6 +801,9 @@ func _raise_buildings() -> void:
 	var job := _raising
 	_raising = null
 	_trimming = job
+	job.detail_keys = job.blocks.fine.keys()
+	# A wall is solid as soon as it appears, even when balconies span several frames.
+	_add_barrier(job.chunk,"BuildingBarrier",job.blocks.barrier)
 	var tile := job.tile
 	var chunk := job.chunk
 	var blocks := job.blocks
@@ -724,6 +811,7 @@ func _raise_buildings() -> void:
 	_walkways[tile] = job.walkways
 	_footprints[tile] = blocks.footprints
 	_stations[tile] = blocks.stations
+	station_revision += 1
 	_slim_posts[tile] = blocks.posts+job.streets.posts
 	if not job.streets.heap.empty():
 		var heaps := ArrayMesh.new()
@@ -754,13 +842,15 @@ func _raise_buildings() -> void:
 	node.mesh = mesh
 	chunk.add_child(node)
 
-func _trim_buildings() -> void:
+func _trim_buildings(spread: bool = false) -> void:
 	if _trimming == null:
 		return
 	var chunk := _trimming.chunk
 	var blocks := _trimming.blocks
-	_trimming = null
-	for key: Vector2i in blocks.fine:
+	var deadline := Time.get_ticks_usec()+1500
+	while _trimming.detail_cursor < _trimming.detail_keys.size():
+		var key: Vector2i = _trimming.detail_keys[_trimming.detail_cursor]
+		_trimming.detail_cursor += 1
 		var pieces: Array = blocks.fine[key]
 		var small := ArrayMesh.new()
 		pieces[0].commit(small,_plain)
@@ -776,7 +866,9 @@ func _trim_buildings() -> void:
 		block.visibility_range_end = 120.0
 		block.visibility_range_end_margin = 8.0
 		chunk.add_child(block)
-	_add_barrier(chunk,"BuildingBarrier",blocks.barrier)
+		if spread and Time.get_ticks_usec() >= deadline:
+			return
+	_trimming = null
 
 func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
 	# Illustrative buildings on frontage that OpenStreetMap leaves empty; see tools/build_infill.py.
@@ -893,7 +985,7 @@ func surface_height(xz: Vector2) -> float:
 	return ground+lift+0.16 if terrain.available() or nearest < INF else ground
 
 
-func surface_near(xz: Vector2, level: float) -> float:
+func surface_near(xz: Vector2, level: float = INF) -> float:
 	# Roads can pass over each other. Take the highest surface a wheel could roll onto from the current
 	# level, so ramps are climbed; if none is that close, stay with the nearest one.
 	# Where a ramp peels away from a surface road, the centre line the vehicle is closest to decides.
@@ -905,6 +997,8 @@ func surface_near(xz: Vector2, level: float) -> float:
 			if away < road.half:
 				surface_road = minf(surface_road,away)
 	var ground: float = terrain.height_at(xz)
+	if level == INF:
+		level = ground
 	var best: float = ground+0.16 if terrain.available() or not _bridges.get(Vector2i((xz/chunk_size).floor()),[]).is_empty() else ground
 	var cell := Vector2i((xz/chunk_size).floor())
 	for tile in _neighbourhood(cell):
@@ -947,11 +1041,12 @@ func can_drive_at(xz: Vector2) -> bool:
 	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5
 
 func active_roads() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for roads: Array in _road_cache.values():
-		for road: Dictionary in roads:
-			result.append(road)
-	return result
+	if _listed_revision != road_revision:
+		_road_list = []
+		for roads: Array in _road_cache.values():
+			_road_list.append_array(roads)
+		_listed_revision = road_revision
+	return _road_list
 
 func _add_piers(streets: StreetMesher, tile: Vector2i) -> void:
 	# Columns every thirty metres of flyover, never in a lane below; the crosshead reaches back under the deck.

@@ -79,10 +79,10 @@ static func fair_fare(distance_m: float, rate: float) -> int:
 func refresh(point: Vector2, forward: Vector2) -> void:
 	# Drop riders left far behind and find new ones ahead of the vehicle.
 	riders = riders.filter(func(rider: Rider): return rider.at.distance_to(point) < 1500.0)
+	var options := router.stands_near(point+forward*330.0,620.0) if riders.size() < MAX_RIDERS else PackedInt32Array()
 	var attempts: int = 0
 	while riders.size() < MAX_RIDERS and attempts < 14:
 		attempts += 1
-		var options := router.stands_near(point+forward*330.0,620.0)
 		if options.is_empty():
 			break
 		var rider := _new_rider(options[_rng.randi_range(0,options.size()-1)],point)

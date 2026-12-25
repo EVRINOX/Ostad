@@ -15,6 +15,7 @@ var automatic: bool = OS.has_feature("mobile")
 var step: int = 0
 var _low: bool = false
 var _time: float = 0.0
+var _slow_frames := 0
 var _frames: int = 0
 var _good: float = 0.0
 # After a step back up fails, wait longer before trying again.
@@ -25,6 +26,7 @@ func begin(low: bool) -> void:
 	_low = low
 	_time = -1.0
 	_frames = 0
+	_slow_frames = 0
 	_good = 0.0
 	_patience = 12.0
 	_climbed = false
@@ -46,8 +48,13 @@ func _process(delta: float) -> void:
 	if _time <= 0.0:
 		return
 	_frames += 1
+	if delta > SLOW:
+		_slow_frames += 1
 	if _time >= WINDOW:
-		judge(_time/_frames)
+		# A few CPU stalls while loading a block cannot justify lowering resolution.
+		var mean := _time/_frames
+		judge(SLOW if mean > SLOW and _slow_frames*4 < _frames else mean)
+		_slow_frames = 0
 		_time = 0.0
 		_frames = 0
 

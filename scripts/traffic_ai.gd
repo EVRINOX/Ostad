@@ -26,7 +26,7 @@ const LAMPS := {
 	"city_bus":[Vector3(0.78,0.95,4.62),Vector3(0.94,0.92,4.66)],"bus":[Vector3(0.80,0.95,4.38),Vector3(0.96,0.92,4.42)],"truck":[Vector3(0.83,0.99,3.70),Vector3(0.90,0.74,3.70)]}
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
-const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",26,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",13,6.0],["bus",3,8.5],["truck",4,6.0],["ambulance",1,4.9]]
+const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",4,6.0],["ambulance",1,4.9]]
 const MAX_TRUCKS: int = 3
 # Wheelbase, tightest rear-axle radius, corner size, cruising share of the road's speed, pull-away and braking (m/s2).
 const DRIVE := {
@@ -263,10 +263,11 @@ func _refill() -> void:
 	var wanted := roundi(limit*crowding)
 	if player == null or cars.size() >= wanted:
 		return
+	var center := _player_xz()
 	var candidates: Array = []
 	var main_roads: Array = []
 	for edge in edges.values():
-		if float(edge["width"]) >= 3.5 and Geometry2D.get_closest_point_to_segment(_player_xz(),edge["a"],edge["b"]).distance_to(_player_xz())<SPAWN_MAX:
+		if float(edge["width"]) >= 3.5 and Geometry2D.get_closest_point_to_segment(center,edge["a"],edge["b"]).distance_to(center)<SPAWN_MAX:
 			candidates.append(edge)
 			if edge["busy"]:
 				main_roads.append(edge)
@@ -331,12 +332,19 @@ func _crowding(point: Vector2, forward: Vector2, kind: String, other: Dictionary
 	var mine: Vector3 = SIZES[kind]
 	var its: Vector3 = SIZES[other["kind"]]
 	var reach: float = mine.x*0.5+its.x*0.5+0.16
+	var center: Vector2 = other["position"]
+	# A bounding circle rejects distant pairs before testing individual discs.
+	var extent := (mine.z+its.z)*0.5+0.16
+	if point.distance_squared_to(center) > extent*extent:
+		return -INF
 	var other_forward := _heading(other)
-	var deepest: float = -INF
+	var row := _discs(its)
+	var closest := INF
 	for a in _discs(mine):
-		for b in _discs(its):
-			deepest = maxf(deepest,reach-(point+forward*a).distance_to(Vector2(other["position"])+other_forward*b))
-	return deepest
+		var sample := point+forward*a
+		for b in row:
+			closest = minf(closest,sample.distance_squared_to(center+other_forward*b))
+	return reach-sqrt(closest)
 
 static func _discs(size: Vector3) -> PackedFloat32Array:
 	if _rows.has(size):
@@ -349,8 +357,50 @@ static func _discs(size: Vector3) -> PackedFloat32Array:
 	_rows[size] = result
 	return result
 
+# A cell is wider than the longest look-ahead plus the length of a bus.
+# The longest query is 38 m. The remaining 10 m covers movement during
+# the 100 ms refresh interval. Positions in the buckets are live references.
+var _cells: Dictionary = {}
+var _neighbours: Dictionary = {}
+
+var _grid_age := 0.0
+var _indexed: Array[Dictionary] = []
+
+func _stale_grid() -> bool:
+	if _grid_age >= 0.1 or _indexed.size() != _all.size():
+		return true
+	for i in _all.size():
+		if not is_same(_indexed[i],_all[i]):
+			return true
+	return false
+
+func _index_traffic() -> void:
+	_grid_age = 0.0
+	_indexed = _all.duplicate()
+	_cells.clear()
+	_neighbours.clear()
+	for car in _all:
+		var cell := Vector2i((Vector2(car["position"])/48.0).floor())
+		if not _cells.has(cell):
+			_cells[cell] = []
+		_cells[cell].append(car)
+
+func _nearby(car: Dictionary) -> Array:
+	if _cells.is_empty():
+		return _all
+	var cell := Vector2i((Vector2(car["position"])/48.0).floor())
+	if not _neighbours.has(cell):
+		var nearby: Array = []
+		for x in range(cell.x-1,cell.x+2):
+			for y in range(cell.y-1,cell.y+2):
+				var key := Vector2i(x,y)
+				if _cells.has(key):
+					nearby.append_array(_cells[key])
+		_neighbours[cell] = nearby
+	return _neighbours[cell]
+
 func _would_hit(car: Dictionary, point: Vector2, forward: Vector2) -> bool:
-	for other in _all:
+	for other in _nearby(car):
 		if is_same(other,car) or point.distance_squared_to(other["position"]) > 110.0:
 			continue
 		var depth := _crowding(point,forward,car["kind"],other)
@@ -363,7 +413,7 @@ func vehicles() -> Array:
 	var result: Array = []
 	for car in cars+yard.cars:
 		var size: Vector3 = SIZES[car["kind"]]
-		result.append({"at":car["position"],"forward":_heading(car),"half":Vector2(size.x,size.z)*0.5,"speed":car["speed"],"car":car})
+		result.append({"at":car["position"],"forward":_heading(car)*(-1.0 if car.has("back_left") else 1.0),"half":Vector2(size.x,size.z)*0.5,"speed":car["speed"],"car":car})
 	if player != null:
 		var forward := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
 		var size: Vector3 = player.body_size()
@@ -492,7 +542,7 @@ func _plan(car: Dictionary) -> void:
 	var guess: float = (line.marks[here-1] if here > 0 else 0.0)+float(car["distance"])-1.0
 	car["s"] = line.progress(rear,guess,14.0)
 
-func _change_lane(car: Dictionary, lane: int) -> void:
+func _change_lane(car: Dictionary, lane: int, pulling_out: bool = false) -> void:
 	# Drift over from a little way ahead; the rest of the route uses the new lane too.
 	if lane != int(car["lane"]):
 		# Lane 0 is the kerb lane, on the left.
@@ -507,8 +557,17 @@ func _change_lane(car: Dictionary, lane: int) -> void:
 		legs = legs.slice(here)
 	legs[0]["side"] = (Vector2(car["position"])-Vector2(car["edge"]["a"])).dot(LanePath.heading(legs[0]).orthogonal())
 	legs[0]["hold"] = float(car["distance"])+2.0
+	legs[0].erase("drift")
+	if pulling_out:
+		# Turn from the rear axle at walking pace. The steering limit still
+		# comes from the wheelbase and minimum radius of this vehicle.
+		legs[0]["hold"] = maxf(0.0,float(car["distance"])-float(DRIVE[car["kind"]][0])*0.5)
+		legs[0]["drift"] = 0.65
+		car["pull_from"] = car["position"]
 	car["legs"] = legs
 	_plan(car)
+
+var _horn_down := false
 
 func _hear_horn() -> void:
 	# The player is on the horn: drivers in front make room, each after his own moment of thinking.
@@ -524,7 +583,7 @@ func _hear_horn() -> void:
 			car["yield_at"] = _tick+18+int(car["uid"])*7%30
 		# Keeps moving over for as long as the horn is heard, then a little longer.
 		car["yield_until"] = _tick+260
-	if _tick%10 == 0 and stream.crowd() != null:
+	if (_tick%10 == 0 or not _horn_down) and stream.crowd() != null:
 		stream.crowd().warn(here,forward)
 
 func _beside(car: Dictionary) -> bool:
@@ -544,8 +603,18 @@ func _give_way(car: Dictionary) -> void:
 			car.erase("aside")
 			_change_lane(car,int(car["lane"]))
 		return
-	if car.has("aside"):
+	if car.has("call_ready") or car.has("back_left") or float(car["impact_pause"]) > 0.0:
 		return
+	if car.has("aside"):
+		# A passing car may have cleared the kerb lane since the first toot.
+		if car.get("retry_yield",false) and _tick >= int(car["retry_at"]):
+			car["retry_at"] = _tick+24
+			var left := int(car["lane"])-1
+			if left >= 0 and left < lanes(car["edge"]) and _lane_free(car,left):
+				_change_lane(car,left,float(car["speed"]) < 0.3)
+				car.erase("retry_yield")
+		return
+	car.erase("retry_yield")
 	car["aside"] = true
 	# Whoever was dawdling at the kerb for a fare moves on.
 	if not car.has("call_ready"):
@@ -556,8 +625,11 @@ func _give_way(car: Dictionary) -> void:
 	var lane := clampi(int(car["lane"]),0,lanes(edge)-1)
 	var oncoming: bool = _heading(car).dot(Vector2(-player.global_basis.z.x,-player.global_basis.z.z)) < 0.0
 	if not oncoming and lane > 0 and _lane_free(car,lane-1):
-		_change_lane(car,lane-1)
+		_change_lane(car,lane-1,float(car["speed"]) < 0.3)
 		return
+	if not oncoming and lane > 0:
+		car["retry_yield"] = true
+		car["retry_at"] = _tick+24
 	_change_lane(car,lane)
 	var here := int(car["leg"])
 	var legs: Array = car["legs"]
@@ -573,13 +645,17 @@ func _lane_free(car: Dictionary, lane: int) -> bool:
 	var edge: Dictionary = car["edge"]
 	var spot := _spot(edge,float(car["distance"]),lane_side(edge,lane))
 	var way := _heading(car)
-	for other in cars:
+	for other in _nearby(car):
 		if is_same(other,car):
 			continue
 		var offset: Vector2 = Vector2(other["position"])-spot
 		var reach: float = (SIZES[car["kind"]].z+SIZES[other["kind"]].z)*0.5
 		var along := offset.dot(way)
-		if absf(offset.dot(way.orthogonal())) < 2.0 and along > -reach-7.0 and along < reach+6.0:
+		var width: float = (SIZES[car["kind"]].x+SIZES[other["kind"]].x)*0.5+0.35
+		var closing := maxf(0.0,float(other["speed"])-float(car["speed"]))
+		if other.has("shift_until") and int(other["shift_until"]) > _tick and is_same(other["edge"],edge) and int(other["lane"]) == lane and absf(along) < reach+7.0:
+			return false
+		if absf(offset.dot(way.orthogonal())) < width and along > -reach-maxf(7.0,closing*1.6) and along < reach+6.0:
 			return false
 	var gap := _player_xz()-spot
 	return absf(gap.dot(way.orthogonal())) > 2.4 or absf(gap.dot(way)) > 11.0
@@ -608,18 +684,18 @@ func _look(car: Dictionary) -> float:
 	# Bodies that could be on the line, as discs: place, radius, speed along my way, owner.
 	var reach := clampf(4.0+speed*1.5+speed*speed/(2.0*braking),6.0,26.0)
 	var discs: Array = []
-	for other in _all:
+	for other in _nearby(car):
 		if is_same(other,car):
 			continue
 		var offset: Vector2 = Vector2(other["position"])-here
-		if offset.length() > reach+12.0 or offset.dot(facing) < -size.z*0.5:
+		if offset.length_squared() > (reach+12.0)*(reach+12.0) or offset.dot(facing) < -size.z*0.5:
 			continue
 		if int(other.get("waits",0)) == int(car["uid"]) and int(car["uid"]) < int(other["uid"]):
 			# We are waiting for each other: the one that came first moves off.
 			continue
 		var its: Vector3 = SIZES[other["kind"]]
 		var its_way := _heading(other)
-		var pace := maxf(0.0,its_way.dot(facing))*float(other["speed"])
+		var pace := 0.0 if other.has("back_left") else maxf(0.0,its_way.dot(facing))*float(other["speed"])
 		for a in _discs(its):
 			discs.append([Vector2(other["position"])+its_way*a,its.x*0.5,pace,int(other.get("uid",0))])
 	var body := player.body_size()
@@ -640,7 +716,8 @@ func _look(car: Dictionary) -> float:
 		while d <= reach and not found:
 			var spot := line.at(nose+d)
 			for disc: Array in discs:
-				if spot.distance_to(disc[0]) < size.x*0.5+float(disc[1])+0.22:
+				var clearance := size.x*0.5+float(disc[1])+0.22
+				if spot.distance_squared_to(disc[0]) < clearance*clearance:
 					var gap := maxf(0.0,d-1.3)
 					var pace: float = disc[2]
 					target = minf(target,sqrt(pace*pace+2.0*braking*gap) if gap > 0.0 else pace*0.7)
@@ -703,9 +780,145 @@ func _coast(car: Dictionary, delta: float) -> void:
 	var wheelbase: float = DRIVE[car["kind"]][0]
 	var yaw: float = car["yaw"]
 	var turned := yaw+speed*float(car["steer"])*delta
-	car["position"] = Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*wheelbase*0.5
+	var proposed := Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*wheelbase*0.5
+	if (int(car["waits"]) != 0 or car.has("contact")) and _would_hit(car,proposed,Vector2.from_angle(turned)):
+		car["speed"] = 0.0
+		car["contact"] = true
+		return
+	car["position"] = proposed
 	car["yaw"] = wrapf(turned,-PI,PI)
 	car["rolled"] = float(car.get("rolled",0.0))+speed*delta
+
+# A short, straight reverse to unwind a blocked turn. Check the whole rear
+# corridor before engaging, then check again as people and vehicles move.
+func _rear_clear(car: Dictionary, metres: float) -> bool:
+	var size: Vector3 = SIZES[car["kind"]]
+	var way := _heading(car)
+	var at: Vector2 = car["position"]
+	if float(car["distance"]) < size.z*0.5+metres+0.4 or way.dot(LanePath.heading(car["legs"][int(car["leg"])])) < 0.97:
+		return false
+	var tail := at-way*(size.z*0.5+metres)
+	if absf(float(car["side"]))+size.x*0.5 > float(car["edge"]["width"])*0.5 or not stream.is_open(tail,size.x*0.5+0.2):
+		return false
+	var gap := _player_xz()-at
+	var radius := player.body_size().length()*0.5
+	if gap.dot(way) < 0.0 and absf(gap.dot(way.orthogonal())) < size.x*0.5+radius and -gap.dot(way) < size.z*0.5+metres+radius+1.0+absf(player.speed_mps):
+		return false
+	var crowd := stream.crowd()
+	if crowd != null:
+		for walker in crowd.walkers:
+			if walker.live and Geometry2D.get_closest_point_to_segment(walker.at,at,tail).distance_to(walker.at) < size.x*0.5+0.85:
+				return false
+	for other in _nearby(car):
+		if is_same(other,car):
+			continue
+		var offset: Vector2 = other["position"]-at
+		if offset.dot(way) >= 0.0:
+			continue
+		var body: Vector3 = SIZES[other["kind"]]
+		if absf(offset.dot(way.orthogonal())) < size.x*0.5+body.length()*0.5+0.3 and -offset.dot(way) < (size.z+body.z)*0.5+metres+0.8+float(other["speed"]):
+			return false
+	return not _would_hit(car,at-way*metres,way)
+
+func _recover(car: Dictionary, elapsed: float) -> void:
+	var stopped := float(car["speed"]) < 0.15 and (int(car["waits"]) != 0 or car.has("contact"))
+	if not stopped or car.has("call") or float(car["impact_pause"]) > 0.0 or float(car["halt"]) < 0.0 or int(car["waits"]) == -2:
+		car["blocked_time"] = 0.0
+		if float(car["speed"]) > 0.3:
+			car.erase("contact")
+		return
+	car["blocked_time"] = float(car.get("blocked_time",0.0))+elapsed
+	if float(car["blocked_time"]) < (0.8 if car.has("aside") else 1.8)+int(car["uid"])%5*0.13 or _tick < int(car.get("retry_move",0)):
+		return
+	car["retry_move"] = _tick+30
+	var at: Vector2 = car["position"]
+	var way := _heading(car)
+	var size: Vector3 = SIZES[car["kind"]]
+	if stream.controls != null and stream.controls.limit_speed(at,way,4.0,size.z*0.5+2.7) < 4.0:
+		return
+	var blocker: Dictionary = {}
+	var nearest := INF
+	for other in _nearby(car):
+		if is_same(other,car):
+			continue
+		var gap: Vector2 = other["position"]-at
+		var ahead := gap.dot(way)
+		var body: Vector3 = SIZES[other["kind"]]
+		var crossing := absf(_heading(other).dot(way)) < 0.75
+		var width := body.z if crossing else body.x
+		if ahead < 0.0 or absf(gap.dot(way.orthogonal())) > (size.x+width)*0.5+0.4:
+			continue
+		var clearance := ahead-(size.z+(body.x if crossing else body.z))*0.5
+		if clearance < nearest:
+			nearest = clearance
+			blocker = other
+	# A stopped player can block a lane too. Use the selected vehicle's
+	# real dimensions, including the rented bus or dump truck.
+	var offset := _player_xz()-at
+	var forward := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
+	var player_size := player.body_size()
+	var across := absf(way.dot(forward)) < 0.75
+	var side := player_size.z if across else player_size.x
+	var front := offset.dot(way)-(size.z+(player_size.x if across else player_size.z))*0.5
+	if offset.dot(way) > 0.0 and front < nearest and absf(offset.dot(way.orthogonal())) < (size.x+side)*0.5+0.4:
+		nearest = front
+		blocker = {"yaw":forward.angle(),"speed":absf(player.speed_mps)}
+	if blocker.is_empty() or nearest > 5.0 or float(blocker["speed"]) > 0.45:
+		return
+	var alignment := way.dot(_heading(blocker))
+	var edge: Dictionary = car["edge"]
+	var lane := int(car["lane"])
+	var escape := -1
+	if car.has("aside") and int(car.get("shift_until",0)) >= _tick and _lane_free(car,lane):
+		escape = lane
+	elif float(edge["length"])-float(car["distance"]) > maxf(12.0,size.z*2.0) and not car.has("aside"):
+		for next: int in [lane+1,lane-1]:
+			if next >= 0 and next < lanes(edge) and _lane_free(car,next):
+				escape = next
+				break
+	# Leave a normal queue alone. At a crossing only one driver backs out.
+	if alignment > 0.75 and escape < 0:
+		return
+	if blocker.has("back_left"):
+		return
+	if alignment <= 0.75 and int(car["uid"]) < int(blocker.get("uid",0)) and blocker.has("legs") and blocker["kind"] not in ["motorbike","rickshaw"] and not blocker.has("backed") and _rear_clear(blocker,1.6):
+		return
+	if escape >= 0 and nearest >= 3.0:
+		_change_lane(car,escape,true)
+		car["retry_move"] = _tick+300
+		return
+	if nearest > 3.0 or car["kind"] in ["motorbike","rickshaw"] or car.has("backed"):
+		return
+	var room := 1.6 if alignment < 0.75 else 2.2
+	if _rear_clear(car,room):
+		car["back_left"] = room
+		car["backed"] = at
+		car["escape"] = escape
+		car["steer"] = 0.0
+
+func _back_up(car: Dictionary, delta: float) -> void:
+	var left: float = car["back_left"]
+	var way := _heading(car)
+	var speed := move_toward(float(car["speed"]),minf(1.1,sqrt(2.0*left)),delta*1.3)
+	var distance := minf(left,speed*delta)
+	if left < 0.01 or float(car["impact_pause"]) > 0.0 or not _rear_clear(car,left):
+		car.erase("back_left")
+		car["speed"] = 0.0
+		car["target"] = 0.0
+		car["retry_move"] = _tick+180
+		var lane := int(car["escape"])
+		if lane >= 0 and _lane_free(car,lane):
+			_change_lane(car,lane,true)
+		return
+	car["speed"] = speed
+	car["position"] = Vector2(car["position"])-way*distance
+	car["rolled"] = float(car.get("rolled",0.0))-distance
+	car["back_left"] = left-distance
+	car["s"] = maxf(0.0,float(car["s"])-distance)
+	var road := LanePath.heading(car["legs"][int(car["leg"])])
+	var offset: Vector2 = car["position"]-car["edge"]["a"]
+	car["distance"] = offset.dot(road)
+	car["side"] = offset.dot(road.orthogonal())
 
 func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bool:
 	# step_time is this tick's movement; delta is the time since the driver last decided anything.
@@ -714,17 +927,31 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	var wheelbase: float = drive[0]
 	var line: LanePath = car["line"]
 	var here: Vector2 = car["position"]
+	if car.has("back_left"):
+		_back_up(car,step_time)
+		return true
+	if car.has("backed") and here.distance_to(car["backed"]) > 6.0:
+		car.erase("backed")
 	car["unseen"] = float(car.get("unseen",0.0))+delta
 	if (_tick+int(car["uid"]))%4 == 0 if delta <= step_time else float(car["unseen"]) > 0.08:
 		car["target"] = _look(car)
 		_indicate(car)
 		if car.has("yield_at"):
 			_give_way(car)
+		_recover(car,float(car["unseen"]))
+		if car.has("back_left"):
+			car["unseen"] = 0.0
+			return true
 		if not car.has("aside"):
 			_consider_overtaking(car,float(car["unseen"]))
 		car["unseen"] = 0.0
 		line = car["line"]
 	var target: float = car["target"]
+	if car.has("pull_from"):
+		if here.distance_to(car["pull_from"]) < 7.0:
+			target = minf(target,2.0)
+		else:
+			car.erase("pull_from")
 	if car.has("call"):
 		car["call_left"] = float(car["call_left"])-delta
 		if float(car["call_left"]) < 0.0:
@@ -759,15 +986,10 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	var middle_way := Vector2.from_angle((yaw+turned)*0.5)
 	rear += middle_way*speed*step_time
 	var step := rear+Vector2.from_angle(turned)*wheelbase*0.5
-	if speed > 0.03 and _would_hit(car,step,Vector2.from_angle(turned)):
-		# Never drive into another body. A knot that does not clear is thinned out of the driver's sight.
+	if speed > 0.0 and _would_hit(car,step,Vector2.from_angle(turned)):
 		car["speed"] = 0.0
-		car["jam"] = float(car.get("jam",0.0))+delta*4.0
-		return float(car["jam"]) < 5.0 or here.distance_to(_player_xz()) < 45.0
-	car["jam"] = maxf(0.0,float(car.get("jam",0.0))-delta)
-	car["still"] = 0.0 if speed > 0.3 else float(car.get("still",0.0))+delta
-	if float(car["still"]) > 40.0 and here.distance_to(_player_xz()) > 60.0:
-		return false
+		car["contact"] = true
+		return true
 	car["speed"] = speed
 	car["position"] = step
 	car["yaw"] = wrapf(turned,-PI,PI)
@@ -829,13 +1051,18 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	_clock += delta
 	_all = cars+yard.cars
-	if player.honking():
+	_grid_age += delta
+	if _stale_grid():
+		_index_traffic()
+	var sounding := player.honking()
+	if sounding:
 		_hear_horn()
+	_horn_down = sounding
 	var retained: Array[Dictionary] = []
 	var here := _player_xz()
 	for car in cars:
 		var away := here.distance_squared_to(car["position"])
-		if away > CLOSE*CLOSE:
+		if away > CLOSE*CLOSE and not car.has("back_left"):
 			var every := FAR_TICKS if away < DISTANT*DISTANT else DISTANT_TICKS
 			if (_tick+int(car["uid"]))%every != 0:
 				_coast(car,delta)
@@ -859,7 +1086,10 @@ func _on_impact(severity: float, collider: Object) -> void:
 		return
 	var car: Variant = _worn[int(collider.get_meta("traffic_slot"))]
 	if car is Dictionary:
-		car["impact_pause"] = 2.0
+		if float(car["impact_pause"]) > 0.0:
+			return
+		car["impact_pause"] = 1.2
+		car["contact"] = true
 		car["speed"] = 0.0
 
 func _seat_cars() -> void:
@@ -905,7 +1135,10 @@ func _render() -> void:
 		# Both axles follow the ground, so vehicles pitch on ramps and over speed breakers.
 		var reach: float = float(DRIVE[kind][0])*0.5
 		# Far vehicles ask for the road height less often and glide between answers.
-		if not car.has("front") or (close and (_tick+slot)%2 == 0) or (_tick+slot)%8 == 0:
+		var due := (close and (_tick+slot)%2 == 0) or (_tick+slot)%8 == 0
+		if not car.has("front") or (due and (point != car["ground_point"] or car["ground_revision"] != stream.road_revision)):
+			car["ground_point"] = point
+			car["ground_revision"] = stream.road_revision
 			car["fore"] = _ground(car,point+direction*reach)
 			car["aft"] = _ground(car,point-direction*reach)
 		var front: float = lerpf(float(car.get("front",car["fore"])),float(car["fore"]),0.45)
@@ -1033,7 +1266,7 @@ func _light_up() -> void:
 	_flashes.visible_instance_count = flash
 
 func _ground(car: Dictionary, point: Vector2) -> float:
-	return stream.surface_height(point) if car["edge"].get("bridge",false) else stream.surface_near(point,stream.terrain.height_at(point))
+	return stream.surface_height(point) if car["edge"].get("bridge",false) else stream.surface_near(point)
 
 func _borrow(kind: String) -> Body:
 	var spare: Array = _spare.get(kind,[])

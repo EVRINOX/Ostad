@@ -338,15 +338,24 @@ func begin(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain:
 		var length: float = a.distance_to(b)
 		if length < 8.0 or Geometry2D.get_closest_point_to_segment(center,a,b).distance_to(center)>180.0:
 			continue
-		var side := (b-a).normalized().orthogonal()
-		for i in maxi(1, floori(length/7.0)):
-			var mid := a.lerp(b,(float(i)+0.5)/maxf(1.0,floorf(length/7.0)))
-			for sign_value in [-1.0,1.0]:
-				var point: Vector2 = mid+side*float(sign_value)*(float(road["width"])*0.5+2.2)
-				if bounds.has_area() and not bounds.has_point(point):
-					continue
-				if not terrain.is_water(point) and point.distance_to(center)<170.0:
-					candidates.append({"point":point,"dist":point.distance_to(center),"side":side*float(sign_value),"width":road["width"]})
+		# Road dictionaries live for one tile load. Retain only the fixed samples.
+		if not road.has("verge_samples"):
+			var spots: Array[Dictionary] = []
+			var side := (b-a).normalized().orthogonal()
+			for i in maxi(1, floori(length/7.0)):
+				var mid := a.lerp(b,(float(i)+0.5)/maxf(1.0,floorf(length/7.0)))
+				for sign_value in [-1.0,1.0]:
+					var point: Vector2 = mid+side*float(sign_value)*(float(road["width"])*0.5+2.2)
+					if bounds.has_area() and not bounds.has_point(point):
+						continue
+					if not terrain.is_water(point):
+						spots.append({"point":point,"side":side*float(sign_value),"width":road["width"]})
+			road["verge_samples"] = spots
+		for data: Dictionary in road["verge_samples"]:
+			var distance := center.distance_to(data["point"])
+			if distance < 170.0:
+				data["dist"] = distance
+				candidates.append(data)
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary): return a["dist"] < b["dist"])
 	if not _shelter.visible:
 		for data in candidates:
@@ -586,13 +595,17 @@ func _place_lights(center: Vector2, roads: Array[Dictionary], buildings: Array, 
 		var b: Vector2 = road["b"]
 		if a.distance_to(b) < 5.0 or Geometry2D.get_closest_point_to_segment(center,a,b).distance_to(center) > 170.0:
 			continue
-		var side := (b-a).normalized().orthogonal()
-		var pieces := maxi(1,roundi(a.distance_to(b)/8.0))
-		for i in pieces:
-			for turn: float in [1.0,-1.0]:
-				var point := a.lerp(b,(float(i)+0.5)/pieces)+side*turn*(float(road["width"])*0.5+0.75)
-				if not bounds.has_area() or bounds.has_point(point):
-					options.append([float(absi(hash(Vector2i((point*2.0).round())))%100000),point,-side*turn,false])
+		if not road.has("lamp_samples"):
+			var lamps: Array = []
+			var side := (b-a).normalized().orthogonal()
+			var pieces := maxi(1,roundi(a.distance_to(b)/8.0))
+			for i in pieces:
+				for turn: float in [1.0,-1.0]:
+					var point := a.lerp(b,(float(i)+0.5)/pieces)+side*turn*(float(road["width"])*0.5+0.75)
+					if not bounds.has_area() or bounds.has_point(point):
+						lamps.append([float(absi(hash(Vector2i((point*2.0).round())))%100000),point,-side*turn,false])
+			road["lamp_samples"] = lamps
+		options.append_array(road["lamp_samples"])
 	options.sort_custom(func(p: Array,q: Array): return p[0] < q[0])
 	var chosen: Array = []
 	var cells: Dictionary = {}

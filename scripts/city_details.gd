@@ -89,22 +89,26 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 				if a.distance_to(b)<2.0:
 					continue
 				var wall := Geometry2D.get_closest_point_to_segment(point,a,b)
+				var gap := point.distance_to(wall)
+				if gap >= 15.0 or gap >= best:
+					continue
 				var middle := (a+b)*0.5
 				for road in nearby_roads:
 					var road_point := Geometry2D.get_closest_point_to_segment(wall,road["a"],road["b"])
 					var dist: float = road_point.distance_to(wall)
 					if dist > 28.0 or dist < 1.0:
 						continue
+					var score := gap+dist*0.25
+					if score >= best:
+						continue
 					var normal := (b-a).orthogonal().normalized()
 					if normal.dot(road_point-middle)<0.0:
 						normal = -normal
 					if Geometry2D.is_point_in_polygon(middle+normal*0.5,polygon):
 						continue
-					var score: float = point.distance_to(wall)+dist*0.25
-					if score<best and point.distance_to(wall)<15.0:
-						best=score
-						facade=middle+normal*0.09
-						facing=normal
+					best=score
+					facade=middle+normal*0.09
+					facing=normal
 		if not is_finite(best):
 			continue
 		var text: String = String(poi["bn"]) if not String(poi["bn"]).is_empty() else String(poi["name"])

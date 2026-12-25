@@ -18,7 +18,16 @@ const STOP_SPEED: float = 2.2
 const SAVE_FILE: String = "user://ostad_shift_v1.json"
 var _routes: Array[Dictionary] = []
 var _route_index: int = 0
-var _nav_path := PackedVector2Array()
+var _route_gap := INF
+var _suffix := PackedFloat32Array()
+var _nav_path := PackedVector2Array():
+	set(value):
+		_nav_path = value
+		_suffix.resize(value.size())
+		if not value.is_empty():
+			_suffix[-1] = 0.0
+			for i in range(value.size()-2,-1,-1):
+				_suffix[i] = _suffix[i+1]+value[i].distance_to(value[i+1])
 var _nav_timer: float = 0.0
 var _nav_next := Vector2.ZERO
 var _nav_remaining: float = 0.0
@@ -334,9 +343,8 @@ func _update_route_guidance(destination: Vector3) -> void:
 			closest = d
 			nearest = i
 			projection = p
-	_nav_remaining = closest+projection.distance_to(_nav_path[nearest+1])
-	for i in range(nearest+1,_nav_path.size()-1):
-		_nav_remaining += _nav_path[i].distance_to(_nav_path[i+1])
+	_route_gap = closest
+	_nav_remaining = closest+projection.distance_to(_nav_path[nearest+1])+_suffix[nearest+1]
 	if closest > 18.0:
 		_nav_next = projection
 		return
@@ -622,10 +630,7 @@ func _follow(delta: float, here: Vector2, forward: Vector2, goal: Vector3, node:
 	if _nav_timer <= 0.0:
 		_nav_timer = 0.25
 		_update_route_guidance(goal)
-		var gap := INF
-		for i in _nav_path.size()-1:
-			gap = minf(gap,Geometry2D.get_closest_point_to_segment(here,_nav_path[i],_nav_path[i+1]).distance_to(here))
-		_off_route = _off_route+0.25 if gap > 22.0 and _nav_path.size() > 1 else 0.0
+		_off_route = _off_route+0.25 if _route_gap > 22.0 and _nav_path.size() > 1 else 0.0
 
 func _finish_trip() -> void:
 	var trip := dispatch.trip

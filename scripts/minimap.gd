@@ -5,6 +5,10 @@ const MAP_SCALE: float = 0.55
 const INSET: float = 8.0
 var _path := PackedVector2Array()
 var others := PackedVector2Array()
+var _near: Array[Dictionary] = []
+var _revision := -1
+var _anchor := Vector2.INF
+var _radius := 0.0
 var _roads: Array[Dictionary] = []
 var _center := Vector2.ZERO
 var _heading: float = 0.0
@@ -26,7 +30,16 @@ func update_map(stream: WorldStream, player: DriverVehicle, target: Vector3, has
 	_path = path
 	_roads.clear()
 	var range_m: float = maxf(size.x,size.y)/MAP_SCALE*0.75
-	for road in stream.active_roads():
+	# The extra ring covers the full distance we can move before rebuilding.
+	if _revision != stream.road_revision or _radius != range_m or _anchor.distance_to(_center) > 45.0:
+		_anchor = _center
+		_radius = range_m
+		_revision = stream.road_revision
+		_near.clear()
+		for road in stream.active_roads():
+			if Geometry2D.get_closest_point_to_segment(_center,road["a"],road["b"]).distance_to(_center) <= range_m+45.0:
+				_near.append(road)
+	for road in _near:
 		if Geometry2D.get_closest_point_to_segment(_center,road["a"],road["b"]).distance_to(_center) <= range_m:
 			_roads.append(road)
 	queue_redraw()

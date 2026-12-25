@@ -45,8 +45,6 @@ void fragment() {
 	vec3 look = spot - CAMERA_POSITION_WORLD;
 	float far = length(look);
 	look /= far;
-	float into = max(0.12, abs(dot(look, n)));
-	vec2 slide = vec2(dot(look, along), -look.y) / into / metres * deepest;
 	vec2 uv = UV;
 	float level = 0.0;
 	vec3 room = textureGrad(relief_map, uv, dx, dy).rgb;
@@ -54,6 +52,8 @@ void fragment() {
 	float reveal = 0.0;
 	float before = 0.0;
 	if (detail > 0.5 && far < 60.0) {
+		float into = max(0.12, abs(dot(look, n)));
+		vec2 slide = vec2(dot(look, along), -look.y) / into / metres * deepest;
 		float reach = 1.0 - smoothstep(40.0, 60.0, far);
 		const float STEPS = 9.0;
 		for (float i = 0.0; i < STEPS; i += 1.0) {

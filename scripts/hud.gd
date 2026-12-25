@@ -211,8 +211,12 @@ func _label(value: String, font_size: int) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
+var _icons: Dictionary = {}
+
 func _icon(name: String) -> Texture2D:
-	return load("res://assets/ui/%s.png" % name) as Texture2D
+	if not _icons.has(name):
+		_icons[name] = load("res://assets/ui/%s.png" % name)
+	return _icons[name]
 
 func _button(value: String, dimensions: Vector2, primary: bool = false) -> Button:
 	var node := Button.new()
@@ -568,7 +572,8 @@ func _layout_controls() -> void:
 
 func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, onboard: bool, returning: bool, target_angle: float = 0.0) -> void:
 	info.text = "%02d   km/h   %s" % [roundi(absf(speed)*3.6),"R" if speed < -0.1 else "D"]
-	info.add_theme_font_size_override("font_size",30)
+	if info.get_theme_font_size("font_size") != 30:
+		info.add_theme_font_size_override("font_size",30)
 	_wallet.text = "Tk %d   ·   %d%% charge" % [shift.wallet_bdt+shift.fares_bdt,roundi(shift.remaining_charge()*100.0)]
 	_charge.value = shift.remaining_charge()*100.0
 	_route_text.text = "%s\n%s  ·  %s" % [task,("%.1f km" % (target_m/1000.0)) if target_m>=1000 else ("%d m" % roundi(target_m)),heading] if shift.active else "Choose a vehicle"
@@ -608,7 +613,8 @@ func _process(delta: float) -> void:
 
 func update_preview(speed: float, _distance: float, source: String, _attribution: String, _count: int) -> void:
 	info.text = "%02d  km/h\n%s" % [roundi(absf(speed)*3.6),source]
-	info.add_theme_font_size_override("font_size",19)
+	if info.get_theme_font_size("font_size") != 19:
+		info.add_theme_font_size_override("font_size",19)
 	_route.hide()
 	action_button.hide()
 

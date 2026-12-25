@@ -8,6 +8,7 @@ var cars: Array[Dictionary] = []
 var _bodies: Array[Node3D] = []
 var _rigs: Array[WheelRig] = []
 var _solids: Array[AnimatableBody3D] = []
+var _revision := -1
 var _known: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -32,6 +33,7 @@ func _ready() -> void:
 func reset() -> void:
 	cars.clear()
 	_known.clear()
+	_revision = -1
 
 func _bay_free(station: Dictionary, bay: int) -> bool:
 	for car in cars:
@@ -74,7 +76,9 @@ func consider(car: Dictionary) -> void:
 		return
 
 func tick(delta: float) -> void:
-	_discover()
+	if _revision != traffic.stream.station_revision:
+		_discover()
+		_revision = traffic.stream.station_revision
 	var here := traffic._player_xz()
 	var kept: Array[Dictionary] = []
 	for car in cars:
@@ -192,7 +196,12 @@ func _render() -> void:
 			continue
 		var at: Vector2 = cars[i]["position"]
 		var forward := Vector2.from_angle(float(cars[i]["yaw"]))
-		var ground := traffic.stream.surface_near(at,traffic.stream.terrain.height_at(at))
+		var car := cars[i]
+		if at != car.get("ground_point",Vector2.INF) or car["ground_revision"] != traffic.stream.road_revision:
+			car["ground_point"] = at
+			car["ground_revision"] = traffic.stream.road_revision
+			car["floor_height"] = traffic.stream.surface_near(at)
+		var ground: float = car["floor_height"]
 		var pose := Transform3D(Basis.looking_at(Vector3(forward.x,0,forward.y)),Vector3(at.x,ground,at.y))
 		_bodies[i].transform = pose
 		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < TrafficAI.WHEEL_VIEW*TrafficAI.WHEEL_VIEW)
