@@ -32,7 +32,8 @@ class Walker:
 	var on_road: bool
 	var heading: float
 	var stuck: float
-	var dodge: Vector2
+	var velocity: Vector2
+	var shown: float
 
 var walkers: Array[Walker] = []
 var limit: int = MAX_PEOPLE
@@ -135,17 +136,18 @@ func _begin(walker: Walker, point: Vector2, path: Dictionary, toward_b: bool) ->
 	walker.at = point
 	walker.path = path
 	walker.toward_b = toward_b
-	walker.lane = _rng.randf_range(-0.4,0.4)
-	walker.pace = _rng.randf_range(0.95,1.55)
+	walker.lane = _rng.randf_range(-0.42,0.42)
+	walker.pace = _rng.randf_range(0.95,1.5)
 	walker.state = STROLL
 	walker.timer = _rng.randf_range(6.0,40.0)
 	walker.rise = path["rise"]
 	walker.on_road = false
 	walker.stuck = 0.0
-	walker.dodge = Vector2.ZERO
+	walker.velocity = Vector2.ZERO
 	var along: Vector2 = path["b"]-path["a"]
 	walker.heading = atan2(along.x,along.y)+(0.0 if toward_b else PI)
 	walker.goal = _end_goal(walker)
+	walker.shown = 0.0
 	walker.height = _stream.terrain.height_at(point)
 	walker.visual.show()
 	walker.solid.set_deferred("disabled",false)
@@ -269,7 +271,7 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 	var wish := Vector2.ZERO
 	match walker.state:
 		STROLL:
-			if walker.at.distance_to(walker.goal) < 0.35:
+			if walker.at.distance_to(walker.goal) < 0.55:
 				_choose_next(walker)
 			else:
 				wish = walker.at.direction_to(walker.goal)*walker.pace*(1.35 if walker.on_road else 1.0)
@@ -279,7 +281,7 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 						walker.state = STANDING
 						walker.timer = _rng.randf_range(3.0,9.0)
 		LINKING:
-			if walker.at.distance_to(walker.goal) < 0.4:
+			if walker.at.distance_to(walker.goal) < 0.55:
 				_enter_next(walker)
 			else:
 				wish = walker.at.direction_to(walker.goal)*walker.pace*(1.35 if walker.on_road else 1.0)
@@ -311,37 +313,76 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 		elif absf(ahead) < half.y+0.9 and absf(lateral) < half.x+0.55 and wish != Vector2.ZERO:
 			# Parked or crawling vehicle: walk round its nearer side.
 			wish = (side*(1.0 if lateral >= 0.0 else -1.0)+wish.normalized()*0.5).normalized()*walker.pace
-	for other in walkers:
-		if other == walker or not other.live:
-			continue
-		var apart := walker.at-other.at
-		var gap := apart.length()
-		if gap < 1.1 and gap > 0.01 and wish != Vector2.ZERO:
-			# Keep left when two people meet.
-			wish += (apart/gap*(1.1-gap)*1.8)+wish.normalized().orthogonal()*(1.1-gap)*0.9
+	if wish != Vector2.ZERO and not urgent:
+		wish = _steer(walker,wish)
+	# People gather way and turn like people: no instant starts, side-steps or spins.
+	var top: float = 3.4 if urgent else walker.pace*1.35
+	walker.velocity = walker.velocity.move_toward(wish.limit_length(top),delta*(9.0 if urgent else 2.4))
+	var speed := walker.velocity.length()
+	if speed > 0.08:
+		var course := atan2(walker.velocity.x,walker.velocity.y)
+		var turn := angle_difference(walker.heading,course)
+		walker.heading += clampf(turn,-delta*(9.0 if urgent else 3.6),delta*(9.0 if urgent else 3.6))
+		if not urgent:
+			# Slow down through a sharp turn until facing the new way.
+			speed *= clampf(1.15-absf(turn)*0.75,0.15,1.0)
 	var before := walker.at
-	if wish != Vector2.ZERO:
-		walker.at = _slide(walker.at,walker.at+wish.limit_length(3.4 if urgent else walker.pace*1.4)*delta,vehicles)
-	var moved := walker.at.distance_to(before)
-	var pace := moved/maxf(delta,0.001)
+	if speed > 0.02:
+		walker.at = _slide(walker.at,walker.at+walker.velocity.normalized()*speed*delta,vehicles)
+	var pace := walker.at.distance_to(before)/maxf(delta,0.001)
 	if wish != Vector2.ZERO and pace < walker.pace*0.2:
 		walker.stuck += delta
-		if walker.stuck > 2.0:
+		if walker.stuck > 2.5:
 			walker.stuck = 0.0
 			walker.state = STROLL
 			walker.toward_b = not walker.toward_b
 			walker.goal = _end_goal(walker)
 	else:
 		walker.stuck = 0.0
-	if pace > 0.15:
-		var direction := walker.at-before
-		walker.heading = lerp_angle(walker.heading,atan2(direction.x,direction.y),minf(1.0,delta*(12.0 if urgent else 6.0)))
-	walker.visual.set_motion(pace > 0.15,clampf(pace/1.2,0.6,2.4))
+	walker.shown = lerpf(walker.shown,pace,minf(1.0,delta*8.0))
+	walker.visual.set_speed(walker.shown)
 	var target_rise: float = 0.0 if walker.on_road and walker.state != WAITING else float(walker.path["rise"])
 	walker.rise = move_toward(walker.rise,target_rise,delta*0.9)
 	walker.height = _stream.terrain.height_at(walker.at)
 	walker.visual.position = Vector3(walker.at.x,walker.height+StreetMesher.DECK+walker.rise,walker.at.y)
 	walker.visual.rotation.y = walker.heading
+
+func _steer(walker: Walker, wish: Vector2) -> Vector2:
+	# Look a couple of seconds ahead and drift aside early instead of bouncing off at the last moment.
+	var forward := wish.normalized()
+	var side := forward.orthogonal()
+	var shift: float = 0.0
+	var brake: float = 1.0
+	for post: Vector3 in _posts.get(Vector2i(((walker.at+forward*1.2)/4.0).floor()),[]):
+		var to := Vector2(post.x,post.y)-walker.at
+		var ahead := to.dot(forward)
+		var lateral := to.dot(side)
+		var room := post.z+BODY+0.14
+		if ahead > 0.0 and ahead < 2.6+post.z and absf(lateral) < room:
+			shift += (-1.0 if lateral >= 0.0 else 1.0)*(room-absf(lateral)+0.15)*2.2/maxf(0.6,ahead-post.z)
+	for other in walkers:
+		if other == walker or not other.live:
+			continue
+		var to := other.at-walker.at
+		if to.length_squared() > 12.0:
+			continue
+		var ahead := to.dot(forward)
+		var lateral := to.dot(side)
+		if ahead < -0.2 or absf(lateral) > 0.75:
+			if to.length() < 0.6 and to.length() > 0.01:
+				shift -= signf(lateral)*0.5
+			continue
+		var closing := walker.pace-other.velocity.dot(forward)
+		if closing < 0.12:
+			if ahead < 0.9:
+				brake = minf(brake,0.55)
+			continue
+		# Everyone passes on the left; a slower walker ahead is overtaken on whichever side is open.
+		var pass_side: float = 1.0 if other.velocity.dot(forward) < -0.1 else (-1.0 if lateral > 0.0 else 1.0)
+		shift += pass_side*clampf((0.75-absf(lateral)*0.6)*2.0/maxf(0.7,ahead),0.0,1.4)
+		if ahead < 0.75:
+			brake = minf(brake,0.4)
+	return (forward+side*clampf(shift,-1.1,1.1)).normalized()*wish.length()*brake
 
 func _slide(from: Vector2, to: Vector2, vehicles: Array) -> Vector2:
 	# Resolve against round posts and boxy vehicles, then refuse any step into a wall.

@@ -24,11 +24,23 @@ var paving := QuadMesh3D.new()
 var kerb := QuadMesh3D.new()
 var planting := QuadMesh3D.new()
 var dust := QuadMesh3D.new()
+var deck := QuadMesh3D.new()
+var litter := QuadMesh3D.new()
+var heap := QuadMesh3D.new()
+# Speed breakers: centre, direction of travel, half road width.
+var bumps: Array[Dictionary] = []
+# Overflowing collection points: position and heading.
+var dumps: Array[Dictionary] = []
+var _filth := FastNoiseLite.new()
+const BUMP_HALF: float = 0.75
+const BUMP_RISE: float = 0.1
 
 func _init(network: RoadNetwork, ground: TerrainGrid, tile_origin: Vector2) -> void:
 	net = network
 	terrain = ground
 	origin = tile_origin
+	_filth.seed = 77
+	_filth.frequency = 0.0042
 
 var _tile: Vector2i
 
@@ -37,9 +49,12 @@ func build(tile: Vector2i) -> void:
 	for road: RoadNetwork.Road in net.roads(tile):
 		_carriageway(road)
 		if road.bridge:
+			_deck(road)
 			if road.major:
 				_lines(road)
 			continue
+		_speed_breaker(road)
+		_litter(road)
 		var island_side := 0
 		if road.major and road.flow != 0:
 			island_side = -road.flow if _island(road) else 0
@@ -83,7 +98,7 @@ func _point(xz: Vector2, height: float) -> Vector3:
 
 func _steps(road: RoadNetwork.Road, from: float, to: float) -> PackedFloat32Array:
 	# Smoothed city ground needs few samples; hill roads and decks follow their slope closely.
-	var stride: float = 5.0 if road.bridge else (16.0 if terrain.smoothing > 0 else 9.0)
+	var stride: float = 16.0 if terrain.smoothing > 0 and not road.bridge else 9.0
 	var count := maxi(1,ceili((to-from)/stride)) if terrain.available() or road.bridge else 1
 	var result := PackedFloat32Array()
 	for i in count+1:
@@ -93,7 +108,7 @@ func _steps(road: RoadNetwork.Road, from: float, to: float) -> PackedFloat32Arra
 func _lift(road: RoadNetwork.Road, along: float) -> float:
 	return DECK+lerpf(road.lift.x,road.lift.y,clampf(along/road.length,0.0,1.0))
 
-func _strip(target: QuadMesh3D, road: RoadNetwork.Road, from: float, to: float, inner: float, outer: float, rise: float, uv_scale: float, tint := Color.WHITE, outer_tint: Variant = null, outer_rise: float = INF) -> void:
+func _strip(target: QuadMesh3D, road: RoadNetwork.Road, from: float, to: float, inner: float, outer: float, rise: float, uv_scale: float, tint := Color.WHITE, outer_tint: Variant = null, outer_rise: float = INF, underside: bool = false) -> void:
 	# Horizontal ribbon between two lateral offsets, UVs in world space so neighbours match.
 	if outer_rise == INF:
 		outer_rise = rise
@@ -106,7 +121,7 @@ func _strip(target: QuadMesh3D, road: RoadNetwork.Road, from: float, to: float, 
 				var xz := road.at(along,lateral)
 				quad.append(_point(xz,_lift(road,along)+(rise if lateral == inner else outer_rise)))
 				uv.append(xz*uv_scale)
-		target.quad(quad[0],quad[1],quad[2],quad[3],Vector3.UP,uv[0],uv[1],uv[2],uv[3],tint,outer_tint)
+		target.quad(quad[0],quad[1],quad[2],quad[3],Vector3.DOWN if underside else Vector3.UP,uv[0],uv[1],uv[2],uv[3],tint,outer_tint)
 
 func _face(target: QuadMesh3D, road: RoadNetwork.Road, from: float, to: float, lateral: float, low: float, high: float, facing: float) -> void:
 	# Vertical kerb face. One texture repeat is two painted metres.
@@ -142,6 +157,161 @@ func _carriageway(road: RoadNetwork.Road) -> void:
 		for i in 12:
 			rim.append(_point(node+Vector2.from_angle(TAU*i/12.0)*road.half*1.03,height))
 		asphalt.fan(_point(node,height),rim,0.2,origin)
+
+func _deck(road: RoadNetwork.Road) -> void:
+	# Parapets, fascia, soffit and, on low ramps, solid flanks down to the ground.
+	const PARAPET := 0.95
+	const DEPTH := 0.75
+	for side: float in [-1.0,1.0]:
+		var lateral: float = road.half*side
+		for span in net.spans_where(road,(road.half+0.1)*side,func(point: Vector2): return net.deck_shared(point,road)):
+			var steps := _steps(road,span.x,span.y)
+			for i in steps.size()-1:
+				var p := road.at(steps[i],lateral)
+				var q := road.at(steps[i+1],lateral)
+				var y0 := _lift(road,steps[i])
+				var y1 := _lift(road,steps[i+1])
+				var out := road.dir.orthogonal()*side
+				var solid: bool = y0 < 3.4 and y1 < 3.4 and not net.road_below((p+q)*0.5,(y0+y1)*0.5-DECK,0.4)
+				var low0: float = -0.2 if solid else y0-DEPTH
+				var low1: float = -0.2 if solid else y1-DEPTH
+				var length := p.distance_to(q)
+				for face: Array in [[0.0,out],[-0.18,-out]]:
+					var shift: Vector2 = out*float(face[0])
+					var bottom0: float = low0 if face[0] == 0.0 else y0
+					var bottom1: float = low1 if face[0] == 0.0 else y1
+					deck.quad(_point(p+shift,bottom0),_point(q+shift,bottom1),_point(p+shift,y0+PARAPET),_point(q+shift,y1+PARAPET),
+						Vector3(face[1].x,0,face[1].y),Vector2(0,(y0+PARAPET-bottom0)/3.0),Vector2(length/3.0,(y1+PARAPET-bottom1)/3.0),Vector2.ZERO,Vector2(length/3.0,0),Color("#aeaca4"))
+				deck.quad(_point(p,y0+PARAPET),_point(q,y1+PARAPET),_point(p-out*0.18,y0+PARAPET),_point(q-out*0.18,y1+PARAPET),Vector3.UP,Vector2.ZERO,Vector2(length/3.0,0),Vector2(0,0.1),Vector2(length/3.0,0.1),Color("#bdbbb2"))
+				var a := _point(p-out*0.18,low0)
+				var b := _point(q-out*0.18,low1)
+				var c := _point(p-out*0.18,y0+PARAPET+0.4)
+				var d := _point(q-out*0.18,y1+PARAPET+0.4)
+				barrier.append_array([a,b,c,c,b,d])
+	if minf(road.lift.x,road.lift.y) > 2.2:
+		_strip(deck,road,0.0,road.length,-road.half,road.half,-DEPTH,0.3,Color("#8e8c86"),null,INF,true)
+
+func pier(road: RoadNetwork.Road, foot: Vector2, under: Vector2, level: float) -> void:
+	var side := road.dir.orthogonal()
+	var ground := terrain.height_at(foot)
+	var top := ground+DECK+level-0.75
+	var reach := foot.distance_to(under)
+	for box: Array in [[foot,Vector2(0.65,0.65),ground-0.3,top-0.9],[(foot+under)*0.5,Vector2(0.75,road.half*0.75+reach*0.5),top-0.9,top]]:
+		var center: Vector2 = box[0]
+		var half: Vector2 = box[1]
+		var corners: Array[Vector2] = [center-road.dir*half.x-side*half.y,center+road.dir*half.x-side*half.y,center+road.dir*half.x+side*half.y,center-road.dir*half.x+side*half.y]
+		for i in 4:
+			var p := corners[i]
+			var q := corners[(i+1)%4]
+			var n := ((p+q)*0.5-center).normalized()
+			var a := Vector3(p.x-origin.x,box[2],p.y-origin.y)
+			var b := Vector3(q.x-origin.x,box[2],q.y-origin.y)
+			var up := Vector3.UP*(float(box[3])-float(box[2]))
+			deck.quad(a,b,a+up,b+up,Vector3(n.x,0,n.y),Vector2(0,up.y/3.0),Vector2(p.distance_to(q)/3.0,up.y/3.0),Vector2.ZERO,Vector2(p.distance_to(q)/3.0,0),Color("#a09e97"))
+			if half.x < 0.7:
+				barrier.append_array([a,b,a+up,a+up,b,b+up])
+
+func bump_positions(road: RoadNetwork.Road) -> PackedFloat32Array:
+	var result := PackedFloat32Array()
+	var code := absi(road.way.hash()+roundi(road.a.x*3.0)+roundi(road.a.y*7.0))
+	var chance: int = 0
+	if road.kind in ["residential","unclassified","living_street"]:
+		chance = 30
+	elif road.kind == "tertiary":
+		chance = 38
+	elif road.kind == "secondary":
+		chance = 24
+	if road.length < 16.0 or code%100 >= chance:
+		return result
+	var along := road.length*(0.35+float(code/100%30)/100.0)
+	if not net.blocked(road.at(along,0.0),road,4.0,false,true):
+		result.append(along)
+	return result
+
+func _speed_breaker(road: RoadNetwork.Road) -> void:
+	for along in bump_positions(road):
+		bumps.append({"at":road.at(along,0.0),"dir":road.dir,"half":road.half})
+		const SLICES := 4
+		for i in SLICES:
+			var t0 := -1.0+2.0*i/SLICES
+			var t1 := -1.0+2.0*(i+1)/SLICES
+			var h0 := _lift(road,along)+0.012+BUMP_RISE*cos(t0*PI*0.5)
+			var h1 := _lift(road,along)+0.012+BUMP_RISE*cos(t1*PI*0.5)
+			var p := road.at(along+t0*BUMP_HALF,-road.half+0.05)
+			var q := road.at(along+t0*BUMP_HALF,road.half-0.05)
+			var r := road.at(along+t1*BUMP_HALF,-road.half+0.05)
+			var s := road.at(along+t1*BUMP_HALF,road.half-0.05)
+			var lean := road.dir*sin((t0+t1)*0.25*PI)*0.25
+			var width := road.half
+			# Hand-painted bars: the kerb paint sheet, stretched along the hump.
+			kerb.quad(_point(p,h0),_point(q,h0),_point(r,h1),_point(s,h1),Vector3(lean.x,1,lean.y).normalized(),
+				Vector2(0,0.1+0.15*i),Vector2(width,0.1+0.15*i),Vector2(0,0.25+0.15*i),Vector2(width,0.25+0.15*i))
+
+func dirtiness(point: Vector2) -> float:
+	# Broad neighbourhoods are swept, others are not; zero is spotless.
+	return clampf(_filth.get_noise_2dv(point)*3.4-0.15,0.0,1.0)
+
+func _litter(road: RoadNetwork.Road) -> void:
+	# Only the playable, smoothed city is littered; the hill previews keep their mesh budget.
+	if terrain.smoothing <= 0 or road.length < 3.0 or road.kind in ["motorway","motorway_link"]:
+		return
+	var random := RandomNumberGenerator.new()
+	random.seed = road.way.hash()+roundi(road.a.x*11.0)
+	for side: float in [-1.0,1.0]:
+		var island: bool = road.flow != 0 and int(side) == -road.flow and net.twin_gap(road,road.length*0.5) < RoadNetwork.MAX_ISLAND
+		var along := random.randf_range(0.0,3.0)
+		while along < road.length:
+			var here := road.at(along,road.half*side)
+			var dirt := dirtiness(here)
+			if dirt <= 0.02:
+				along += 9.0
+				continue
+			# Rubbish gathers against the kerb and on the verge, rarely mid-lane.
+			var reach := random.randf_range(-0.9,-0.35) if island or random.randf() < 0.55 else random.randf_range(0.2,2.1)
+			var spot := road.at(along,(road.half+reach)*side)
+			if not net.blocked(spot,road,0.2,false,false):
+				var rise: float = 0.022 if reach < 0.0 else ((FOOTPATH_RISE+0.012) if road.major and reach < FOOTPATH else -0.13)
+				var size := random.randf_range(0.65,1.2)
+				var axis := Vector2.from_angle(random.randf()*TAU)*size
+				var cross := axis.orthogonal()
+				var cell := Vector2(random.randi_range(0,1),random.randi_range(0,1))*0.5
+				if dirt < 0.4:
+					cell.y = 0.0
+				var y := _lift(road,along)+rise
+				litter.quad(_point(spot-axis-cross,y),_point(spot+axis-cross,y),_point(spot-axis+cross,y),_point(spot+axis+cross,y),Vector3.UP,
+					cell+Vector2(0,0.5),cell+Vector2(0.5,0.5),cell,cell+Vector2(0.5,0))
+			along += random.randf_range(3.2,8.5)/maxf(0.25,dirt)
+		if not island and road.major and road.length > 18.0 and dirtiness(road.at(road.length*0.5,0)) > 0.45 and random.randf() < 0.4:
+			var middle := road.length*random.randf_range(0.3,0.7)
+			var place := road.at(middle,(road.half+2.6)*side)
+			if not net.on_carriageway(place,2.0):
+				dumps.append({"at":place,"yaw":atan2(road.dir.x,road.dir.y)+PI*0.5,"along":road.dir})
+
+func add_heaps(is_clear: Callable) -> void:
+	# Loose rubbish banked against each skip; needs the buildings, so it runs after them.
+	var kept: Array[Dictionary] = []
+	for dump in dumps:
+		var place: Vector2 = dump["at"]
+		if not is_clear.call(place,1.3):
+			continue
+		kept.append(dump)
+		var center: Vector2 = place+dump["along"]*1.7
+		var random := RandomNumberGenerator.new()
+		random.seed = roundi(place.x*13.0)
+		const SIDES := 9
+		var top := _point(center,0.5+random.randf()*0.25)
+		var rim: Array[Vector3] = []
+		var mid: Array[Vector3] = []
+		for i in SIDES:
+			var turn := Vector2.from_angle(TAU*i/SIDES)
+			rim.append(_point(center+turn*random.randf_range(0.95,1.5),0.02))
+			mid.append(_point(center+turn*random.randf_range(0.45,0.8),random.randf_range(0.25,0.5)))
+		for i in SIDES:
+			var j := (i+1)%SIDES
+			var normal := ((rim[i]+rim[j])*0.5-Vector3(top.x,rim[i].y-0.7,top.z)).normalized()
+			heap.quad(rim[i],rim[j],mid[i],mid[j],normal,Vector2(rim[i].x,rim[i].z)*0.45,Vector2(rim[j].x,rim[j].z)*0.45,Vector2(mid[i].x,mid[i].z)*0.45,Vector2(mid[j].x,mid[j].z)*0.45)
+			heap.quad(mid[i],mid[j],top,top,Vector3.UP,Vector2(mid[i].x,mid[i].z)*0.45,Vector2(mid[j].x,mid[j].z)*0.45,Vector2(top.x,top.z)*0.45,Vector2(top.x,top.z)*0.45)
+	dumps = kept
 
 func _shoulder(road: RoadNetwork.Road, span: Vector2, side: float, kerbed: bool) -> void:
 	# Wind-blown dust collects at the edge and hides the hard cut between asphalt and earth.

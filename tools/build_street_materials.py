@@ -328,8 +328,9 @@ def landmarks(plaster):
     save("facade_mosque.jpg", img, 88)
 
     names = [("জামে মসজিদ", (60, 96, 28)), ("প্রাথমিক বিদ্যালয়", (120, 72, 30)), ("উচ্চ বিদ্যালয়", (40, 44, 122)), ("ডিগ্রি কলেজ", (92, 48, 24)),
-             ("সুপার মার্কেট", (32, 36, 150)), ("কাঁচাবাজার", (40, 96, 40)), ("আবাসিক ভবন", (70, 74, 78)), ("ভাড়া হবে", (36, 110, 190))]
-    sheet = np.zeros((512, 1024, 3), np.float32)
+             ("সুপার মার্কেট", (32, 36, 150)), ("কাঁচাবাজার", (40, 96, 40)), ("আবাসিক ভবন", (70, 74, 78)), ("ভাড়া হবে", (36, 110, 190)),
+             ("চার্জিং স্টেশন", (112, 84, 18)), ("জেনারেল হাসপাতাল", (58, 118, 34)), ("জরুরি বিভাগ", (36, 36, 176)), ("অটো চার্জ", (40, 104, 40))]
+    sheet = np.zeros((768, 1024, 3), np.float32)
     for i, (name, tone) in enumerate(names):
         cell = np.repeat(np.linspace(1.1, .9, 128, dtype=np.float32)[:, None, None], 512, 1) * np.array(tone, np.float32)
         pil = Image.new("L", (512, 128), 0)
@@ -505,6 +506,95 @@ def shops(src, plaster):
     save("shop_bays.jpg", cv2.resize(sheet, (2048, 1024), interpolation=cv2.INTER_AREA), 88)
 
 
+def hospital(plaster):
+    grain = plaster - cv2.GaussianBlur(plaster, (0, 0), 40)
+    img = np.array([204, 214, 210], np.float32) + grain * .9
+    weather(img, 171, .14)
+    s = PX
+    for f, y in enumerate((512, 1024)):
+        for k, x in enumerate((0, 512)):
+            x0, x1 = x + .35 * s, x + 2.65 * s
+            y0, y1 = y - 2.35 * s, y - .85 * s
+            rect(img, x0 - 10, y0 - 10, x1 + 10, y1 + 10, (176, 184, 184))
+            glass(img, x0, y0, x1, y1, 180 + 2 * f + k, [(200, 206, 196), (196, 204, 188), None, (204, 208, 200)][2 * f + k])
+            img[int(y0):int(y1), int(x0):int(x1)] *= np.array([1.25, 1.2, 1.05], np.float32)
+            for q in range(1, 4):
+                rect(img, x0 + (x1 - x0) * q / 4 - 3, y0, x0 + (x1 - x0) * q / 4 + 3, y1, (178, 186, 186))
+            shade(img, x0, y0, x1, y0 + 44, .45, 1)
+        rect(img, 0, y - .62 * s, 1024, y - .34 * s, (126, 142, 70))
+        slab(img, y, (184, 192, 190), .1)
+    save("facade_hospital.jpg", img, 88)
+
+
+def litter():
+    """Street litter on alpha: crushed packets, paper, polythene, cups and leaves, four 1 m patches."""
+    S = 1024
+    rgb = np.full((S, S, 3), (92, 104, 112), np.uint8)
+    a = np.zeros((S, S), np.uint8)
+    r = np.random.default_rng(8)
+    tones = [(206, 212, 214), (190, 196, 200), (150, 170, 184), (60, 60, 150), (150, 90, 40), (60, 120, 70), (50, 140, 190), (70, 84, 98), (40, 48, 54)]
+    for qy in range(2):
+        for qx in range(2):
+            for _ in range(20 + 16 * (qx + 2 * qy)):
+                cx, cy = (qx + r.uniform(.12, .88)) * S / 2, (qy + r.uniform(.12, .88)) * S / 2
+                size = r.uniform(9, 34)
+                n = int(r.integers(5, 10))
+                ang = np.sort(r.uniform(0, 2 * np.pi, n))
+                stretch = r.uniform(.45, 1)
+                spin = r.uniform(0, np.pi)
+                rad = size * r.uniform(.55, 1.05, n)
+                pts = np.stack([np.cos(ang) * rad, np.sin(ang) * rad * stretch], 1) @ np.array([[np.cos(spin), np.sin(spin)], [-np.sin(spin), np.cos(spin)]]) + [cx, cy]
+                tone = np.array(tones[int(r.integers(len(tones)))]) * r.uniform(.75, 1.05)
+                cv2.fillPoly(rgb, [np.int32((pts + 3) * 16)], (44, 48, 50), cv2.LINE_AA, 4)
+                cv2.fillPoly(a, [np.int32((pts + 3) * 16)], 255, cv2.LINE_AA, 4)
+                cv2.fillPoly(rgb, [np.int32(pts * 16)], tuple(float(v) for v in tone), cv2.LINE_AA, 4)
+                cv2.fillPoly(a, [np.int32(pts * 16)], 255, cv2.LINE_AA, 4)
+                for _c in range(3):  # creases
+                    i, j = r.integers(0, n, 2)
+                    cv2.line(rgb, tuple(int(v) for v in pts[i]), tuple(int(v) for v in (pts[j] + [cx, cy]) / 2), tuple(float(v) * float(r.choice([.72, 1.18])) for v in tone), 1, cv2.LINE_AA)
+    # Sun-bleached and dusty: only traces of the print colours survive.
+    worn = rgb.astype(np.float32)
+    worn = worn * .42 + worn.mean(2, keepdims=True) * .3 + np.array([104, 122, 134], np.float32) * .28
+    out = cv2.resize(np.dstack([worn.astype(np.uint8), a]), (512, 512), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(OUT / "litter.png"), out)
+    # Opaque tangle for heaps, from the same pieces.
+    heap = np.full((512, 512, 3), (70, 82, 90), np.float32)
+    for k in range(9):
+        patch = np.roll(out, (int(r.integers(512)), int(r.integers(512))), (0, 1))
+        patch = np.rot90(patch, k % 4)
+        m = patch[..., 3:].astype(np.float32) / 255
+        heap = heap * .93 * (1 - m) + patch[..., :3] * m
+    save("litter_heap.jpg", heap, 86)
+
+
+def bus_boards():
+    """Hand-painted looking route boards for local buses: areas only, no real operators."""
+    routes = [("মিরপুর - ফার্মগেট - মতিঝিল", (30, 60, 190)), ("উত্তরা - মহাখালী - গুলিস্তান", (150, 70, 24)),
+              ("মোহাম্মদপুর - শাহবাগ - সায়েদাবাদ", (44, 110, 40)), ("গাবতলী - নীলক্ষেত - যাত্রাবাড়ী", (36, 130, 200))]
+    sheet = np.zeros((512, 1024, 3), np.float32)
+    for i, (text, tone) in enumerate(routes):
+        cell = np.full((128, 1024, 3), tone, np.float32)
+        pil = Image.new("L", (1024, 128), 0)
+        d = ImageDraw.Draw(pil)
+        size = 78
+        while True:
+            font = ImageFont.truetype(FONT, size, layout_engine=ImageFont.Layout.RAQM)
+            box = d.textbbox((0, 0), text, font=font)
+            if box[2] - box[0] < 960:
+                break
+            size -= 3
+        d.text(((1024 - box[2] - box[0]) / 2, (128 - box[3] - box[1]) / 2), text, font=font, fill=255, stroke_width=2, stroke_fill=255)
+        m = (np.asarray(pil, np.float32) / 255)[..., None]
+        cell = cell * (1 - m) + np.array([200, 232, 240], np.float32) * m
+        rub = cv2.resize(tileable_noise(512, 16, 400 + i), (1024, 1024))[:128]
+        keep = np.clip((rub - .16) * 6, .35, 1)[..., None]
+        cell = cell * keep + np.array([110, 122, 130], np.float32) * (1 - keep)
+        for e in ((0, 0, 1024, 5), (0, 123, 1024, 128)):
+            rect(cell, *e, (190, 200, 206))
+        sheet[i * 128:(i + 1) * 128] = cell
+    save("bus_boards.jpg", sheet, 90)
+
+
 def leaves():
     # A leafy spray on alpha; lit colour comes from the per-card vertex tint.
     S = 1024
@@ -540,4 +630,7 @@ if __name__ == "__main__":
     kerb(plaster)
     shops(source, plaster)
     landmarks(plaster)
+    hospital(plaster)
+    litter()
+    bus_boards()
     leaves()

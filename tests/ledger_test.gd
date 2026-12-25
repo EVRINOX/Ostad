@@ -30,5 +30,5 @@ func _initialize() -> void:
 	assert(restored.wallet_bdt == -300)
 	assert(not restored.settle_early())
 	assert(not restored.restore({"rent": -1}))
-	print("PASS: rental, settlement, reward deduplication, 100 km range")
+	print("PASS: rental, settlement, reward deduplication, battery range")
 	quit()

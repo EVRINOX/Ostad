@@ -96,3 +96,11 @@ https://polyhaven.com/a/rusty_metal_shutter (shop_shutter.jpg)
 Generic material surfaces, not exact Dhaka buildings.
 Collision Foley: CogFireStudios, CC0, https://freesound.org/people/CogFireStudios/sounds/420356/ (impact.ogg, trimmed and converted).
 Pedestrian variants: the four existing credited ANTISEMITIC meshes rigged and animated with original keyframes; traffic_officer.glb is an adapted/recolored variant with a fictional uniform, not an exact DMP uniform or a new generated character mesh.
+
+Traffic vehicles and street props (0.10)
+Sedan ("Prius Hybrid", Ian Chen), Hatchback, SUV, Pickup, Bus, Ambulance (Nate Koenig), Dumpster (Cole Biesemeyer, Nate Koenig)
+Source: Gazebo model database, https://github.com/osrf/gazebo_models
+License: Creative Commons Attribution 3.0 Unported, https://creativecommons.org/licenses/by/3.0/
+Changes: rescaled, reoriented, textures resized, glazing darkened, bus paint weathered, body colours varied in game, fictional route boards added.
+Traffic truck: decimated, vertex-coloured version of the Tatra 815 by Randonavt credited above (CC BY 4.0).
+Model names describe the artists' work and imply no endorsement by any manufacturer.

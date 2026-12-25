@@ -14,6 +14,8 @@ var stale: bool = false
 var _bushes: MultiMesh
 var _solids: Array[CollisionShape3D] = []
 var _shelter_solid: CollisionShape3D
+const MAX_SKIPS: int = 6
+var _skips: Array[Node3D] = []
 var _greens: Array[Color] = [Color("#b3b994"),Color("#97a57f"),Color("#bcb78c"),Color("#879a78")]
 
 func _ready() -> void:
@@ -44,6 +46,21 @@ func _ready() -> void:
 	_shelter_solid.shape = bench
 	_shelter_solid.disabled = true
 	solid.add_child(_shelter_solid)
+	for i in MAX_SKIPS:
+		var skip := preload("res://assets/traffic/dumpster.glb").instantiate() as Node3D
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.9,1.4,1.2)
+		shape.shape = box
+		shape.position.y = 0.7
+		shape.disabled = true
+		body.add_child(shape)
+		skip.add_child(body)
+		skip.visibility_changed.connect(func(): shape.set_deferred("disabled",not skip.visible))
+		add_child(skip)
+		skip.hide()
+		_skips.append(skip)
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.04
 	pole.bottom_radius = 0.09
@@ -248,6 +265,15 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 	_bushes.visible_instance_count = bushes
 	_poles.visible_instance_count = lights
 	_heads.visible_instance_count = lights
+
+func place_skips(center: Vector2, dumps: Array, terrain: TerrainGrid) -> void:
+	dumps.sort_custom(func(a: Dictionary,b: Dictionary): return a["at"].distance_to(center) < b["at"].distance_to(center))
+	for i in MAX_SKIPS:
+		_skips[i].visible = i < dumps.size() and dumps[i]["at"].distance_to(center) < 200.0
+		if _skips[i].visible:
+			var at: Vector2 = dumps[i]["at"]
+			_skips[i].position = Vector3(at.x,terrain.height_at(at)+0.02,at.y)
+			_skips[i].rotation.y = float(dumps[i]["yaw"])
 
 func posts() -> Array[Vector3]:
 	# x, z and radius of everything round and solid beside the road.

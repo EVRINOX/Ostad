@@ -27,6 +27,12 @@ var apartment := QuadMesh3D.new()
 var school := QuadMesh3D.new()
 var mosque := QuadMesh3D.new()
 var signs := QuadMesh3D.new()
+var hospital := QuadMesh3D.new()
+var paving := QuadMesh3D.new()
+# Charging forecourts for the traffic simulation: centre, facing, width, depth, bays.
+var stations: Array[Dictionary] = []
+# Slim posts people walk round: x, z, radius.
+var posts: Array[Vector3] = []
 # Extra solid outlines (boundary walls) that are not buildings.
 var walls: Array[PackedVector2Array] = []
 var barrier := PackedVector3Array()
@@ -109,6 +115,9 @@ func add(item: Dictionary) -> void:
 		paint = Color("#dcdcd4")
 	elif kind in ["school","college","university","kindergarten"]:
 		target = school
+	elif kind in ["hospital","clinic"]:
+		target = hospital
+		paint = Color("#dcdcd4")
 	elif kind == "apartments" or (floors >= 8 and kind == "yes"):
 		target = apartment
 	elif kind in ["office","commercial","retail","hotel","bank"] or (floors >= 7 and style < 3):
@@ -157,6 +166,9 @@ func add(item: Dictionary) -> void:
 		_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
 	elif kind in ["school","kindergarten","college","university"] and not item.has("levels"):
 		_sign_on_longest(polygon,streets,outward,base+3.0,1 if kind != "college" else 3,4.4)
+	elif kind in ["hospital","clinic"]:
+		_sign_on_longest(polygon,streets,outward,base+height-1.7,9,7.5)
+		_sign_on_longest(polygon,streets,outward,base+3.05,10,3.4)
 	elif kind == "market":
 		_sign_on_longest(polygon,streets,outward,base+height-1.4,4+code%2,6.0)
 	elif target == apartment and code%3 == 0:
@@ -167,17 +179,93 @@ func add(item: Dictionary) -> void:
 func add_plot(center: Vector2, facing: Vector2, width: float, depth: float, kind: int, floors: int) -> void:
 	# Illustrative plot from the infill overlay; facing points at its street.
 	var axis := facing.orthogonal()
-	var yard: float = 6.0 if kind in [4,5] else 0.0
+	if kind == 7:
+		_charging_station(center,facing,axis,width,depth)
+		return
+	var yard: float = 7.0 if kind == 8 else (6.0 if kind in [4,5] else 0.0)
 	var middle := center-facing*yard*0.5
 	var half := Vector2(width,depth-yard)*0.5
 	var ring: Array = []
 	for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 		var p := middle+axis*corner.x*half.x+facing*corner.y*half.y-origin
 		ring.append([p.x,p.y])
-	var type: String = ["yes","yes","apartments","mosque","school","college","market"][kind]
+	var type: String = ["yes","yes","apartments","mosque","school","college","market","yes","hospital"][kind]
 	add({"way":"plot %d %d" % [roundi(center.x),roundi(center.y)],"footprint":ring,"type":type,"levels":floors})
-	if yard > 0.0:
+	if kind == 8:
+		_forecourt(center+facing*(depth*0.5-yard*0.5),facing,axis,width,yard+2.4)
+	elif yard > 0.0:
 		_school_yard(center,facing,axis,width,depth,kind)
+
+func _forecourt(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float) -> void:
+	# Paving laid in strips so it follows the ground.
+	var pieces := maxi(1,ceili(width/6.0))
+	for i in pieces:
+		var x0 := -width*0.5+width*i/pieces
+		var x1 := -width*0.5+width*(i+1)/pieces
+		var corners: Array[Vector3] = []
+		var uv: Array[Vector2] = []
+		for y in [-depth*0.5,depth*0.5]:
+			for x in [x0,x1]:
+				var p: Vector2 = center+axis*x+facing*float(y)
+				corners.append(Vector3(p.x-origin.x,terrain.height_at(p)+0.07,p.y-origin.y))
+				uv.append(p*0.5)
+		paving.quad(corners[0],corners[1],corners[2],corners[3],Vector3.UP,uv[0],uv[1],uv[2],uv[3],Color("#b9b6ae"))
+
+func _charging_station(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float) -> void:
+	# Open forecourt under a canopy: charge points along the back, office in the corner.
+	var ground := terrain.height_at(center)
+	_forecourt(center+facing*1.2,facing,axis,width,depth+2.4)
+	var steel := Color("#c4c7c4")
+	var blue := Color("#2f6f8f")
+	var roof_center := center-facing*1.4
+	var half := Vector2(width*0.5-0.6,depth*0.5-2.2)
+	_box(plain,roof_center,axis,half,ground+4.3,ground+4.95,blue)
+	plain.quad(_at3(roof_center-axis*half.x-facing*half.y,ground+4.3),_at3(roof_center+axis*half.x-facing*half.y,ground+4.3),
+		_at3(roof_center-axis*half.x+facing*half.y,ground+4.3),_at3(roof_center+axis*half.x+facing*half.y,ground+4.3),Vector3.DOWN,Vector2.ZERO,Vector2(4,0),Vector2(0,2),Vector2(4,2),Color("#d8dad6"))
+	for x: float in [-1.0,0.0,1.0]:
+		for y: float in [-1.0,1.0]:
+			if x == 0.0 and y > 0.0:
+				continue
+			var foot := roof_center+axis*(half.x-0.5)*x+facing*(half.y-0.5)*y
+			_box(plain,foot,axis,Vector2(0.16,0.16),ground-0.3,ground+4.3,steel)
+			posts.append(Vector3(foot.x,foot.y,0.24))
+			_post_barrier(foot,axis,0.2,ground)
+	_sign(roof_center+facing*half.y-axis*3.0,roof_center+facing*half.y+axis*3.0,facing,ground+4.1,1.5,8)
+	var office := center-axis*(width*0.5-2.6)-facing*(depth*0.5-1.6)
+	add({"way":"office %d" % roundi(center.x),"footprint":_ring(office,axis,facing,Vector2(2.4,1.5)),"type":"garage","levels":1})
+	var bays: Array[Vector2] = []
+	var count := clampi(floori((width-6.6)/2.5),3,7)
+	for i in count:
+		var spot := center+axis*(-width*0.5+6.9+2.5*i)
+		var charger := spot-facing*(depth*0.5-0.9)
+		_box(plain,charger,axis,Vector2(0.3,0.2),ground-0.1,ground+1.55,Color("#e4e6e2"))
+		_box(plain,charger+facing*0.21,axis,Vector2(0.2,0.02),ground+1.0,ground+1.35,Color("#2c8a5a"))
+		posts.append(Vector3(charger.x,charger.y,0.38))
+		_post_barrier(charger,axis,0.32,ground)
+		bays.append(spot-facing*(depth*0.5-3.0))
+		for edge in [-1.25,1.25]:
+			var line := spot+axis*float(edge)-facing*(depth*0.5-3.4)
+			paving.quad(_at3(line-axis*0.05-facing*1.6,ground+0.085),_at3(line+axis*0.05-facing*1.6,ground+0.085),_at3(line-axis*0.05+facing*1.6,ground+0.085),_at3(line+axis*0.05+facing*1.6,ground+0.085),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Color(2.2,2.2,2.1))
+	stations.append({"center":center,"facing":facing,"axis":axis,"width":width,"depth":depth,"bays":bays,"gate":center+facing*(depth*0.5+4.5)})
+
+func _at3(point: Vector2, height: float) -> Vector3:
+	return Vector3(point.x-origin.x,height,point.y-origin.y)
+
+func _ring(center: Vector2, axis: Vector2, facing: Vector2, half: Vector2) -> Array:
+	var ring: Array = []
+	for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		var p := center+axis*corner.x*half.x+facing*corner.y*half.y-origin
+		ring.append([p.x,p.y])
+	return ring
+
+func _post_barrier(center: Vector2, axis: Vector2, half: float, ground: float) -> void:
+	var side := axis.orthogonal()
+	var corners: Array[Vector2] = [center-axis*half-side*half,center+axis*half-side*half,center+axis*half+side*half,center-axis*half+side*half]
+	for i in 4:
+		var a := _at3(corners[i],ground-0.3)
+		var b := _at3(corners[(i+1)%4],ground-0.3)
+		var up := Vector3.UP*2.6
+		barrier.append_array([a,b,a+up,a+up,b,b+up])
 
 func _school_yard(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float, kind: int) -> void:
 	var front := center+facing*depth*0.5
@@ -221,7 +309,7 @@ func _boundary(p: Vector2, q: Vector2, ground: float) -> void:
 
 func _sign(a: Vector2, b: Vector2, normal: Vector2, low: float, tall: float, cell: int) -> void:
 	var u := float(cell%2)*0.5
-	var v := float(cell/2)*0.25
+	var v := float(cell/2)/6.0
 	var left := u+0.003
 	var right := u+0.497
 	if (b-a).cross(normal) < 0.0:
@@ -231,7 +319,7 @@ func _sign(a: Vector2, b: Vector2, normal: Vector2, low: float, tall: float, cel
 	var out := normal*0.12
 	signs.quad(Vector3(a.x+out.x-origin.x,low,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low,b.y+out.y-origin.y),
 		Vector3(a.x+out.x-origin.x,low+tall,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low+tall,b.y+out.y-origin.y),
-		Vector3(normal.x,0,normal.y),Vector2(left,v+0.247),Vector2(right,v+0.247),Vector2(left,v+0.003),Vector2(right,v+0.003),Color("#d6d6d6"))
+		Vector3(normal.x,0,normal.y),Vector2(left,v+0.164),Vector2(right,v+0.164),Vector2(left,v+0.003),Vector2(right,v+0.003),Color("#d6d6d6"))
 
 func _sign_on_longest(polygon: PackedVector2Array, streets: Array, outward: float, low: float, cell: int, wide: float) -> void:
 	var best: int = -1

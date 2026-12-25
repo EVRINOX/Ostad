@@ -32,7 +32,8 @@ func _run() -> void:
 	scene.player.toggle_camera()
 	assert(scene.player.get_node("SpringArm3D").spring_length > 5.0)
 	scene.player.toggle_camera()
-	assert(not scene.player.get_node("Model").visible)
+	# Driver view keeps the real CNG cab around the camera.
+	assert(scene.player.get_node("Model").visible and scene.player.get_node("SpringArm3D").spring_length == 0.0)
 	scene.player.toggle_camera()
 	assert(scene.player.get_node("Model").visible)
 	assert(scene.stream._asphalt.normal_enabled)

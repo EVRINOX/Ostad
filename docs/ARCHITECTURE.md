@@ -56,3 +56,6 @@ The city uses a derived, independently compressed building-clearance layer keyed
 
 ### 0.9 crowd, infill and shift rules
 `PedestrianCrowd` walks people over the `walkways()` that `StreetMesher` derives per tile, resolves against roadside posts, vehicles and `SolidIndex` walls, and publishes `in_road` so `TrafficAI` yields. Traffic refuses any step that deepens an overlap. `WorldStream.surface_near` picks the road level nearest the vehicle, so stacked roads work. Tiles build in two frames: streets, then buildings with plots from `infill.bin`. `ShiftLedger` owns recovery fees and roadside charging. `tests/shift_flow_test.gd` and `tests/street_motion_test.gd` cover these rules.
+
+### 0.10 dispatcher, router and yard
+`CityRouter` loads `road_graph.bin` into an `AStar2D`; `Dispatcher` owns waiting riders, offers and the agreed trip; `main.gd::_drive_city` ties them to the HUD while the small regions keep fixed stops. `ChargingYard` takes autos out of `TrafficAI` at a station gate and returns them. `deck_heights.json` (tools/build_deck_heights.py) overrides per-way ramp estimates. `WorldStream.surface_near` climbs any surface within a wheel's reach and lets the closest centre line decide where a ramp leaves a road. `Gait` writes walk, run and idle cycles for the artist rig; playback speed follows ground speed. `tests/flyover_test.gd` drives real decks.

@@ -26,7 +26,14 @@ func _run() -> void:
 	for i in TrafficAI.MAX_CARS:
 		assert(traffic._visuals[i].visible == (i < traffic.cars.size()))
 		if i < traffic.cars.size():
-			assert(traffic._visuals[i].get_child(0).visible != traffic._visuals[i].get_child(1).visible)
+			var shown: int = 0
+			for body in traffic._bodies[i].values():
+				shown += 1 if body.visible else 0
+			assert(shown == 1)
+	var kinds: Dictionary = {}
+	for i in 400:
+		kinds[traffic._pick_kind(12.0)] = true
+	assert(kinds.size() == TrafficAI.MIX.size())
 	var test: Dictionary = {"a":Vector2.ZERO,"b":Vector2(0,-10),"lane":1.0}
 	assert(traffic._lane_position(test,5.0).x < 0.0)
 	print("PASS: bounded left-hand traffic, one-way graph, movement, braking checks and pooled artist models")

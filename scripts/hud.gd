@@ -16,6 +16,9 @@ signal modal_changed(open: bool)
 signal horn_requested
 signal camera_requested
 signal mute_requested(enabled: bool)
+signal next_rider_requested
+signal station_requested
+signal fare_answered(answer: int)
 
 var map_button: Button
 var region_picker: OptionButton
@@ -59,6 +62,16 @@ var _confirm: ConfirmationDialog
 var _horn: TouchScreenButton
 var garage_button: Button
 var recovery_fee: int = 0
+var riders_waiting: int = 0
+var station_wanted: bool = false
+var low_charge: bool = false
+var rider_button: Button
+var station_button: Button
+var _bargain: PanelContainer
+var _bargain_title: Label
+var _bargain_line: Label
+var _bargain_buttons: Array[Button] = []
+const BANGLA := preload("res://assets/fonts/NotoSansBengali-Regular.ttf")
 
 func _ready() -> void:
 	_instrument = _panel(0.82)
@@ -139,6 +152,17 @@ func _ready() -> void:
 	garage_button.pressed.connect(func(): return_requested.emit())
 	add_child(garage_button)
 	garage_button.hide()
+	rider_button = _button("Other rider",Vector2(190,52))
+	rider_button.icon = _icon("person")
+	rider_button.pressed.connect(func(): next_rider_requested.emit())
+	add_child(rider_button)
+	rider_button.hide()
+	station_button = _button("Charge",Vector2(190,52))
+	station_button.icon = _icon("pin")
+	station_button.pressed.connect(func(): station_requested.emit())
+	add_child(station_button)
+	station_button.hide()
+	_build_bargain()
 	for i in DRIVE_ACTIONS.size():
 		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
 	_horn = _touch(&"horn","horn")
@@ -221,6 +245,47 @@ func _touch(action_name: StringName, icon_name: String) -> TouchScreenButton:
 	control.texture_pressed = _icon(icon_name+"_pressed")
 	add_child(control)
 	return control
+
+func _build_bargain() -> void:
+	_bargain = _panel(0.94)
+	add_child(_bargain)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",8)
+	_bargain.add_child(column)
+	_bargain_title = _label("",19)
+	column.add_child(_bargain_title)
+	_bargain_line = _label("",24)
+	_bargain_line.add_theme_font_override("font",BANGLA)
+	_bargain_line.add_theme_color_override("font_color",ACCENT)
+	column.add_child(_bargain_line)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",8)
+	column.add_child(row)
+	for i in 4:
+		var button := _button("",Vector2(134,58),i == 0)
+		var answer: int = i if i < 3 else -1
+		button.pressed.connect(func(): fare_answered.emit(answer))
+		row.add_child(button)
+		_bargain_buttons.append(button)
+	_bargain.hide()
+
+func open_bargain(rider: Dispatcher.Rider, asks: Array[int], cargo: bool) -> void:
+	_bargain_title.text = "%s to %s  ·  %.1f km  ·  usual fare about Tk %d" % ["Goods" if cargo else "Rider",rider.to_name,rider.distance/1000.0,rider.fair]
+	_bargain_line.text = rider.said
+	_bargain_buttons[0].text = "Take Tk %d" % rider.offer
+	_bargain_buttons[1].text = "Ask Tk %d" % asks[0]
+	_bargain_buttons[2].text = "Ask Tk %d" % asks[1]
+	_bargain_buttons[3].text = "Refuse"
+	_bargain.show()
+	_layout_bargain.call_deferred()
+
+func close_bargain() -> void:
+	_bargain.hide()
+
+func _layout_bargain() -> void:
+	_bargain.reset_size()
+	var size := get_viewport().get_visible_rect().size
+	_bargain.position = Vector2((size.x-_bargain.size.x)*0.5,size.y*0.5-_bargain.size.y*0.5-60.0)
 
 func _build_inventory() -> void:
 	_garage = _panel()
@@ -375,6 +440,8 @@ func _modal_state() -> void:
 	Input.action_release("horn")
 	action_button.visible = false
 	garage_button.visible = false
+	rider_button.visible = false
+	station_button.visible = false
 	_refresh_hud_visibility()
 	modal_changed.emit(open)
 
@@ -384,7 +451,8 @@ func _refresh_hud_visibility() -> void:
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
 
-func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float, path := PackedVector2Array()) -> void:
+func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float, path := PackedVector2Array(), others := PackedVector2Array()) -> void:
+	_minimap.others = others
 	_minimap.update_map(stream,player,destination,has_target,delta,path)
 	_overview.update_map(stream,player,destination,path,has_target)
 
@@ -420,7 +488,9 @@ func _layout_controls() -> void:
 		node.position = Vector2(size.x-16-(4-i)*70,16)
 	region_picker.position = Vector2(size.x/2-120,16)
 	action_button.position = Vector2((size.x-260)/2,size.y-218)
-	garage_button.position = Vector2((size.x-garage_button.size.x)/2,86)
+	garage_button.position = Vector2(size.x-16-garage_button.size.x,90)
+	rider_button.position = Vector2(16,210)
+	station_button.position = Vector2(16,270)
 	var positions: Array[Vector2] = [Vector2(24,size.y-138),Vector2(144,size.y-138),
 		Vector2(size.x-248,size.y-138),Vector2(size.x-124,size.y-138),Vector2(size.x-124,size.y-258)]
 	# Brake/reverse/accelerator are separated, with the accelerator higher on the right.
@@ -446,6 +516,12 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 	return_button.disabled = false
 	return_button.text = "Keep working" if returning else ("Garage after this trip" if onboard else "Drive to garage")
 	garage_button.text = return_button.text
+	var free_view: bool = shift.active and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
+	rider_button.visible = free_view and riders_waiting > 1 and not onboard and not returning and not station_wanted and not _bargain.visible
+	rider_button.text = "Other rider (%d)" % riders_waiting
+	station_button.visible = free_view and (low_charge or station_wanted)
+	station_button.text = "Skip charging" if station_wanted else "Charge battery"
+	garage_button.position.x = get_viewport().get_visible_rect().size.x-16-garage_button.size.x
 	garage_button.visible = shift.active and not returning and shift.can_settle() and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_early_button.disabled = not shift.active
 	map_button.disabled = false

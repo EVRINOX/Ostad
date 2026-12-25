@@ -29,9 +29,12 @@ func _run() -> void:
 	var islands: int = 0
 	var trees: int = 0
 	var slowest: int = 0
-	for index in scene._routes.size():
-		for name in ["path","approach","return_path"]:
-			var path: PackedVector2Array = scene._routes[index][name]
+	var names: Array = scene.dispatch.areas
+	# A tour of the centre plus the big flyovers.
+	var tour := [0,1,4,5,6,7,8,20,21,22,18,13,2,0]
+	for index in tour.size()-1:
+		for name in ["path"]:
+			var path: PackedVector2Array = scene.dispatch.router.between(names[tour[index]]["node"],names[tour[index+1]]["node"])
 			var since := INF
 			var level: float = stream.terrain.height_at(path[0])
 			for i in path.size()-1:
@@ -69,7 +72,7 @@ func _run() -> void:
 		return
 
 	# Drive a CNG at an island, then at a tree trunk.
-	stream.update_center(Vector2(scene.garage.x,scene.garage.z))
+	stream.update_center(Vector2(-118,9))
 	await physics_frame
 	player.set_physics_process(true)
 	player.power_available = true
