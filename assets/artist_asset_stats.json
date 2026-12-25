@@ -9,26 +9,6 @@
     ],
     "bytes": 2299180
   },
-  "vehicles/cng_traffic.glb": {
-    "triangles": 2499,
-    "materials": 2,
-    "dimensions_godot": [
-      1.355,
-      1.708,
-      2.655
-    ],
-    "bytes": 324408
-  },
-  "vehicles/bus.glb": {
-    "triangles": 6094,
-    "materials": 1,
-    "dimensions_godot": [
-      2.46,
-      3.745,
-      8.7
-    ],
-    "bytes": 463172
-  },
   "vehicles/dump_truck.glb": {
     "triangles": 16603,
     "materials": 25,
@@ -88,5 +68,15 @@
       1.527
     ],
     "bytes": 324804
+  },
+  "vehicles/cng_traffic.glb": {
+    "triangles": 2499,
+    "materials": 2,
+    "dimensions_godot": [
+      1.355,
+      1.708,
+      2.655
+    ],
+    "bytes": 324408
   }
 }

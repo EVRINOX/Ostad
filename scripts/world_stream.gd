@@ -86,6 +86,8 @@ var _solids: Dictionary = {}
 var _walkways: Dictionary = {}
 var _infill: Dictionary = {}
 var _deck_heights: Dictionary = {}
+# Mapped buildings that stand between two carriageways; see tools/build_infill.py.
+var _hidden: Dictionary = {}
 # Per tile: speed breakers, rubbish skips, charging forecourts and slim posts.
 var _bumps: Dictionary = {}
 var _dumps: Dictionary = {}
@@ -186,6 +188,7 @@ func open_region(directory: String) -> bool:
 	_walkways.clear()
 	_infill.clear()
 	_deck_heights.clear()
+	_hidden.clear()
 	for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
 		store.clear()
 	_litter.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -218,6 +221,12 @@ func open_region(directory: String) -> bool:
 			var decks: Variant = JSON.parse_string(FileAccess.get_file_as_string(decks_path))
 			if decks is Dictionary:
 				_deck_heights = _compact(decks.get("tiles",{}),false)
+		var hidden_path := directory.path_join("median_buildings.json")
+		if FileAccess.file_exists(hidden_path):
+			var hidden: Variant = JSON.parse_string(FileAccess.get_file_as_string(hidden_path))
+			if hidden is Dictionary:
+				for way: String in hidden.get("ways",[]):
+					_hidden[way] = true
 		var plots_path := directory.path_join("infill_index.json")
 		if FileAccess.file_exists(plots_path):
 			var plots: Variant = JSON.parse_string(FileAccess.get_file_as_string(plots_path))
@@ -665,7 +674,7 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 	var blocks := BuildingMesher.new(_network,terrain,Vector2(job.tile)*chunk_size)
 	blocks.detailed = _city_mode
 	for item in buildings:
-		if item is Dictionary and item.get("footprint") is Array:
+		if item is Dictionary and item.get("footprint") is Array and not _hidden.has(String(item.get("way",""))):
 			blocks.add(item)
 	_add_plots(job.tile,blocks)
 	for polygon in blocks.footprints+blocks.walls:

@@ -73,3 +73,9 @@ The city uses a derived, independently compressed building-clearance layer keyed
 - `PassengerVisual` advances its own animation: every frame nearby, less often far away, never while hidden or out of view.
 - `FramePacer` steps through render scale, facade relief and shadows from measured frame time. It is automatic on phones only, so desktop captures and tests stay repeatable.
 - All 3D textures import as VRAM-compressed; `tests/performance_test.gd` guards this, the node count, background streaming and the quality steps.
+
+### 0.14 modelled vehicles
+- `tools/vehicle_shell.py` lifts triangulated 2D outlines onto a curved body: one top sheet along the side profile, two flanks and a rounded shoulder. Windows, lamps, grilles and gaps are polygons cut into those sheets. `tools/build_vehicles.py` holds the vehicles. Every model is written twice, in full and as a light version (`wheels_static`, 2.6k to 5.8k triangles, one draw call) that is shown beyond 34 m and casts the shadow close up.
+- `assets/vehicle.gdshader` is one material for all of them: the second UV channel names the surface (paint, trim, metal, tyre, lamps, plate, bus art). Paint, plate and lamp state are per-instance uniforms, set by `VehicleLook`.
+- `TrafficAI._indicate` signals from the planned route, lane changes and stops; `_flashes` adds the glow. `DriverVehicle.indicator` follows the steering and the HUD repeats it.
+- `tools/build_infill.py` bars invented plots from ground between opposing carriageways and inside junction islands. Mapped buildings there stay in the data and are listed in `median_buildings.json`, which `WorldStream` does not draw.

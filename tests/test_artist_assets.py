@@ -10,7 +10,7 @@ class ArtistAssetsTest(unittest.TestCase):
     def test_mobile_geometry_and_provenance(self):
         stats = json.loads((ROOT / "artist_asset_stats.json").read_text())
         self.assertEqual(set(stats), {
-            "vehicles/cng.glb", "vehicles/cng_traffic.glb", "vehicles/bus.glb", "vehicles/dump_truck.glb",
+            "vehicles/cng.glb", "vehicles/cng_traffic.glb", "vehicles/dump_truck.glb",
             "people/passenger_01.glb", "people/passenger_04.glb", "people/passenger_07.glb",
             "people/passenger_12.glb", "scenery/bus_shelter.glb",
         })
@@ -28,6 +28,6 @@ class ArtistAssetsTest(unittest.TestCase):
         for old in ("laguna", "pickup", "electric_sedan"):
             self.assertFalse((ROOT / "vehicles" / f"{old}.glb").exists())
         credits = (ROOT / "ATTRIBUTION.txt").read_text()
-        for artist in ("asrafullislamsiam", "businessyuen", "Randonavt", "kruchu", "ANTISEMITIC"):
+        for artist in ("asrafullislamsiam", "Randonavt", "kruchu", "ANTISEMITIC"):
             self.assertIn(artist, credits)
-        self.assertEqual(credits.count("license type:\tCC-BY-4.0"), 5)
+        self.assertEqual(credits.count("license type:\tCC-BY-4.0"), 4)

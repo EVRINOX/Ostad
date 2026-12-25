@@ -18,7 +18,7 @@ func _ready() -> void:
 		add_child(body)
 		body.hide()
 		_bodies.append(body)
-		_rigs.append(WheelRig.of(body))
+		_rigs.append(TrafficAI.finish_cng(body,false))
 		var solid := AnimatableBody3D.new()
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -195,6 +195,6 @@ func _render() -> void:
 		var ground := traffic.stream.surface_near(at,traffic.stream.terrain.height_at(at))
 		var pose := Transform3D(Basis.looking_at(Vector3(forward.x,0,forward.y)),Vector3(at.x,ground,at.y))
 		_bodies[i].transform = pose
-		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < 2000.0)
+		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < TrafficAI.WHEEL_VIEW*TrafficAI.WHEEL_VIEW)
 		_rigs[i].turn(float(cars[i].get("rolled",0.0)),0.0)
 		_solids[i].transform = Transform3D(pose.basis,pose.origin+Vector3.UP*0.9)

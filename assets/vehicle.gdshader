@@ -1,0 +1,115 @@
+shader_type spatial;
+// One material for whole vehicles. The second UV channel says what each surface is made of; lamps,
+// paint colour and number plate are per instance, so every car can share this material.
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
+
+global uniform vec4 sky_glow : source_color;
+uniform sampler2D plates : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
+instance uniform vec4 paint : source_color = vec4(0.8, 0.8, 0.8, 1.0);
+// Lamps on, braking, left and right indicator.
+instance uniform vec4 signals = vec4(0.0);
+instance uniform float plate = 0.0;
+varying flat vec2 made_of;
+varying vec3 spot;
+varying vec3 way;
+
+float hash(float n) {
+	return fract(sin(n * 91.345) * 47453.5453);
+}
+
+vec3 surroundings(vec3 r, float rough) {
+	// What polished paint sees in a city street: sky, a broken skyline, and the road.
+	float turn = atan(r.x, r.z) * 3.2;
+	float block = floor(turn);
+	float roof = mix(mix(hash(block), hash(block + 1.0), smoothstep(0.93, 1.0, fract(turn))), 0.5, rough) * 0.26 + 0.06;
+	vec3 sky = mix(sky_glow.rgb * 1.25, sky_glow.rgb * 0.72, clamp(r.y * 1.3, 0.0, 1.0));
+	vec3 wall = sky_glow.rgb * mix(0.34, 0.20, hash(block + 7.0));
+	vec3 road = sky_glow.rgb * 0.17;
+	float soft = 0.012 + rough * 0.3;
+	vec3 seen = mix(wall, sky, smoothstep(roof - soft, roof + soft, r.y));
+	return mix(road, seen, smoothstep(-0.03 - soft, 0.03 + soft, r.y));
+}
+
+void vertex() {
+	made_of = UV2;
+	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	way = mat3(MODEL_MATRIX) * NORMAL;
+}
+
+void fragment() {
+	int kind = int(made_of.x + 0.5);
+	float extra = made_of.y;
+	vec3 tone = COLOR.rgb;
+	vec3 n = normalize(way);
+	vec3 look = normalize(spot - CAMERA_POSITION_WORLD);
+	vec3 r = reflect(look, n);
+	float edge = pow(1.0 - clamp(dot(-look, n), 0.0, 1.0), 5.0);
+	vec3 base = tone;
+	vec3 glow = vec3(0.0);
+	float rough = 0.6;
+	float shine = 0.3;
+	float mirror = 0.0;
+	if (kind == 0 || kind == 10) {
+		base = kind == 0 ? paint.rgb * tone : texture(art, UV).rgb;
+		rough = kind == 0 ? 0.32 : 0.42;
+		shine = 0.5;
+		mirror = kind == 0 ? 0.05 + 0.75 * edge : 0.03 + 0.5 * edge;
+	} else if (kind == 1) {
+		rough = 0.7;
+		shine = 0.25;
+	} else if (kind == 2) {
+		rough = 0.75;
+		shine = 0.25;
+		mirror = 0.02 * edge;
+	} else if (kind == 3) {
+		rough = 0.35;
+		shine = 0.6;
+		base = tone * 0.55;
+		glow = tone * surroundings(r, 0.25) * 0.55;
+	} else if (kind == 4) {
+		rough = 0.95;
+		shine = 0.12;
+	} else if (kind == 5) {
+		// Clear lens over a stepped reflector.
+		vec2 q = UV * 2.0 - 1.0;
+		float d = length(q);
+		float ring = extra > 0.9 ? smoothstep(1.0, 0.9, d) : 0.6;
+		float bulb = extra > 0.9 ? smoothstep(0.42, 0.30, d) : 0.0;
+		base = mix(vec3(0.10, 0.105, 0.11), tone * 0.75, ring * (0.55 + 0.45 * abs(sin(atan(q.y, q.x) * 6.0))));
+		base = mix(base, vec3(0.05), smoothstep(0.52, 0.46, d) * step(0.9, extra) * 0.75);
+		base = mix(base, tone, bulb);
+		mirror = 0.10 + 0.6 * edge;
+		rough = 0.12;
+		glow = vec3(1.0, 0.95, 0.84) * signals.x * (0.35 + 1.6 * bulb) * step(0.01, extra);
+	} else if (kind == 6) {
+		vec2 cell = fract(spot.xy * 38.0) - 0.5;
+		base = tone * (0.62 + 0.5 * smoothstep(0.5, 0.1, length(cell)));
+		mirror = 0.06 + 0.5 * edge;
+		rough = 0.15;
+		glow = vec3(1.0, 0.03, 0.015) * (signals.x * 0.42 + signals.y * 1.25);
+	} else if (kind == 7 || kind == 8) {
+		float on = kind == 7 ? signals.z : signals.w;
+		base = tone * 0.85;
+		mirror = 0.06 + 0.5 * edge;
+		rough = 0.15;
+		glow = vec3(1.0, 0.42, 0.03) * on * 1.7;
+	} else if (kind == 9) {
+		// Number plate: one of sixteen on the sheet, two columns by eight rows.
+		float pick = floor(plate + 0.5);
+		base = texture(plates, (vec2(mod(pick, 2.0), floor(pick * 0.5)) + clamp(UV, 0.01, 0.99)) / vec2(2.0, 8.0)).rgb;
+		rough = 0.5;
+	} else if (kind == 11) {
+		// Windows of distant vehicles: no cabin behind them, only the reflection.
+		mirror = 0.20 + 0.7 * edge;
+		rough = 0.1;
+		shine = 0.6;
+	}
+	ALBEDO = base * (1.0 - mirror);
+	EMISSION = glow + surroundings(r, rough * 0.3) * mirror;
+	ROUGHNESS = rough;
+	SPECULAR = shine;
+	// Flanks and sills sit in their own shade.
+	AO = mix(0.55, 1.0, smoothstep(-0.9, 0.2, n.y));
+	AO_LIGHT_AFFECT = 0.0;
+}

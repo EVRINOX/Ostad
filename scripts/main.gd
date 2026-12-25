@@ -802,6 +802,7 @@ func _build_sky() -> void:
 	sky = DayCycle.new()
 	add_child(sky)
 	player.lights_changed.connect(hud.show_lights)
+	player.indicated.connect(hud.show_indicator)
 	sky.player = player
 	sky.stream = stream
 	sky.traffic = traffic

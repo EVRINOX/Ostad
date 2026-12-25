@@ -1,0 +1,86 @@
+extends SceneTree
+
+# Vehicles are whole: lamps, indicators on the right side, crews, plates; rickshaws keep their pace;
+# the day turns slowly; nothing stands on the ground between two carriageways.
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var scene: Node3D = load("res://scenes/main.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	scene.hud._rent_button.pressed.emit()
+	var traffic: TrafficAI = scene.traffic
+	var stream: WorldStream = scene.stream
+	for kind: String in TrafficAI.SIZES:
+		assert(TrafficAI.DRIVE.has(kind) and (kind == "rickshaw" or TrafficAI.LAMPS.has(kind)))
+		var body: TrafficAI.Body = traffic._borrow(kind)
+		if not kind in ["rickshaw","motorbike","cng"]:
+			assert(body.rig.count() >= 4 and not body.lit.is_empty())
+			var size: Vector3 = TrafficAI.SIZES[kind]
+			var seen := body.lit[0].mesh.get_aabb().size
+			# Mirrors stand out at the sides; length must match the space traffic keeps for it.
+			assert(absf(seen.z-size.z) < 0.35 and seen.x < size.x+0.8)
+			assert(body.lit[0].mesh.get_surface_count() == 2)
+		body.node.free()
+	assert(TrafficAI.COMPANIES.size() == 7)
+	for company in TrafficAI.COMPANIES:
+		assert(ResourceLoader.exists("res://assets/traffic/buses/%s.jpg" % company))
+	# Rickshaws amble as before, everything else got quicker.
+	assert(is_equal_approx(TrafficAI.DRIVE["rickshaw"][3],0.42) and is_equal_approx(TrafficAI.DRIVE["sedan"][3],1.28))
+	var turns: Dictionary = {-1:0,1:0}
+	var wrong: int = 0
+	var blinking: int = 0
+	for i in 3000:
+		await physics_frame
+		blinking = maxi(blinking,traffic._flashes.visible_instance_count)
+		if i%6 != 0:
+			continue
+		for car: Dictionary in traffic.cars:
+			var legs: Array = car["legs"]
+			var leg := int(car["leg"])
+			if car["kind"] == "rickshaw" or car.has("call") or leg+1 >= legs.size() or float(car["speed"]) < 1.0 or (car["kind"] == "city_bus" and float(car["halt"]) < 2.0):
+				continue
+			var bend := LanePath.heading(legs[leg]).angle_to(LanePath.heading(legs[leg+1]))
+			var left := float(legs[leg]["edge"]["length"])-float(car["distance"])
+			if absf(bend) > 0.7 and left < 10.0 and left > 2.0:
+				turns[int(signf(bend))] += 1
+				if int(car.get("blink",0)) != int(signf(bend)):
+					wrong += 1
+	print("turning samples ",turns," without the right indicator ",wrong," most flashes at once ",blinking)
+	assert(turns[-1]+turns[1] > 60 and wrong*20 < turns[-1]+turns[1] and blinking > 0)
+	# The player's own indicators follow the wheel and cancel after the turn.
+	var player: DriverVehicle = scene.player
+	for id: String in ["cng","bus","dump_truck"]:
+		player.configure_vehicle(id)
+		Input.action_press("steer_right")
+		var lit: bool = false
+		for i in 40:
+			await physics_frame
+			lit = lit or player._flashers[0].visible or player._flashers[1].visible
+			assert(not (player._flashers[0].visible and player._flashers[1].visible))
+		assert(player.indicator == 1 and lit)
+		Input.action_release("steer_right")
+		for i in 90:
+			await physics_frame
+		assert(player.indicator == 0)
+	assert(DayCycle.PART_SECONDS >= 480.0)
+	# No building, invented or mapped, on a central island.
+	var checked: int = 0
+	for place in [0,6,14,20]:
+		var spot: Vector2 = scene.dispatch.areas[place]["at"]
+		stream.update_center(spot)
+		for tile: Vector2i in stream._loaded:
+			for road: RoadNetwork.Road in stream.network().roads(tile):
+				if road.bridge or not road.major or road.flow == 0 or road.length < 8.0:
+					continue
+				var gap := stream.network().twin_gap(road,road.length*0.5)
+				if gap > 3.0 and gap < RoadNetwork.MAX_ISLAND:
+					checked += 1
+					var middle := road.at(road.length*0.5,-float(road.flow)*(road.half+gap*0.5))
+					assert(stream.is_open(middle,0.2) or stream.is_open(road.at(road.length*0.5,float(road.flow)*(road.half+gap*0.5)),0.2))
+	print("island spots checked ",checked)
+	assert(checked > 20)
+	print("PASS: complete vehicles, indicators, steady rickshaws, slower day and clear islands")
+	quit()

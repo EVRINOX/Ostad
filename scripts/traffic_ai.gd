@@ -8,27 +8,36 @@ const SPAWN_MAX: float = 140.0
 const DESPAWN_DISTANCE: float = 180.0
 const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
-	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.8,1.48,4.45),"hatchback":Vector3(1.8,1.55,3.95),"suv":Vector3(2.05,2.04,4.75),"pickup":Vector3(2.0,1.71,5.2),
-	"city_bus":Vector3(2.1,2.8,9.4),"bus":Vector3(2.47,3.75,8.7),"truck":Vector3(2.7,3.31,7.33),"ambulance":Vector3(2.1,2.27,5.9)}
+	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.78,1.46,4.45),"hatchback":Vector3(1.76,1.53,4.0),"suv":Vector3(1.88,1.76,4.72),"pickup":Vector3(1.86,1.71,5.1),"microbus":Vector3(1.75,1.92,4.75),
+	"city_bus":Vector3(2.3,2.98,9.2),"bus":Vector3(2.36,3.75,8.7),"truck":Vector3(2.3,2.75,7.4),"ambulance":Vector3(1.75,2.05,4.75)}
+# Everything but the CNG comes from tools/build_vehicles.py.
 const MODELS := {
-	"cng":preload("res://assets/vehicles/cng_traffic.glb"),"sedan":preload("res://assets/traffic/sedan.glb"),"hatchback":preload("res://assets/traffic/hatchback.glb"),
-	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"city_bus":preload("res://assets/traffic/city_bus.glb"),
-	"bus":preload("res://assets/vehicles/bus.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
+	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/sedan.glb"),"hatchback":preload("res://assets/traffic/hatchback.glb"),
+	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"microbus":preload("res://assets/traffic/microbus.glb"),"city_bus":preload("res://assets/traffic/city_bus.glb"),
+	"bus":preload("res://assets/traffic/double_decker.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
+const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
+const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
+# Half width, height and distance from the middle of the head and tail lamps.
+const LAMPS := {
+	"cng":[Vector3(0.24,0.80,1.05),Vector3(0.52,0.62,1.32)],"motorbike":[Vector3(0,0.86,0.86),Vector3(0,0.74,0.98)],
+	"sedan":[Vector3(0.60,0.67,2.10),Vector3(0.62,0.86,2.16)],"hatchback":[Vector3(0.60,0.71,1.90),Vector3(0.66,0.99,1.90)],
+	"suv":[Vector3(0.68,0.90,2.24),Vector3(0.78,1.10,2.24)],"pickup":[Vector3(0.68,0.87,2.48),Vector3(0.80,0.90,2.48)],
+	"microbus":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],"ambulance":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],
+	"city_bus":[Vector3(0.78,0.95,4.62),Vector3(0.94,0.92,4.66)],"bus":[Vector3(0.80,0.95,4.38),Vector3(0.96,0.92,4.42)],"truck":[Vector3(0.83,0.99,3.70),Vector3(0.90,0.74,3.70)]}
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
-const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",26,3.4],["sedan",24,4.6],["hatchback",12,4.6],["suv",6,4.9],["pickup",7,4.9],["city_bus",13,6.0],["bus",3,8.5],["truck",4,6.0],["ambulance",1,4.9]]
+const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",26,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",13,6.0],["bus",3,8.5],["truck",4,6.0],["ambulance",1,4.9]]
 const MAX_TRUCKS: int = 3
 # Wheelbase, tightest rear-axle radius, corner size, cruising share of the road's speed, pull-away and braking (m/s2).
 const DRIVE := {
-	"rickshaw":[1.45,1.9,3.6,0.42,0.8,2.2],"motorbike":[1.3,2.2,4.0,1.15,2.6,5.0],"cng":[1.9,2.5,4.4,0.85,1.6,4.0],
-	"sedan":[2.7,4.3,5.8,1.0,2.0,4.5],"hatchback":[2.5,4.1,5.6,1.0,2.0,4.5],"suv":[2.8,4.6,6.0,1.0,1.9,4.5],"pickup":[3.0,4.8,6.2,0.95,1.8,4.2],
-	"city_bus":[5.2,7.0,9.0,0.8,1.0,3.4],"bus":[4.8,7.0,9.0,0.8,1.0,3.4],"truck":[4.2,6.4,8.5,0.75,0.9,3.2],"ambulance":[3.4,5.2,6.6,1.05,1.8,4.5]}
+	"rickshaw":[1.45,1.9,3.6,0.42,0.8,2.2],"motorbike":[1.3,2.2,4.0,1.42,3.0,5.4],"cng":[1.9,2.5,4.4,1.06,1.9,4.4],
+	"sedan":[2.6,4.3,5.8,1.28,2.5,5.0],"hatchback":[2.4,4.1,5.6,1.28,2.5,5.0],"suv":[2.76,4.6,6.0,1.28,2.4,5.0],"pickup":[3.0,4.8,6.2,1.2,2.2,4.7],"microbus":[2.7,4.7,6.0,1.18,2.1,4.7],
+	"city_bus":[4.8,7.0,9.0,1.02,1.3,3.8],"bus":[4.55,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0]}
 const PLAN: float = 42.0
-const LATERAL_GRIP: float = 2.3
-const CAR_PAINT: Array[Color] = [Color("#e8e8e4"),Color("#dfe1e0"),Color("#c3c6c6"),Color("#8d9292"),Color("#33373a"),Color("#26292c"),Color("#7c1f24"),Color("#2f4058"),Color("#d9d2bf"),Color("#5b6459")]
-const BUS_PAINT: Array[Color] = [Color("#a5463c"),Color("#3f6d8f"),Color("#4d7a4a"),Color("#c39a3f"),Color("#c9c4b4"),Color("#7a5a86")]
+const LATERAL_GRIP: float = 2.7
+const CAR_PAINT: Array[Color] = [Color("#e8e8e4"),Color("#dfe1e0"),Color("#c3c6c6"),Color("#8d9292"),Color("#33373a"),Color("#26292c"),Color("#7c1f24"),Color("#2f4058"),Color("#d9d2bf"),Color("#5b6459"),Color("#e4e4df"),Color("#a9adae")]
+const TRUCK_PAINT: Array[Color] = [Color("#d8a11c"),Color("#2c5f9c"),Color("#b8372c"),Color("#3d7a4c")]
 const BIKE_PAINT: Array[Color] = [Color("#a81c22"),Color("#1b1c1f"),Color("#1f4c9c"),Color("#24262a"),Color("#7d1016"),Color("#c9ccce")]
-const BOARDS := preload("res://assets/textures/bus_boards.jpg")
 var stream: WorldStream
 var player: DriverVehicle
 var limit: int = 8
@@ -49,7 +58,7 @@ var _seen := PackedInt32Array()
 var _solid := PackedInt32Array()
 var _round: int = 0
 var _paints: Dictionary = {}
-const WHEEL_VIEW: float = 48.0
+const WHEEL_VIEW: float = 34.0
 # Beyond this no shadow is drawn, bodies cannot be touched and drivers think less often.
 const CLOSE: float = 36.0
 const FAR_TICKS: int = 3
@@ -61,6 +70,9 @@ class Body:
 	var node: Node3D
 	var rig: WheelRig
 	var casters: Array[GeometryInstance3D] = []
+	# Painted parts with working lamps, and what those lamps show now.
+	var lit: Array[MeshInstance3D] = []
+	var shown := Vector4(-1,0,0,0)
 	var near: bool = true
 
 	func set_near(on: bool) -> void:
@@ -79,6 +91,10 @@ var crowding: float = 1.0
 var gloom: float = 0.0
 var _glows: MultiMesh
 var _beams: MultiMesh
+# Amber flashes of the indicators, day and night.
+var _flashes: MultiMesh
+const BLINK: float = 0.72
+var _clock: float = 0.0
 var _all: Array[Dictionary] = []
 static var _rows: Dictionary = {}
 var _serial: int = 0
@@ -478,6 +494,10 @@ func _plan(car: Dictionary) -> void:
 
 func _change_lane(car: Dictionary, lane: int) -> void:
 	# Drift over from a little way ahead; the rest of the route uses the new lane too.
+	if lane != int(car["lane"]):
+		# Lane 0 is the kerb lane, on the left.
+		car["shift"] = -1 if lane < int(car["lane"]) else 1
+		car["shift_until"] = _tick+150
 	car["lane"] = lane
 	var here := int(car["leg"])
 	var legs: Array = car["legs"]
@@ -593,6 +613,26 @@ func _look(car: Dictionary) -> float:
 				target = minf(target,sqrt(2.0*braking*maxf(0.0,mine-size.z*0.5-3.0)))
 	return target
 
+func _indicate(car: Dictionary) -> void:
+	# -1 left, 1 right, 0 off. Set while turning off, changing lanes or pulling in, and held a moment afterwards.
+	if car["kind"] == "rickshaw":
+		return
+	var wish: int = 0
+	var leg := int(car["leg"])
+	var legs: Array = car["legs"]
+	if car.has("call") or (car["kind"] == "city_bus" and float(car["halt"]) < 1.5):
+		wish = -1
+	elif leg+1 < legs.size() and float(legs[leg]["edge"]["length"])-float(car["distance"]) < 22.0:
+		var bend := LanePath.heading(legs[leg]).angle_to(LanePath.heading(legs[leg+1]))
+		wish = 0 if absf(bend) < 0.45 else (1 if bend > 0.0 else -1)
+	if wish == 0 and car.has("shift") and _tick < int(car["shift_until"]):
+		wish = int(car["shift"])
+	if wish != 0:
+		car["blink"] = wish
+		car["blink_until"] = _tick+50
+	elif _tick > int(car.get("blink_until",0)):
+		car["blink"] = 0
+
 func _coast(car: Dictionary, delta: float) -> void:
 	# Between decisions a far vehicle carries on along the arc it is already steering.
 	var speed: float = car["speed"]
@@ -615,6 +655,7 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	car["unseen"] = float(car.get("unseen",0.0))+delta
 	if (_tick+int(car["uid"]))%4 == 0 if delta <= step_time else float(car["unseen"]) > 0.08:
 		car["target"] = _look(car)
+		_indicate(car)
 		_consider_overtaking(car,float(car["unseen"]))
 		car["unseen"] = 0.0
 		line = car["line"]
@@ -721,6 +762,7 @@ func _physics_process(delta: float) -> void:
 	if player == null or stream == null:
 		return
 	_tick += 1
+	_clock += delta
 	_all = cars+yard.cars
 	var retained: Array[Dictionary] = []
 	var here := _player_xz()
@@ -823,6 +865,23 @@ func _render() -> void:
 	_light_up()
 
 func _build_lamps() -> void:
+	var amber := ShaderMaterial.new()
+	amber.shader = preload("res://assets/glow.gdshader")
+	amber.set_shader_parameter("strength",1.5)
+	amber.set_shader_parameter("least",0.75)
+	amber.set_shader_parameter("tone",Color(1.0,0.48,0.05))
+	var disc := QuadMesh.new()
+	disc.size = Vector2(0.42,0.42)
+	_flashes = MultiMesh.new()
+	_flashes.transform_format = MultiMesh.TRANSFORM_3D
+	_flashes.mesh = disc
+	_flashes.instance_count = MAX_CARS*2
+	_flashes.visible_instance_count = 0
+	var show := MultiMeshInstance3D.new()
+	show.multimesh = _flashes
+	show.material_override = amber
+	show.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(show)
 	for beam: bool in [false,true]:
 		var shine := ShaderMaterial.new()
 		shine.shader = preload("res://assets/glow.gdshader")
@@ -856,37 +915,55 @@ func _build_lamps() -> void:
 func _light_up() -> void:
 	var glow: int = 0
 	var beam: int = 0
-	if gloom > 0.05:
-		for i in cars.size():
-			var car: Dictionary = cars[i]
-			var kind: String = car["kind"]
-			# No master switch: each driver reaches for the lamps at his own moment.
-			if gloom < 0.08+0.20*fposmod(float(car["uid"])*0.381966,1.0):
-				continue
-			var pose := _visuals[car["slot"]].transform
-			if kind == "rickshaw":
-				# A small clip-on lamp and a reflector.
-				_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI).scaled(Vector3.ONE*0.5),Vector3(-0.05,0.92,-0.74)))
-				_glows.set_instance_color(glow,Color("#ffd9a0"))
-				_glows.set_instance_transform(glow+1,pose*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.3),Vector3(0.30,0.60,1.0)))
-				_glows.set_instance_color(glow+1,Color(0.8,0.05,0.02))
-				glow += 2
-				continue
-			var size: Vector3 = SIZES[kind]
-			var tall: float = 0.82 if size.y < 2.4 else 0.95
-			var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck"] else Color("#e9f1ff")
-			var braking: float = 1.0 if float(car["target"]) < float(car["speed"])-0.4 or float(car["speed"]) < 0.2 else 0.45
-			for side: float in ([0.0] if kind == "motorbike" else ([-0.17,0.17] if kind == "cng" else [-0.31,0.31])):
-				_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI),Vector3(side*size.x,tall-0.12,-size.z*0.5+(0.02 if size.y > 2.4 else 0.12))))
-				_glows.set_instance_color(glow,warm)
-				_glows.set_instance_transform(glow+1,pose*Transform3D(Basis.IDENTITY,Vector3(side*size.x*1.1,tall,size.z*0.5+0.06)))
-				_glows.set_instance_color(glow+1,Color(0.9,0.05,0.02)*braking)
-				glow += 2
-			_beams.set_instance_transform(beam,pose*Transform3D(Basis.IDENTITY,Vector3(0,0.09,-size.z*0.5-6.6)))
-			_beams.set_instance_color(beam,warm)
-			beam += 1
+	var flash: int = 0
+	var beat := fposmod(_clock,BLINK) < BLINK*0.52
+	for car in cars:
+		var kind: String = car["kind"]
+		var slot: int = car["slot"]
+		# No master switch: each driver reaches for the lamps at his own moment.
+		var lamps := gloom > 0.05 and gloom >= 0.08+0.20*fposmod(float(car["uid"])*0.381966,1.0)
+		var braking := float(car["target"]) < float(car["speed"])-0.4 or float(car["speed"]) < 0.2
+		# Every driver's relay ticks in its own time.
+		var side: int = int(car.get("blink",0))
+		var on := side != 0 and (beat if int(car["uid"])%2 == 0 else not beat)
+		var body := _bodies[slot]
+		if not body.lit.is_empty():
+			var state := Vector4(float(lamps),float(braking),float(on and side < 0),float(on and side > 0))
+			if state != body.shown:
+				body.shown = state
+				VehicleLook.signal_to(body.lit,state)
+		var pose := _visuals[slot].transform
+		if on and LAMPS.has(kind):
+			for end: float in [-1.0,1.0]:
+				var lens: Vector3 = LAMPS[kind][0 if end < 0.0 else 1]
+				var place := Vector3((maxf(lens.x,0.16)+0.10)*side,lens.y-0.02,(lens.z+0.05)*end)
+				_flashes.set_instance_transform(flash,pose*Transform3D(Basis(Vector3.UP,PI if end < 0.0 else 0.0).scaled(Vector3.ONE*(0.6 if kind == "motorbike" else 0.95)),place))
+				flash += 1
+		if not lamps:
+			continue
+		if kind == "rickshaw":
+			# A small clip-on lamp and a reflector.
+			_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI).scaled(Vector3.ONE*0.5),Vector3(-0.05,0.92,-0.74)))
+			_glows.set_instance_color(glow,Color("#ffd9a0"))
+			_glows.set_instance_transform(glow+1,pose*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.3),Vector3(0.30,0.60,1.0)))
+			_glows.set_instance_color(glow+1,Color(0.8,0.05,0.02))
+			glow += 2
+			continue
+		var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck"] else Color("#e9f1ff")
+		var front: Vector3 = LAMPS[kind][0]
+		var rear: Vector3 = LAMPS[kind][1]
+		for hand: float in ([0.0] if kind == "motorbike" else [-1.0,1.0]):
+			_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI),Vector3(front.x*hand,front.y,-front.z-0.06)))
+			_glows.set_instance_color(glow,warm)
+			_glows.set_instance_transform(glow+1,pose*Transform3D(Basis.IDENTITY,Vector3(rear.x*hand,rear.y,rear.z+0.06)))
+			_glows.set_instance_color(glow+1,Color(0.9,0.05,0.02)*(1.0 if braking else 0.45))
+			glow += 2
+		_beams.set_instance_transform(beam,pose*Transform3D(Basis.IDENTITY,Vector3(0,0.09,-front.z-6.6)))
+		_beams.set_instance_color(beam,warm)
+		beam += 1
 	_glows.visible_instance_count = glow
 	_beams.visible_instance_count = beam
+	_flashes.visible_instance_count = flash
 
 func _ground(car: Dictionary, point: Vector2) -> float:
 	return stream.surface_height(point) if car["edge"].get("bridge",false) else stream.surface_near(point,stream.terrain.height_at(point))
@@ -898,24 +975,32 @@ func _borrow(kind: String) -> Body:
 	var body := Body.new()
 	body.kind = kind
 	body.node = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
-	if kind == "truck":
-		var tinted := StandardMaterial3D.new()
-		tinted.vertex_color_use_as_albedo = true
-		tinted.vertex_color_is_srgb = true
-		tinted.roughness = 0.85
-		tinted.cull_mode = BaseMaterial3D.CULL_DISABLED
-		for part: MeshInstance3D in body.node.find_children("*","MeshInstance3D",true,false):
-			part.material_override = tinted
-	if kind == "city_bus":
-		_add_boards(body.node)
-	if not body.node is TwoWheeler:
+	if kind != "cng" and not body.node is TwoWheeler:
+		body.lit = VehicleLook.wear(body.node,"brtc" if kind == "bus" else ("truck" if kind == "truck" else ""))
+	if kind == "cng":
+		body.rig = finish_cng(body.node)
+	elif not body.node is TwoWheeler:
 		body.rig = WheelRig.of(body.node)
 	for part: MeshInstance3D in body.node.find_children("*","MeshInstance3D",true,false):
-		if kind == "cng":
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		elif part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		if body.rig == null and part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			body.casters.append(part)
 	return body
+
+static func finish_cng(model: Node3D, crewed: bool = true) -> WheelRig:
+	# The artist's auto comes empty: a driver in front and a fare on the back seat.
+	var crew := Node3D.new()
+	crew.name = "Crew"
+	model.add_child(crew)
+	for place: Array in [] if not crewed else [["Driver","fare_01",Vector3(0,-0.17,-0.83)],["Fare","fare_07",Vector3(0,-0.17,-0.12)]]:
+		var figure := MeshInstance3D.new()
+		figure.name = place[0]
+		figure.mesh = TwoWheeler._rider(place[1])
+		figure.position = place[2]
+		crew.add_child(figure)
+	var light: Node3D = LIGHT_CNG.instantiate()
+	for part: Node3D in light.find_children("wheel_*","Node3D",true,false):
+		part.hide()
+	return WheelRig.of(model,light)
 
 func _hand_back(body: Body) -> void:
 	body.node.get_parent().remove_child(body.node)
@@ -945,43 +1030,35 @@ func _dress(slot: int, car: Dictionary) -> void:
 		_visuals[slot].add_child(_bodies[slot].node)
 		(_colliders[slot].get_child(0) as CollisionShape3D).shape.set_deferred("size",SIZES[kind])
 	var node := _bodies[slot].node
+	if kind == "cng":
+		node.get_node("Crew/Fare").visible = bool(car.get("fare",false))
 	if node is TwoWheeler:
 		(node as TwoWheeler).dress(int(car["paint"]),bool(car.get("fare",false)))
-	var palette: Array[Color] = BIKE_PAINT if kind == "motorbike" else BUS_PAINT if kind == "city_bus" else CAR_PAINT
-	if kind not in ["motorbike","sedan","hatchback","suv","pickup","city_bus"]:
-		return
-	var tone: Color = palette[int(car["paint"])%palette.size()]
+	var number := int(car["paint"])
+	if kind == "motorbike":
+		_paint_bike(node,number)
+	elif kind != "cng" and kind != "rickshaw":
+		if kind == "city_bus":
+			VehicleLook.wear(node,COMPANIES[number%COMPANIES.size()])
+		var tone: Color = CAR_PAINT[number%CAR_PAINT.size()]
+		if kind == "ambulance":
+			tone = Color("#ecece8")
+		elif kind == "truck":
+			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
+		# Private cars carry white plates, the rest green ones.
+		VehicleLook.paint(_bodies[slot].lit,tone,number%8+(0 if kind in ["sedan","hatchback","suv"] else 8))
+
+func _paint_bike(node: Node3D, number: int) -> void:
+	var tone: Color = BIKE_PAINT[number%BIKE_PAINT.size()]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
-		for surface in part.mesh.get_surface_count():
+		for surface in (part.mesh.get_surface_count() if part.mesh != null else 0):
 			var source := part.mesh.surface_get_material(surface) as StandardMaterial3D
-			if source == null or source.resource_name != "body":
+			if source == null or source.resource_name != "body" or part.get_parent().name == "Helmet":
 				continue
-			var key := kind+str(palette.find(tone))
-			if not _paints.has(key):
+			if not _paints.has(tone):
 				var paint := source.duplicate() as StandardMaterial3D
 				paint.albedo_color = tone
 				paint.metallic_specular = 0.55
-				paint.roughness = 0.9 if kind == "city_bus" else 0.42
-				_paints[key] = paint
-			part.set_surface_override_material(surface,_paints[key])
-	if kind == "city_bus":
-		for board: MeshInstance3D in node.find_children("Board*","MeshInstance3D",true,false):
-			(board.material_override as StandardMaterial3D).uv1_offset.y = float(int(car["paint"])%4)*0.25
-
-func _add_boards(body: Node3D) -> void:
-	# Route boards above the windscreen and along both sides.
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = BOARDS
-	material.uv1_scale = Vector3(1,0.25,1)
-	material.roughness = 0.95
-	for place: Array in [[Vector3(0,2.42,-4.6),Vector2(1.5,0.24),PI],[Vector3(-1.02,1.02,0.6),Vector2(3.6,0.44),-PI*0.5],[Vector3(1.02,1.02,0.6),Vector2(3.6,0.44),PI*0.5]]:
-		var board := MeshInstance3D.new()
-		board.name = "Board"
-		var plate := QuadMesh.new()
-		plate.size = place[1]
-		board.mesh = plate
-		board.material_override = material
-		board.position = place[0]
-		board.rotation.y = place[2]
-		board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.add_child(board,true)
+				paint.roughness = 0.35
+				_paints[tone] = paint
+			part.set_surface_override_material(surface,_paints[tone])

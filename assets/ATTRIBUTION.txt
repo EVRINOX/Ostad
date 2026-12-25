@@ -14,18 +14,6 @@ If you use this 3D model in your project be sure to copy paste this credit where
 This work is based on "20 NPC Characters Pack - Lowpoly" (https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4) by ANTISEMITIC (https://sketchfab.com/antisemitic) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 Model Information:
-* title:	Bus
-* source:	https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a
-* author:	businessyuen (https://sketchfab.com/businessyuen)
-
-Model License:
-* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-* requirements:	Author must be credited. Commercial use is allowed.
-
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "Bus" (https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a) by businessyuen (https://sketchfab.com/businessyuen) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-Model Information:
 * title:	CNG
 * source:	https://sketchfab.com/3d-models/cng-011baf8efab94b37988e16756951a2b1
 * author:	asrafullislamsiam (https://sketchfab.com/asrafullislamsiam)
@@ -98,11 +86,14 @@ Collision Foley: CogFireStudios, CC0, https://freesound.org/people/CogFireStudio
 Pedestrian variants: the four existing credited ANTISEMITIC meshes rigged and animated with original keyframes; traffic_officer.glb is an adapted/recolored variant with a fictional uniform, not an exact DMP uniform or a new generated character mesh.
 
 Traffic vehicles and street props (0.10)
-Sedan ("Prius Hybrid", Ian Chen), Hatchback, SUV, Pickup, Bus, Ambulance (Nate Koenig), Dumpster (Cole Biesemeyer, Nate Koenig)
+Dumpster (Cole Biesemeyer, Nate Koenig)
 Source: Gazebo model database, https://github.com/osrf/gazebo_models
 License: Creative Commons Attribution 3.0 Unported, https://creativecommons.org/licenses/by/3.0/
-Changes: rescaled, reoriented, textures resized, glazing darkened, bus paint weathered, body colours varied in game, fictional route boards added.
-Traffic truck: decimated, vertex-coloured version of the Tatra 815 by Randonavt credited above (CC BY 4.0).
+Changes: rescaled, reoriented, textures resized.
+
+Cars, microbus, ambulance, city buses, double-decker, traffic truck and helmet: original geometry made for this
+project (tools/build_vehicles.py), without makers' badges. Bus company names are used only to depict Dhaka's
+streets; the paint is this project's own drawing. No affiliation with or endorsement by any operator.
 Model names describe the artists' work and imply no endorsement by any manufacturer.
 
 Rickshaw, motorcycle and helmet (0.11): original models and painted panels made for OSTAD (tools/build_two_wheelers.py). Generic designs, no manufacturer.

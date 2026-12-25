@@ -13,13 +13,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent / 'assets'
 # Axles: z, radius, |x| from, |x| to (0 = a single centre wheel).
 MODELS = {
-    'traffic/sedan': [(-1.405, .295, .60, .88), (1.355, .295, .60, .88)],
-    'traffic/hatchback': None, 'traffic/suv': None, 'traffic/pickup': None, 'traffic/city_bus': None, 'traffic/ambulance': None,
     'vehicles/cng': [(-1.09, .205, 0, .06), (.905, .205, .555, .67)],
     'vehicles/cng_traffic': [(-1.09, .205, 0, .06), (.905, .205, .555, .67)],
-    'vehicles/bus': [(-2.45, .45, .60, 1.12), (1.40, .46, .60, 1.12), (2.705, .45, .60, 1.12)],
     'vehicles/dump_truck': [(-2.78, .535, .86, 1.28), (.965, .55, .60, 1.28), (2.365, .55, .60, 1.28)],
-    'traffic/truck': [(-2.78, .535, .86, 1.28), (.965, .55, .60, 1.28), (2.365, .55, .60, 1.28)],
 }
 TYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}

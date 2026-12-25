@@ -56,7 +56,7 @@ func _drive(scene: Node3D, target: Vector3, onboard: bool) -> bool:
 			_release()
 			return true
 		var distance: float = scene._distance_to(target)
-		var dir := player.global_basis.inverse()*(target-player.global_position)
+		var dir := player.global_basis.inverse()*(_aim(scene,target)-player.global_position)
 		var angle: float = atan2(dir.x,-dir.z)
 		Input.action_release("steer_left")
 		Input.action_release("steer_right")
@@ -75,6 +75,23 @@ func _drive(scene: Node3D, target: Vector3, onboard: bool) -> bool:
 			print("Trip distance: ",distance," speed: ",player.speed_mps)
 	_release()
 	return false
+
+func _aim(scene: Node3D, target: Vector3) -> Vector3:
+	# Look fifteen metres ahead and keep to the street there instead of cutting the bend.
+	var player: DriverVehicle = scene.player
+	var here := Vector2(player.position.x,player.position.z)
+	var goal := Vector2(target.x,target.z)
+	if here.distance_to(goal) < 24.0:
+		return target
+	var ahead := here+here.direction_to(goal)*15.0
+	var best := ahead
+	var nearest: float = 9.0
+	for road: Dictionary in scene.stream.active_roads():
+		var on := Geometry2D.get_closest_point_to_segment(ahead,road["a"],road["b"])
+		if float(road["width"]) >= 5.0 and on.distance_to(ahead) < nearest:
+			nearest = on.distance_to(ahead)
+			best = on
+	return Vector3(best.x,target.y,best.y)
 
 func _car_ahead(scene: Node3D) -> bool:
 	# Follow slower traffic like a driver would instead of pushing it along.

@@ -4,16 +4,23 @@ extends CharacterBody3D
 signal impact(severity: float, collider: Object)
 signal jolted(speed: float)
 signal lights_changed(on: bool)
+signal indicated(side: int)
 # Lamps come on by themselves at dusk and go off at sunrise; the switch overrides until the next change.
 var lights_on: bool = false
 var _dark: float = 0.0
 var _headlamp: SpotLight3D
 var _lenses: Array[MeshInstance3D] = []
+# Indicators work by themselves: hold the wheel over and that side blinks until just after the turn.
+var indicator: int = 0
+var _turn_held: float = 0.0
+var _blink_left: float = 0.0
+var _blink_clock: float = 0.0
+var _flashers: Array[MeshInstance3D] = []
+var _lit: Array[MeshInstance3D] = []
 var _bump_lift: float = 0.0
 var _heave: float = 0.0
 var _heave_rate: float = 0.0
 var bump_height: Callable
-var _cab: Node3D
 var _wheels: WheelRig
 var _rolled: float = 0.0
 var condition: float = 100.0
@@ -74,6 +81,7 @@ func _physics_process(delta: float) -> void:
 			audio.effect("brake")
 	if Input.is_action_just_pressed("lights") and not input_locked:
 		set_lights(not lights_on)
+	_indicate(steering,delta)
 	if brake != _braking:
 		_braking = brake
 		_show_lamps()
@@ -216,7 +224,7 @@ func configure_vehicle(id: String) -> bool:
 	var profile := VehicleCatalog.get_vehicle(id)
 	if profile.is_empty():
 		return false
-	var scene := load("res://assets/vehicles/%s.glb" % id) as PackedScene
+	var scene := load(String(profile.get("model","res://assets/vehicles/%s.glb" % id))) as PackedScene
 	if scene == null:
 		return false
 	var instance := scene.instantiate() as Node3D
@@ -225,6 +233,15 @@ func configure_vehicle(id: String) -> bool:
 	for child in $Model.get_children():
 		$Model.remove_child(child)
 		child.queue_free()
+	_lit.clear()
+	if profile.has("art"):
+		_lit = VehicleLook.wear(instance,profile["art"])
+		VehicleLook.paint(_lit,Color.WHITE,9)
+		var crowd := instance.find_child("people*",true,false) as Node3D
+		if crowd != null:
+			# Not hide(): the wheel rig shows and hides its parts itself.
+			crowd.get_parent().remove_child(crowd)
+			crowd.free()
 	$Model.add_child(instance)
 	_wheels = WheelRig.of(instance)
 	$Model.position.y = -ROOT_HEIGHT
@@ -288,15 +305,52 @@ func _build_lamps() -> void:
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		$Model.add_sibling(lens)
 		_lenses.append(lens)
+	for i in 4:
+		var flasher := MeshInstance3D.new()
+		var disc := QuadMesh.new()
+		disc.size = Vector2(0.34,0.34)
+		flasher.mesh = disc
+		var shine := ShaderMaterial.new()
+		shine.shader = preload("res://assets/glow.gdshader")
+		shine.set_shader_parameter("least",0.8)
+		shine.set_shader_parameter("strength",1.7)
+		shine.set_shader_parameter("tone",Color(1.0,0.48,0.05))
+		flasher.material_override = shine
+		flasher.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		$Model.add_sibling(flasher)
+		_flashers.append(flasher)
 
 func _place_lamps(profile: Dictionary) -> void:
 	for i in 4:
 		var at: Vector3 = profile["front"] if i < 2 else profile["rear"]
 		_lenses[i].position = Vector3(at.x*(1.0 if i%2 == 0 else -1.0),at.y-ROOT_HEIGHT,at.z+(-0.03 if i < 2 else 0.03))
 		_lenses[i].rotation.y = PI if i < 2 else 0.0
+		_flashers[i].position = _lenses[i].position+Vector3(0.13*signf(_lenses[i].position.x),-0.02,0)
+		_flashers[i].rotation.y = _lenses[i].rotation.y
 	var front: Vector3 = profile["front"]
 	_headlamp.position = Vector3(0,front.y-ROOT_HEIGHT+0.25,front.z-0.55)
 	_show_lamps()
+
+func _indicate(steering: float, delta: float) -> void:
+	var side := 0 if absf(steering) < 0.35 else (1 if steering > 0.0 else -1)
+	_turn_held = _turn_held+delta if side != 0 else 0.0
+	_blink_left = maxf(0.0,_blink_left-delta)
+	var was := indicator
+	if side != 0 and _turn_held > 0.22 and power_available:
+		indicator = side
+		_blink_left = 1.1
+	elif _blink_left <= 0.0:
+		indicator = 0
+	if indicator != was:
+		_blink_clock = 0.0
+	var before := _flash_on()
+	_blink_clock += delta
+	if indicator != was or before != _flash_on():
+		_show_lamps()
+		indicated.emit(indicator if _flash_on() else 0)
+
+func _flash_on() -> bool:
+	return indicator != 0 and fposmod(_blink_clock,TrafficAI.BLINK) < TrafficAI.BLINK*0.52
 
 func set_dark(value: float) -> void:
 	var was := _dark > 0.16
@@ -317,6 +371,10 @@ func _show_lamps() -> void:
 	if _headlamp == null:
 		return
 	_headlamp.visible = lights_on
+	var flash := _flash_on()
+	for i in 4:
+		_flashers[i].visible = flash and (indicator > 0) == (_flashers[i].position.x > 0.0)
+	VehicleLook.signal_to(_lit,Vector4(float(lights_on),float(_braking and power_available),float(flash and indicator < 0),float(flash and indicator > 0)))
 	_headlamp.light_energy = lerpf(1.2,13.0,_dark)
 	for i in 4:
 		var lens := _lenses[i]
@@ -345,9 +403,6 @@ func _apply_camera() -> void:
 		arm.spring_length = 7.0+size.z*0.7
 	var camera: Camera3D = $SpringArm3D/Camera3D
 	camera.near = 0.05 if _camera_mode == 2 else 0.15
-	if is_instance_valid(_cab):
-		_cab.queue_free()
-		_cab = null
 	if _camera_mode == 2:
 		# Driver's seat inside the artist's own cab where it has one.
 		var eye: Vector3 = profile["eye"]
@@ -355,34 +410,6 @@ func _apply_camera() -> void:
 		arm.set_meta("eye",arm.position.y)
 		arm.rotation_degrees = Vector3(-5.0,0.0,0.0)
 		arm.spring_length = 0.0
-		if not profile["cab"]:
-			$Model.hide()
-			_cab = _plain_cab()
-			arm.get_parent().add_child(_cab)
-			_cab.position = arm.position
-
-func _plain_cab() -> Node3D:
-	# The bus model is a closed shell, so its view gets a simple dashboard, pillars and wheel.
-	var cab := Node3D.new()
-	var dark := Geometry.material(Color("#1f2224"),0.9)
-	var red := Geometry.material(Color("#8e2a24"),0.6)
-	Geometry.box(cab,Vector3(-0.55,-0.72,-0.95),Vector3(2.4,0.34,0.5),dark)
-	Geometry.box(cab,Vector3(-0.55,-0.95,-1.25),Vector3(2.44,0.5,0.12),red)
-	Geometry.box(cab,Vector3(0.62,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
-	Geometry.box(cab,Vector3(-1.72,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
-	Geometry.box(cab,Vector3(-0.55,0.78,-1.12),Vector3(2.44,0.34,0.2),dark)
-	var wheel := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.21
-	ring.outer_radius = 0.245
-	ring.rings = 28
-	ring.ring_segments = 8
-	wheel.mesh = ring
-	wheel.material_override = dark
-	wheel.position = Vector3(0,-0.52,-0.62)
-	wheel.rotation_degrees.x = 32.0
-	cab.add_child(wheel)
-	return cab
 
 func play_effect(id: String) -> void:
 	if audio != null:

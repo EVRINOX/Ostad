@@ -7,8 +7,9 @@ signal changed(label: String)
 enum Part {DAWN,NOON,EVENING,NIGHT}
 const NAMES: Array[String] = ["Morning","Noon","Evening","Night"]
 const CLOCK: Array = [[5.6,10.0],[10.0,15.6],[15.6,18.9],[18.9,29.6]]
-# One part lasts this many seconds of play; the last quarter blends into the next.
-const PART_SECONDS: float = 240.0
+# One part lasts this many seconds of play; over its last two fifths the light turns slowly into the next.
+const PART_SECONDS: float = 540.0
+const BLEND_FROM: float = 0.58
 # Sun height and bearing, sun colour and energy, sky top and horizon, ambient colour and energy, haze density, exposure, darkness.
 const LOOKS: Array = [
 	{"height":15.0,"bearing":98.0,"sun":Color("#ffc58c"),"power":0.95,"top":Color("#5d88b0"),"rim":Color("#f0cfae"),"fill":Color("#b9bdc9"),"fill_power":0.56,"haze":0.0034,"exposure":0.92,"dark":0.0,"traffic":0.8},
@@ -71,7 +72,7 @@ func _process(delta: float) -> void:
 		apply()
 
 func blend() -> float:
-	return smoothstep(0.72,1.0,elapsed/PART_SECONDS)
+	return smoothstep(BLEND_FROM,1.0,elapsed/PART_SECONDS)
 
 func clock() -> String:
 	var span: Array = CLOCK[part]

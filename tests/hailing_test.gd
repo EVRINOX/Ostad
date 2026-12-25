@@ -12,7 +12,7 @@ func _run() -> void:
 	scene.hud._rent_button.pressed.emit()
 	var player: DriverVehicle = scene.player
 	# Every model rolls: right number of wheels, right direction, one turn per circumference.
-	var wheels := {"cng":3,"bus":6,"dump_truck":6}
+	var wheels := {"cng":3,"bus":4,"dump_truck":6}
 	for id: String in wheels:
 		assert(player.configure_vehicle(id))
 		assert(player._wheels.count() == wheels[id])

@@ -17,6 +17,8 @@ const LUNGIS: Array[String] = ["lungi_blue","lungi_green","lungi_maroon"]
 const SHIRTS: Array[Color] = [Color(0.95,0.93,0.88),Color(0.62,0.70,0.80),Color(0.80,0.66,0.50),Color(0.62,0.66,0.54),Color(0.72,0.50,0.46)]
 static var _wardrobe: Dictionary = {}
 var _frame: Node3D
+var _shell: Array[MeshInstance3D] = []
+const HELMETS: Array[Color] = [Color("#17181b"),Color("#8e1a1f"),Color("#d8d8d2"),Color("#1c3f86"),Color("#24272b"),Color("#b3621a"),Color("#3a3f44")]
 
 static func create(what: String) -> TwoWheeler:
 	var result := TwoWheeler.new()
@@ -49,6 +51,7 @@ func _assemble() -> void:
 	else:
 		var helmet: Node3D = load("res://assets/traffic/helmet.glb").instantiate()
 		helmet.name = "Helmet"
+		_shell = VehicleLook.wear(helmet)
 		_frame.add_child(helmet)
 	dress(0)
 
@@ -65,7 +68,9 @@ func dress(number: int, fare: bool = true) -> void:
 		return
 	_driver.mesh = _rider("biker_04")
 	var helmet := _frame.get_node("Helmet") as Node3D
-	helmet.position = Vector3(_driver.mesh.get_meta("head"))+Vector3(0,0.165,-0.02)
+	helmet.position = Vector3(_driver.mesh.get_meta("head"))+Vector3(0,0.115,-0.025)
+	helmet.rotation.x = -0.10
+	VehicleLook.paint(_shell,HELMETS[number%HELMETS.size()],number)
 
 static func _worn(key: String, surface: int, sheet: String, tint: Color) -> StandardMaterial3D:
 	# One material per garment colour, shared by every rickshaw.

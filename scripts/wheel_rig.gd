@@ -5,9 +5,14 @@ extends RefCounted
 var _front: Array[Node3D] = []
 var _rear: Array[Node3D] = []
 var _static: Array[Node3D] = []
+# Bodies from tools/build_vehicles.py: their wheels_static is a complete light vehicle, so the rest hides.
+var _full: Array[Node3D] = []
+var _shade: Array[GeometryInstance3D] = []
 var _near: bool = true
+var _settled: bool = false
 
-static func of(model: Node) -> WheelRig:
+static func of(model: Node, light: Node3D = null) -> WheelRig:
+	# light: a complete simple model to show instead from afar.
 	var rig := WheelRig.new()
 	for node: Node in model.find_children("wheel*","Node3D",true,false):
 		var part := node as Node3D
@@ -17,20 +22,46 @@ static func of(model: Node) -> WheelRig:
 			rig._front.append(part)
 		elif part.name.begins_with("wheel_rear"):
 			rig._rear.append(part)
+	if light != null:
+		for part in rig._static:
+			part.hide()
+		rig._static.assign([light])
+		model.add_child(light)
+	for label in ["body","people","CNG","Crew"]:
+		var part := model.find_child(label,true,false) as Node3D
+		if part != null and not rig._static.is_empty():
+			rig._full.append(part)
+	if not rig._full.is_empty():
+		# Close up the light version stays as the shadow, which nobody can tell apart.
+		for part in rig._static:
+			rig._shade.append_array(_meshes(part))
+		for part in rig._full+rig._front+rig._rear:
+			for mesh in _meshes(part):
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.set_near(true)
 	return rig
+
+static func _meshes(part: Node3D) -> Array[GeometryInstance3D]:
+	var result: Array[GeometryInstance3D] = []
+	if part is GeometryInstance3D:
+		result.append(part)
+	result.append_array(part.find_children("*","GeometryInstance3D",true,false))
+	return result
 
 func count() -> int:
 	return _front.size()+_rear.size()
 
 func set_near(near: bool) -> void:
 	# From afar one fixed set of wheels saves four to six draw calls per vehicle.
-	if near == _near and not _static.is_empty() and _static[0].visible != near:
+	if near == _near and _settled:
 		return
+	_settled = true
 	_near = near
 	for part in _static:
-		part.visible = not near
-	for part in _front+_rear:
+		part.visible = not near or not _shade.is_empty()
+	for mesh in _shade:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for part in _front+_rear+_full:
 		part.visible = near
 
 func turn(metres: float, steer: float) -> void:

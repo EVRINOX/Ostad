@@ -41,6 +41,7 @@ var _returning: bool = false
 var _selected: String = "cng"
 var _inspect: String = "cng"
 var _instrument: PanelContainer
+var _arrows: Array[Polygon2D] = []
 var _charge: ProgressBar
 var _wallet: Label
 var _clock: Label
@@ -418,6 +419,20 @@ func _label_time() -> void:
 func show_lights(on: bool) -> void:
 	light_button.texture_normal = _icon("lights_on" if on else "lights")
 	light_button.texture_pressed = _icon("lights_on_pressed" if on else "lights_pressed")
+
+func show_indicator(side: int) -> void:
+	# Amber arrows either side of the speed, in time with the lamps outside. -1 left, 1 right, 0 dark.
+	if _arrows.is_empty():
+		for hand in [-1,1]:
+			var arrow := Polygon2D.new()
+			arrow.polygon = PackedVector2Array([Vector2(-15,0),Vector2(3,-14),Vector2(3,-6),Vector2(15,-6),Vector2(15,6),Vector2(3,6),Vector2(3,14)])
+			arrow.scale.x = -float(hand)
+			arrow.color = Color("#ffb52e")
+			_instrument.get_parent().add_child(arrow)
+			_arrows.append(arrow)
+	for i in 2:
+		_arrows[i].visible = side == (-1 if i == 0 else 1) and _instrument.is_visible_in_tree()
+		_arrows[i].position = _instrument.position+Vector2(-26.0 if i == 0 else _instrument.size.x+26.0,32.0)
 
 func show_clock(text: String) -> void:
 	_clock.text = text
