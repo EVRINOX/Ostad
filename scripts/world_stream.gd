@@ -15,6 +15,7 @@ class TileJob:
 	var bridges: Array[Dictionary] = []
 	var pois: Array[Dictionary] = []
 	var streets: StreetMesher
+	var models: Array[Dictionary] = []
 	var blocks: BuildingMesher
 	var solids: SolidIndex
 	var walkways: Array[Dictionary] = []
@@ -784,16 +785,134 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 	body.add_child(collision)
 	chunk.add_child(body)
 
+# Scene instances are created on the main thread. Workers reserve the same outlines
+# for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
+const CITY_MODELS := {
+	"624024874": preload("res://assets/scenery/lalbagh_mosque.glb"),
+	"376290169": preload("res://assets/scenery/motsho_bhaban.glb"),
+	"monument": preload("res://assets/scenery/moder_gorob.glb"),
+	"rickshaw": preload("res://assets/scenery/parked_rickshaw.glb"),
+	"cart": preload("res://assets/scenery/vendor_cart.glb"),
+}
+
+func _landmark(job: TileJob, item: Dictionary) -> bool:
+	var key := String(item.get("way",""))
+	if key != "624024874" and key != "376290169":
+		return false
+	var ring := PackedVector2Array()
+	for pair in item["footprint"]:
+		ring.append(Vector2(pair[0],pair[1])+job.blocks.origin)
+	# Fall back to ordinary extrusion if road clipping has changed the site.
+	if ring.size() != 4:
+		return false
+	var mosque := key == "624024874"
+	var axis := ring[3]-ring[0] if mosque else ring[1]-ring[0]
+	var width := 18.26 if mosque else 37.8
+	var depth := 8.06 if mosque else 18.07
+	if absf(axis.length()-width) > 0.25 or absf(BuildingMesher.area_of(ring)-width*depth) > 3.0:
+		return false
+	var center := (ring[0]+ring[1]+ring[2]+ring[3])*0.25
+	_place_model(job,key,center,PI-axis.angle() if mosque else -axis.angle(),ring,13.0 if mosque else 43.0,true)
+	return true
+
+func _place_model(job: TileJob, key: String, center: Vector2, yaw: float, ring: PackedVector2Array, height: float, foundation: bool) -> void:
+	var level := terrain.height_at(center)
+	if foundation:
+		for point in ring:
+			level = maxf(level,terrain.height_at(point))
+	var local := center-job.blocks.origin
+	job.models.append({"key":key,"position":Vector3(local.x,level,local.y),"yaw":yaw})
+	job.blocks.reserve_model(ring,level,height,foundation)
+	if not foundation or key == "monument":
+		job.solids.add(ring)
+
+func _street_models(job: TileJob) -> void:
+	var interior := Rect2(job.blocks.origin,Vector2.ONE*chunk_size).grow(-12.0)
+	var placed := {}
+	for poi in job.pois:
+		var label := String(poi.name).to_lower()
+		var key: String
+		if poi.kind in ["bus_station","marketplace"] or "rickshaw" in label or "রিকশা স্ট্যান্ড" in label:
+			key = "rickshaw"
+		elif poi.kind == "fast_food" or "tea stall" in label or "চা স্টল" in label:
+			key = "cart"
+		else:
+			continue
+		if placed.has(key):
+			continue
+		var point: Vector2 = poi.p
+		var nearest: RoadNetwork.Road
+		var distance := 18.0
+		var foot := Vector2.ZERO
+		for road: RoadNetwork.Road in _network.near(point):
+			if road.bridge or road.major:
+				continue
+			var hit := Geometry2D.get_closest_point_to_segment(point,road.a,road.b)
+			if hit.distance_to(point) < distance:
+				distance = hit.distance_to(point)
+				nearest = road
+				foot = hit
+		if nearest == null:
+			continue
+		var side := nearest.dir.orthogonal()
+		if side.dot(point-foot) < 0.0:
+			side = -side
+		var cart := key == "cart"
+		var half := Vector2(1.32,0.85) if cart else Vector2(1.19,0.56)
+		for offset: float in [0.0,3.5,-3.5,7.0,-7.0]:
+			var center := foot+side*(nearest.half+2.25+half.y)+nearest.dir*offset
+			if not interior.has_point(center) or not job.solids.clear(center,1.8):
+				continue
+			var level := terrain.height_at(center)
+			if terrain.is_water(center) or _network.blocked(center,nearest,2.35):
+				continue
+			var along := nearest.dir*half.x
+			var across := side*half.y
+			var ring := PackedVector2Array([center-along-across,center+along-across,center+along+across,center-along+across])
+			var clear := true
+			for corner in ring:
+				if absf(terrain.height_at(corner)-level) > 0.08 or terrain.is_water(corner) or _network.blocked(corner,nearest,1.4):
+					clear = false
+					break
+			if clear:
+				var yaw := atan2(-side.x,-side.y)
+				_place_model(job,key,center,yaw if cart else yaw+PI*0.5,ring,2.08 if cart else 1.92,false)
+				placed[key] = true
+				break
+		if placed.size() == 2:
+			break
+
+func _attach_models(job: TileJob) -> void:
+	for entry in job.models:
+		var scene: PackedScene = CITY_MODELS[entry.key]
+		var model := scene.instantiate() as Node3D
+		model.position = entry.position
+		model.rotation.y = entry.yaw
+		if entry.key in ["rickshaw","cart","monument"]:
+			for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+				mesh.visibility_range_end = 135.0 if entry.key == "monument" else 72.0
+				mesh.visibility_range_end_margin = 6.0
+		job.chunk.add_child(model)
+
 func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 	var blocks := BuildingMesher.new(_network,terrain,Vector2(job.tile)*chunk_size)
 	blocks.detailed = _city_mode
+	job.blocks = blocks
+	var has_landmark := _city_mode and job.tile in [Vector2i(-2,6),Vector2i(5,-1)]
 	for item in buildings:
 		if item is Dictionary and item.get("footprint") is Array and not _hidden.has(String(item.get("way",""))):
-			blocks.add(item)
+			if not has_landmark or not _landmark(job,item):
+				blocks.add(item)
 	_add_plots(job.tile,blocks)
 	for polygon in blocks.footprints+blocks.walls:
 		job.solids.add(polygon)
-	job.blocks = blocks
+	if _city_mode:
+		# Moder Gorob in the Bangla Academy grounds, relative to the Dhaka origin.
+		var site := Vector2(706.0,347.0)
+		if Rect2(blocks.origin,Vector2.ONE*chunk_size).has_point(site) and job.solids.clear(site,1.8):
+			var ring := PackedVector2Array([site+Vector2(-1.29,-1),site+Vector2(1.29,-1),site+Vector2(1.29,1),site+Vector2(-1.29,1)])
+			_place_model(job,"monument",site,PI*0.5,ring,4.1,true)
+		_street_models(job)
 
 func _raise_buildings() -> void:
 	if _raising == null:
@@ -801,6 +920,7 @@ func _raise_buildings() -> void:
 	var job := _raising
 	_raising = null
 	_trimming = job
+	_attach_models(job)
 	job.detail_keys = job.blocks.fine.keys()
 	# A wall is solid as soon as it appears, even when balconies span several frames.
 	_add_barrier(job.chunk,"BuildingBarrier",job.blocks.barrier)
@@ -837,6 +957,8 @@ func _raise_buildings() -> void:
 	blocks.dark.commit(mesh,_tank)
 	blocks.rail.commit(mesh,_rail_steel)
 	blocks.roofs.commit(mesh,_roof)
+	if mesh.get_surface_count() == 0:
+		return
 	var node := MeshInstance3D.new()
 	node.name = "Buildings"
 	node.mesh = mesh

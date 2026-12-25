@@ -58,3 +58,20 @@ Keep the large PBF and generated chunks outside Git. The offline index holds a n
 The bundled Dhaka, Padma Bridge and Chattogram regions now include Mapzen / AWS Terrarium elevation samples on a 25 m grid. Padma includes OSM-mapped water polygon cells and bridge tags. The vehicle follows the streamed terrain/road surface; deck clearance, bridge approach ramps and guardrails are estimated, not surveyed. Press **Explore map** from the garage to swap among the three free-drive previews; return to the Dhaka rental loop with Back to rental.
 
 Offline dependencies: `python -m pip install pillow shapely osmium`. See the [Padma](data/padma_bridge/README.md) and [Chattogram](data/chattogram/README.md) source notes. Terrain grids are kept outside the country-scale index; only nearby chunks are meshed. This is not yet a continuous map of the country.
+
+### Dhaka scenery
+
+The packed Dhaka map uses adapted artist models on OSM ways 624024874
+(Lalbagh Fort Mosque) and 376290169 (Matshya Bhaban). Their heights, colours
+and proportions are illustrative. A materially different footprint falls
+back to ordinary extrusion. Moder Gorob is placed approximately at
+23.729877 N, 90.396932 E in the Bangla Academy grounds when clear.
+No source tile records were changed.
+
+A parked cycle rickshaw and a vendor cart are illustrative street dressing.
+Nearby mapped markets, stands, food shops and transit stops guide placement.
+They do not assert an actual vendor or vehicle at a particular coordinate.
+Each 250 m tile permits one of each, with simple solid outlines and a 72 m
+visibility range. Moving rickshaws still use their rider and animated wheels.
+See assets/ATTRIBUTION.txt for sources, licences and adaptations.
+Placement, import and device performance remain unverified in game.

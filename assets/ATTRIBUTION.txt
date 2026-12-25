@@ -106,3 +106,32 @@ Blossom, palm frond, balcony rail and facade relief sheets: drawn for OSTAD.
 Street calls (assets/audio/calls): synthetic speech made with the Mimic 3 Bengali voice bn/multi_low, MycroftAI, https://github.com/MycroftAI/mimic3-voices, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 The voice was trained on OpenSLR 37 (Google, CC BY-SA 4.0) and CMU Indic recordings. Changes: sped up, filtered, street reflections added. These clips are shared under CC BY-SA 4.0. They are not recordings of real people calling.
 Vehicle models: wheels moved to separate nodes, geometry unchanged. Pedestrian figures: arm skin weights redone.
+
+Dhaka scenery additions from Sketchfab
+Each of the five works below is licensed under CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+Retrieved via Objaverse, Allen Institute for AI (ODC-By 1.0)
+https://huggingface.co/datasets/allenai/objaverse
+https://opendatacommons.org/licenses/by/1-0/
+Each adaptation was centred, scaled, oriented and re-exported as GLB for OSTAD.
+
+motsho_bhaban.glb — Motsho Bhaban by geniusrahman155 (https://sketchfab.com/geniusrahman155)
+https://sketchfab.com/3d-models/none-b6416670ae8c4b498a1e51c8d69d74ba
+Fitted tower and podium to the mapped footprint, recompressed facade.
+
+moder_gorob.glb — Moder Gorob by talatmahmud (https://sketchfab.com/talatmahmud81)
+https://sketchfab.com/3d-models/none-cea4c4611f684f5c944a779f2bc02fcf
+Reduced geometry and texture resolution.
+
+lalbagh_mosque.glb — Lalbagh Fort Mosque by talatmahmud (https://sketchfab.com/talatmahmud81)
+https://sketchfab.com/3d-models/none-fe0cefe46cb940c580ff2cba0f20aa77
+Removed reference planes and backdrop, reduced geometry, added plaster and trim colours.
+
+parked_rickshaw.glb — Rickshaw by mdtanvirulhaq (https://sketchfab.com/mdtanvirulhaq71)
+https://sketchfab.com/3d-models/rickshaw-8ffe8bae79d645aaaf83e46ce7791e49
+Reduced geometry and added body, hood, wheel and frame colours.
+
+vendor_cart.glb — Street stall by Víctor Hernández (https://sketchfab.com/victorhugohc)
+https://sketchfab.com/3d-models/none-41e6a9883c4b4ac8bc476e167c949ff1
+Reduced geometry and replaced materials including the canopy.
+

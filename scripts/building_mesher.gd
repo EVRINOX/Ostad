@@ -714,3 +714,18 @@ func _rooftop(polygon: PackedVector2Array, area: float, top: float, code: int, t
 		var p := spot+Vector2.from_angle(TAU*i/6.0)*radius
 		rim.append(Vector3(p.x-origin.x,high,p.y-origin.y))
 	dark.fan(Vector3(spot.x-origin.x,high+radius*0.35,spot.y-origin.y),rim,1.0,origin)
+
+func reserve_model(ring: PackedVector2Array, level: float, height: float, foundation: bool) -> void:
+	footprints.append(ring)
+	var outward := -1.0 if Geometry2D.is_polygon_clockwise(ring) else 1.0
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i+1)%ring.size()]
+		var low := minf(level,minf(terrain.height_at(a),terrain.height_at(b)))-0.4
+		if foundation:
+			var normal := (b-a).orthogonal().normalized()*outward
+			_wall_quad(plain,a,b,low,level,normal,Color("#95877a"),a.distance_to(b),level-low)
+		var p := Vector3(a.x-origin.x,low,a.y-origin.y)
+		var q := Vector3(b.x-origin.x,low,b.y-origin.y)
+		var up := Vector3.UP*(level+height-low)
+		barrier.append_array([p,q,p+up,p+up,q,q+up])
