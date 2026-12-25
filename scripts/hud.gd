@@ -13,7 +13,6 @@ signal early_return_requested
 signal low_graphics_requested(enabled: bool)
 signal region_requested(path: String)
 signal modal_changed(open: bool)
-signal horn_requested
 signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
@@ -68,6 +67,7 @@ var _vehicle_rows: Array[Button] = []
 var _confirm: ConfirmationDialog
 var _horn: TouchScreenButton
 var light_button: TouchScreenButton
+var signal_buttons: Array[TouchScreenButton] = []
 var garage_button: Button
 var recovery_fee: int = 0
 var riders_waiting: int = 0
@@ -176,8 +176,8 @@ func _ready() -> void:
 	for i in DRIVE_ACTIONS.size():
 		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
 	_horn = _touch(&"horn","horn")
-	_horn.pressed.connect(func(): horn_requested.emit())
 	light_button = _touch(&"lights","lights")
+	signal_buttons = [_touch(&"indicate_left","signal_left"),_touch(&"indicate_right","signal_right")]
 	_build_inventory()
 	_build_settings()
 	_overview = CityOverview.new()
@@ -431,6 +431,7 @@ func show_indicator(side: int) -> void:
 			_instrument.get_parent().add_child(arrow)
 			_arrows.append(arrow)
 	for i in 2:
+		signal_buttons[i].texture_normal = _icon(("signal_left" if i == 0 else "signal_right")+("_on" if side == (-1 if i == 0 else 1) else ""))
 		_arrows[i].visible = side == (-1 if i == 0 else 1) and _instrument.is_visible_in_tree()
 		_arrows[i].position = _instrument.position+Vector2(-26.0 if i == 0 else _instrument.size.x+26.0,32.0)
 
@@ -488,11 +489,14 @@ func _modal_state() -> void:
 		control.visible = not open
 	_horn.visible = not open
 	light_button.visible = not open
+	for control in signal_buttons:
+		control.visible = not open
 	for action in DRIVE_ACTIONS:
 		# Clear driving actions on both open and close.
 		Input.action_release(action)
 	Input.action_release("horn")
-	Input.action_release("lights")
+	for action: StringName in [&"lights",&"indicate_left",&"indicate_right"]:
+		Input.action_release(action)
 	action_button.visible = false
 	garage_button.visible = false
 	rider_button.visible = false
@@ -555,6 +559,10 @@ func _layout_controls() -> void:
 	_horn.scale = Vector2(0.82,0.82)
 	light_button.position = Vector2(size.x-248,size.y-346)
 	light_button.scale = Vector2(0.82,0.82)
+	for i in 2:
+		# Above the steering arrow of the same side, under the same thumb.
+		signal_buttons[i].position = Vector2(34+i*120,size.y-240)
+		signal_buttons[i].scale = Vector2(0.82,0.82)
 	_garage.position = Vector2(18,92)
 	_settings.position = Vector2(size.x-335,92)
 

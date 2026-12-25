@@ -49,6 +49,10 @@ var _paving: StandardMaterial3D = _tinted(preload("res://assets/textures/paving_
 var _marking: StandardMaterial3D = Geometry.material(Color("#b7b4a8"),0.98)
 var _kerb: StandardMaterial3D = _tinted(preload("res://assets/textures/kerb_paint.jpg"),0.9)
 var _planting: StandardMaterial3D = Geometry.textured_material(preload("res://assets/textures/ground_dust.jpg"),0.98)
+var _concrete: StandardMaterial3D = _tinted(preload("res://assets/textures/lane_concrete.jpg"),0.95)
+var _apron: StandardMaterial3D = _tinted(preload("res://assets/textures/lane_concrete.jpg"),0.95)
+var _drain: StandardMaterial3D = _tinted(preload("res://assets/textures/drain.jpg"),0.95)
+var _posters: StandardMaterial3D = _tinted(preload("res://assets/textures/posters.jpg"),0.95)
 var _dust: StandardMaterial3D = _tinted(preload("res://assets/textures/ground_dust.jpg"),0.97)
 var _roof: StandardMaterial3D = _tinted(preload("res://assets/textures/concrete.png"))
 var _plain: StandardMaterial3D = _tinted(preload("res://assets/textures/wall_plaster.jpg"))
@@ -163,6 +167,7 @@ func open_region(directory: String) -> bool:
 	_planting.metallic_specular = 0.05
 	_dust.albedo_color = Color("#cfc8bb")
 	_dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_apron.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var path: String = directory.path_join("manifest.json")
 	if not FileAccess.file_exists(path):
 		return false
@@ -363,7 +368,12 @@ func _work_out(job: TileJob) -> void:
 func _walk_out(job: TileJob) -> void:
 	if job.streets == null:
 		return
-	job.streets.add_heaps(func(point: Vector2,margin: float): return is_open(point,margin,job))
+	var free := func(point: Vector2,margin: float): return is_open(point,margin,job)
+	job.streets.add_walls(free)
+	for fence in job.streets.fences:
+		job.solids.add(fence)
+	job.streets.add_poles(free,job.blocks.footprints)
+	job.streets.add_heaps(free)
 	job.walkways = job.streets.walkways(func(point: Vector2): return is_open(point,0.32,job))
 
 func _process(_delta: float) -> void:
@@ -472,7 +482,11 @@ func refresh_scenery(center: Vector2, spread: bool = false) -> void:
 		func():
 			_scenery.begin(center,roads,footprints,terrain,bounds_m,active_islands()),
 		func():
-			_scenery.plant(center,roads,footprints,terrain,bounds_m)
+			_scenery.plant_group(0,center,roads,footprints,terrain,bounds_m),
+		func():
+			_scenery.plant_group(1,center,roads,footprints,terrain,bounds_m),
+		func():
+			_scenery.plant_group(2,center,roads,footprints,terrain,bounds_m)
 			_scenery.place_skips(center,gather("_dumps"),terrain)]
 	if _city_mode:
 		steps.append(func():
@@ -641,10 +655,13 @@ func _add_streets(chunk: Node3D, job: TileJob) -> void:
 	_bumps[job.tile] = streets.bumps
 	var mesh := ArrayMesh.new()
 	streets.asphalt.commit(mesh,_asphalt,true)
+	streets.concrete.commit(mesh,_concrete)
+	streets.drain.commit(mesh,_drain)
 	streets.paint.commit(mesh,_marking)
 	streets.paving.commit(mesh,_paving)
 	streets.kerb.commit(mesh,_kerb)
 	streets.planting.commit(mesh,_planting)
+	streets.fade.commit(mesh,_apron)
 	streets.dust.commit(mesh,_dust)
 	streets.deck.commit(mesh,_plain)
 	streets.litter.commit(mesh,_litter)
@@ -655,6 +672,19 @@ func _add_streets(chunk: Node3D, job: TileJob) -> void:
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
+	for pieces: Array in streets.blocks.values():
+		var small := ArrayMesh.new()
+		pieces[0].commit(small,_plain)
+		pieces[1].commit(small,_posters)
+		if small.get_surface_count() == 0:
+			continue
+		var block := MeshInstance3D.new()
+		block.name = "LaneSide"
+		block.mesh = small
+		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		block.visibility_range_end = 190.0
+		block.visibility_range_end_margin = 8.0
+		chunk.add_child(block)
 	_add_barrier(chunk,"IslandBarrier",streets.barrier)
 
 func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> void:
@@ -694,7 +724,7 @@ func _raise_buildings() -> void:
 	_walkways[tile] = job.walkways
 	_footprints[tile] = blocks.footprints
 	_stations[tile] = blocks.stations
-	_slim_posts[tile] = blocks.posts
+	_slim_posts[tile] = blocks.posts+job.streets.posts
 	if not job.streets.heap.empty():
 		var heaps := ArrayMesh.new()
 		job.streets.heap.commit(heaps,_heap)
@@ -736,6 +766,7 @@ func _trim_buildings() -> void:
 		pieces[0].commit(small,_plain)
 		pieces[1].commit(small,_rail_steel)
 		pieces[2].commit(small,_tank)
+		pieces[3].commit(small,_posters)
 		if small.get_surface_count() == 0:
 			continue
 		var block := MeshInstance3D.new()

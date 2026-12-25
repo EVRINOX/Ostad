@@ -1,7 +1,7 @@
 class_name StreetScenery
 extends Node3D
 
-const MAX_TREES: int = 52
+const MAX_TREES: int = 150
 const MAX_LIGHTS: int = 60
 const LAMP_GAP: float = 19.0
 var _trunks: MultiMesh
@@ -10,7 +10,7 @@ var _poles: MultiMesh
 var _heads: MultiMesh
 var _shelter: Node3D
 var _center := Vector2(INF,INF)
-const MAX_BUSHES: int = 170
+const MAX_BUSHES: int = 320
 var stale: bool = false
 var _bushes: MultiMesh
 var _solids: Array[CollisionShape3D] = []
@@ -36,6 +36,8 @@ const SCHEMES: Array = [
 	{"trees":[[Shape.BROAD,WHITE,0.0,0.0]],"bushes":[[Color(0.76,0.88,0.54),PINK,0.0,0.3],[Color(0.76,0.88,0.54),WHITE,0.1,0.2]]}]
 var _woods: Array[MultiMesh] = []
 var _crowns: Array[MultiMesh] = []
+var _far_crowns: Array[MultiMesh] = []
+const FULL_CROWN: float = 62.0
 var tree_spots: Array[Vector3] = []
 var _pools: MultiMesh
 var _twins: MultiMesh
@@ -63,14 +65,17 @@ func _ready() -> void:
 	leaf.set_shader_parameter("blossom",preload("res://assets/textures/blossom.png"))
 	var frond := leaf.duplicate() as ShaderMaterial
 	frond.set_shader_parameter("leaves",preload("res://assets/textures/frond.png"))
-	var crowns: Array = [
-		_foliage_mesh([Vector3(0.9,-0.1,0.4),Vector3(-0.95,0.15,0.5),Vector3(0.05,0.0,-1.05),Vector3(0.1,1.0,0.05),Vector3(-0.2,-0.35,-0.1)],17,Vector3(1.2,0.85,1.2),0.68,7),
-		_foliage_mesh([Vector3(1.5,-0.05,0.5),Vector3(-1.4,0.1,0.8),Vector3(0.1,0.0,-1.6),Vector3(0.0,0.35,0.1),Vector3(-1.2,-0.05,-0.9),Vector3(1.0,0.05,-0.9)],15,Vector3(1.35,0.42,1.35),0.72,11),
-		_foliage_mesh([Vector3(0,-1.9,0),Vector3(0.05,-0.9,0),Vector3(0,0.2,0.05),Vector3(0,1.3,0),Vector3(0,2.3,0)],13,Vector3(0.62,0.72,0.62),0.5,13),
-		_palm_crown()]
+	# Lobes of each crown: positions, size and how big a spray is.
+	var broad: Array[Vector3] = [Vector3(1.0,-0.15,0.45),Vector3(-1.0,0.1,0.55),Vector3(0.05,-0.05,-1.1),Vector3(0.1,0.95,0.05),Vector3(-0.2,-0.35,-0.1),Vector3(-0.75,0.55,-0.6),Vector3(0.7,0.5,-0.55),Vector3(0.1,0.35,1.05)]
+	var umbrella: Array[Vector3] = [Vector3(1.5,-0.05,0.5),Vector3(-1.4,0.1,0.8),Vector3(0.1,0.0,-1.6),Vector3(0.0,0.35,0.1),Vector3(-1.2,-0.05,-0.9),Vector3(1.0,0.05,-0.9),Vector3(0.3,0.05,1.5)]
+	var column: Array[Vector3] = [Vector3(0,-1.9,0),Vector3(0.05,-0.9,0),Vector3(0,0.2,0.05),Vector3(0,1.3,0),Vector3(0,2.3,0)]
+	var crowns: Array = [_foliage_mesh(broad,15,Vector3(1.25,0.92,1.25),0.80,7),_foliage_mesh(umbrella,14,Vector3(1.4,0.48,1.4),0.86,11),_foliage_mesh(column,15,Vector3(0.66,0.76,0.66),0.56,13),_palm_crown()]
+	var far_crowns: Array = [_foliage_mesh(broad,7,Vector3(1.2,0.88,1.2),1.1,7),_foliage_mesh(umbrella,7,Vector3(1.35,0.45,1.35),1.12,11),_foliage_mesh(column,9,Vector3(0.62,0.72,0.62),0.7,13),crowns[3]]
 	for shape in 4:
 		_woods.append(_batch(_trunk_mesh(shape),MAX_TREES,Color("#8d8375") if shape == Shape.PALM else Color("#6d5f50"),false))
 		_crowns.append(_batch(crowns[shape],MAX_TREES,Color.WHITE,true,frond if shape == Shape.PALM else leaf))
+		_far_crowns.append(_batch(far_crowns[shape],MAX_TREES,Color.WHITE,true,frond if shape == Shape.PALM else leaf))
+		(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trunks = _woods[0]
 	_leaves = _crowns[0]
 	_bushes = _batch(_foliage_mesh([Vector3(0,0.05,0),Vector3(0.30,-0.06,0.12),Vector3(-0.22,-0.05,-0.2)],11,Vector3(0.42,0.34,0.42),0.26,19),MAX_BUSHES,Color.WHITE,true,leaf)
@@ -289,7 +294,7 @@ func reset() -> void:
 		_shelter_solid.set_deferred("disabled",true)
 	tree_spots.clear()
 	lamp_spots.clear()
-	for mesh: MultiMesh in _woods+_crowns+[_poles,_twins,_heads,_bushes,_pools,_halos]:
+	for mesh: MultiMesh in _woods+_crowns+_far_crowns+[_poles,_twins,_heads,_bushes,_pools,_halos]:
 		if mesh != null:
 			mesh.visible_instance_count = 0
 
@@ -334,8 +339,8 @@ func begin(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain:
 		if length < 8.0 or Geometry2D.get_closest_point_to_segment(center,a,b).distance_to(center)>180.0:
 			continue
 		var side := (b-a).normalized().orthogonal()
-		for i in maxi(1, floori(length/22.0)):
-			var mid := a.lerp(b,(float(i)+0.5)/maxf(1.0,floorf(length/22.0)))
+		for i in maxi(1, floori(length/7.0)):
+			var mid := a.lerp(b,(float(i)+0.5)/maxf(1.0,floorf(length/7.0)))
 			for sign_value in [-1.0,1.0]:
 				var point: Vector2 = mid+side*float(sign_value)*(float(road["width"])*0.5+2.2)
 				if bounds.has_area() and not bounds.has_point(point):
@@ -369,86 +374,165 @@ func begin(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain:
 	_candidates = candidates
 	_lit = _place_lights(center,roads,buildings,terrain,bounds,islands)
 
+# Planting goes on over several frames while driving; this is what the steps share.
+var _trees_set: int = 0
+var _bushes_set: int = 0
+var _taken: Dictionary = {}
+var _near_set: Array[int] = [0,0,0,0]
+var _far_set: Array[int] = [0,0,0,0]
+const PLANT_CELL: float = 8.0
+
 func plant(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
-	# Roadside verges first exclude the islands, which get their own evenly spaced planting.
+	for group in 3:
+		plant_group(group,center,roads,buildings,terrain,bounds)
+
+func _spaced(point: Vector2, gap: float) -> bool:
+	var cell := Vector2i((point/PLANT_CELL).floor())
+	for dx in [-1,0,1]:
+		for dy in [-1,0,1]:
+			for other: Vector3 in _taken.get(cell+Vector2i(dx,dy),[]):
+				if Vector2(other.x,other.y).distance_to(point) < minf(gap,other.z):
+					return false
+	return true
+
+func _take(point: Vector2, gap: float) -> void:
+	var cell := Vector2i((point/PLANT_CELL).floor())
+	if not _taken.has(cell):
+		_taken[cell] = []
+	_taken[cell].append(Vector3(point.x,point.y,gap))
+
+func _yards(center: Vector2, terrain: TerrainGrid, bounds: Rect2) -> Array[Dictionary]:
+	# Open plots and back yards: clumps of trees on an uneven grid of their own.
+	const STEP := 8.5
+	const REACH := 118.0
+	var result: Array[Dictionary] = []
+	if world == null:
+		return result
+	var low := ((center-Vector2.ONE*REACH)/STEP).floor()
+	for x in ceili(REACH*2.0/STEP):
+		for y in ceili(REACH*2.0/STEP):
+			var cell := Vector2i(int(low.x)+x,int(low.y)+y)
+			var code := absi(hash(cell))
+			if code%100 >= 58:
+				continue
+			var point := (Vector2(cell)+Vector2(float(code/100%80),float(code/8000%80))/80.0)*STEP
+			var away := point.distance_to(center)
+			if away < REACH and (not bounds.has_area() or bounds.has_point(point)) and not terrain.is_water(point):
+				result.append({"point":point,"dist":away})
+	result.sort_custom(func(a: Dictionary,b: Dictionary): return a["dist"] < b["dist"])
+	return result
+
+func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
+	# 0 islands, 1 roadsides, 2 yards.
+	if step == 0:
+		_trees_set = 0
+		_bushes_set = 0
+		_near_set = [0,0,0,0]
+		_far_set = [0,0,0,0]
+		_taken.clear()
+		tree_spots.clear()
+		for post in lamp_spots:
+			_take(Vector2(post.x,post.z),4.0)
+		if _shelter.visible:
+			_take(Vector2(_shelter.position.x,_shelter.position.z),5.0)
+	var group: Array[Dictionary] = _planting() if step == 0 else (_verge() if step == 1 else _yards(center,terrain,bounds))
+	# Low graphics keeps the avenue planting and thins out the rest.
+	var most: int = [36,58,70][step] if low_graphics else [60,112,MAX_TREES][step]
+	var gap: float = [7.5,6.5,5.0][step]
+	for data: Dictionary in group:
+		var point: Vector2 = data["point"]
+		var code: int = absi(hash(Vector2i(point.round())))
+		var base := Vector3(point.x,terrain.height_at(point)+(0.36 if step == 0 else 0.0),point.y)
+		# One planting scheme per 180 m of city, so an avenue reads as designed and the next one differs.
+		var scheme: Dictionary = SCHEMES[absi(hash(Vector2i((point/180.0).floor())))%SCHEMES.size()]
+		if step == 0 and float(data["gap"]) > 1.3:
+			var side: Vector2 = data["side"]
+			var wide: float = float(data["gap"])*0.5-0.65
+			for row: float in ([0.0] if wide < 0.7 else [-1.0,1.0]):
+				_plant_bush(base+Vector3(side.x,0,side.y)*row*minf(wide*0.62,1.7),scheme,code+int(row)*17)
+		if _trees_set >= most:
+			if step > 0 or _bushes_set >= MAX_BUSHES:
+				break
+			continue
+		if not _spaced(point,gap) or not _clear(point,roads,buildings,[0.35,0.65,3.6][step]) or _overhangs(point,buildings):
+			if step == 2 and code%3 == 0 and _clear(point,roads,buildings,2.6):
+				_plant_bush(base,scheme,code)
+			continue
+		_take(point,gap)
+		_plant_tree(step,base,scheme,code,float(data["dist"]))
+	if step == 2:
+		for i in MAX_TREES:
+			if i >= _trees_set:
+				_solids[i].set_deferred("disabled",true)
+		for i in MAX_LIGHTS:
+			if i >= _lit:
+				_solids[MAX_TREES+i].set_deferred("disabled",true)
+		_shine(center)
+	for shape in 4:
+		_woods[shape].visible_instance_count = _near_set[shape]+_far_set[shape]
+		_crowns[shape].visible_instance_count = _near_set[shape]
+		_far_crowns[shape].visible_instance_count = _far_set[shape]
+	_bushes.visible_instance_count = _bushes_set
+
+func _plant_bush(base: Vector3, scheme: Dictionary, code: int) -> void:
+	if _bushes_set >= MAX_BUSHES:
+		return
+	var plant: Array = scheme["bushes"][absi(code/3)%scheme["bushes"].size()]
+	var spread := Basis(Vector3.UP,float(absi(code)%62)*0.1).scaled(Vector3(1.0,0.85+float(absi(code)%4)*0.12,1.0)*(0.85+float(absi(code)%5)*0.09))
+	_bushes.set_instance_transform(_bushes_set,Transform3D(spread,base+Vector3.UP*0.3))
+	_bushes.set_instance_color(_bushes_set,plant[0])
+	_bushes.set_instance_custom_data(_bushes_set,_flowering(plant[1],plant[2],plant[3]))
+	_bushes_set += 1
+
+func _plant_tree(step: int, base: Vector3, scheme: Dictionary, code: int, away: float) -> void:
+	var kinds: Array = scheme["trees"]
+	var tree: Array = kinds[(code/7)%kinds.size()]
+	if step > 0 and code%3 != 1:
+		# Footpaths and yards keep more of the ordinary shade trees, with a palm here and there.
+		tree = [Shape.PALM if step == 2 and code%11 < 2 else Shape.BROAD,LILAC,0.0,0.0]
+	var shape: int = tree[0]
+	var size: float = ([0.72,0.88,0.92][step] as float)+float(code%40)/([110.0,100.0,80.0][step] as float)
+	if shape == Shape.PALM or shape == Shape.COLUMN:
+		size = 0.9+float(code%30)/110.0
+	var turn := Basis(Vector3.UP,float(code%628)*0.01).scaled(Vector3(size,size*(0.95+float(code%7)*0.03),size))
+	_woods[shape].set_instance_transform(_near_set[shape]+_far_set[shape],Transform3D(turn,base))
+	# Full crowns close by, lighter ones where nobody can count the leaves.
+	var close: bool = away < FULL_CROWN
+	var crowns: MultiMesh = _crowns[shape] if close else _far_crowns[shape]
+	var slot: int = _near_set[shape] if close else _far_set[shape]
+	crowns.set_instance_transform(slot,Transform3D(turn,base+turn*Vector3([0.0,0.0,0.0,0.18][shape],[4.35,4.2,4.0,6.4][shape],0.0)))
+	crowns.set_instance_color(slot,_greens[code%_greens.size()])
+	crowns.set_instance_custom_data(slot,_flowering(tree[1],tree[2]*(0.75+float(code%6)*0.08),tree[3]))
+	if close:
+		_near_set[shape] += 1
+	else:
+		_far_set[shape] += 1
+	tree_spots.append(base)
+	_place_solid(_trees_set,base)
+	_trees_set += 1
+
+func _verge() -> Array[Dictionary]:
+	# Roadsides exclude the islands, which get their own evenly spaced planting.
 	var verge: Array[Dictionary] = []
 	for data in _candidates:
 		if not _on_island(data["point"]):
 			verge.append(data)
 	_candidates = []
+	return verge
+
+func _planting() -> Array[Dictionary]:
 	var planting: Array[Dictionary] = []
 	for island in _islands:
 		var a: Vector2 = island["a"]
 		var b: Vector2 = island["b"]
-		if float(island["gap"]) <= 1.0 or ((a+b)*0.5).distance_to(center) > 185.0:
+		if float(island["gap"]) <= 1.0 or ((a+b)*0.5).distance_to(_center) > 185.0:
 			continue
-		var pieces := maxi(1,roundi(a.distance_to(b)/2.6))
+		var pieces := maxi(1,roundi(a.distance_to(b)/1.6))
 		for i in pieces:
 			var middle := a.lerp(b,(float(i)+0.5)/pieces)
-			planting.append({"point":middle,"dist":middle.distance_to(center),"side":(b-a).normalized().orthogonal(),"gap":island["gap"]})
+			planting.append({"point":middle,"dist":middle.distance_to(_center),"side":(b-a).normalized().orthogonal(),"gap":island["gap"]})
 	planting.sort_custom(func(a: Dictionary,b: Dictionary): return a["dist"] < b["dist"])
-	var accepted: Array[Vector2] = []
-	var trees: int = 0
-	var counts: Array[int] = [0,0,0,0]
-	tree_spots.clear()
-	var lights: int = _lit
-	var bushes: int = 0
-	for group in [planting,verge]:
-		var island_group: bool = group == planting
-		for data: Dictionary in group:
-			var point: Vector2 = data["point"]
-			var hash_value: int = absi(hash(Vector2i(point.round())))
-			var base := Vector3(point.x,terrain.height_at(point)+(0.36 if island_group else 0.0),point.y)
-			# One planting scheme per 180 m of city, so an avenue reads as designed and the next one differs.
-			var scheme: Dictionary = SCHEMES[absi(hash(Vector2i((point/180.0).floor())))%SCHEMES.size()]
-			if island_group and bushes < MAX_BUSHES and float(data["gap"]) > 1.3:
-				var plant: Array = scheme["bushes"][(hash_value/3)%scheme["bushes"].size()]
-				var spread := Basis(Vector3.UP,float(hash_value%62)*0.1).scaled(Vector3(1.0,0.85+float(hash_value%4)*0.12,1.0)*(0.85+float(hash_value%5)*0.09))
-				_bushes.set_instance_transform(bushes,Transform3D(spread,base+Vector3.UP*0.3))
-				_bushes.set_instance_color(bushes,plant[0])
-				_bushes.set_instance_custom_data(bushes,_flowering(plant[1],plant[2],plant[3]))
-				bushes += 1
-			var near: bool = _shelter.visible and point.distance_to(Vector2(_shelter.position.x,_shelter.position.z)) < 5.0
-			for other in accepted:
-				if other.distance_to(point) < (12.0 if island_group else 10.0):
-					near = true
-					break
-			for post in lamp_spots:
-				near = near or Vector2(post.x,post.z).distance_to(point) < 4.5
-			if near or not _clear(point,roads,buildings,0.35 if island_group else 0.65):
-				continue
-			if trees < MAX_TREES and not _overhangs(point,buildings):
-				accepted.append(point)
-				var kinds: Array = scheme["trees"]
-				var tree: Array = kinds[(hash_value/7)%kinds.size()]
-				if not island_group and hash_value%3 != 1:
-					# Footpaths keep more of the ordinary shade trees.
-					tree = [Shape.BROAD,LILAC,0.0,0.0]
-				var shape: int = tree[0]
-				var size: float = (0.72 if island_group else 0.85)+float(hash_value%40)/110.0
-				if shape == Shape.PALM or shape == Shape.COLUMN:
-					size = 0.9+float(hash_value%30)/110.0
-				var turn := Basis(Vector3.UP,float(hash_value%628)*0.01).scaled(Vector3(size,size*(0.95+float(hash_value%7)*0.03),size))
-				var slot := counts[shape]
-				_woods[shape].set_instance_transform(slot,Transform3D(turn,base))
-				_crowns[shape].set_instance_transform(slot,Transform3D(turn,base+turn*Vector3([0.0,0.0,0.0,0.18][shape],[4.35,4.2,4.0,6.4][shape],0.0)))
-				_crowns[shape].set_instance_color(slot,_greens[hash_value%_greens.size()])
-				_crowns[shape].set_instance_custom_data(slot,_flowering(tree[1],tree[2]*(0.75+float(hash_value%6)*0.08),tree[3]))
-				counts[shape] += 1
-				tree_spots.append(base)
-				_place_solid(trees,base)
-				trees += 1
-	for i in MAX_TREES:
-		if i >= trees:
-			_solids[i].set_deferred("disabled",true)
-	for i in MAX_LIGHTS:
-		if i >= lights:
-			_solids[MAX_TREES+i].set_deferred("disabled",true)
-	for shape in 4:
-		_woods[shape].visible_instance_count = counts[shape]
-		_crowns[shape].visible_instance_count = counts[shape]
-	_bushes.visible_instance_count = bushes
-	_shine(center)
+	return planting
 
 static func _flowering(tone: Color, summer: float, in_winter: float) -> Color:
 	# The shader reads the fraction in summer and the whole tenths in winter.

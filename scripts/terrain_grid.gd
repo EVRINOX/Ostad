@@ -131,8 +131,8 @@ func build_mesh(tile_origin: Vector2, size: float, water_only: bool = false, urb
 				surface.set_uv((point+tile_origin)/(5.0 if urban else 16.0))
 				if urban:
 					# Broad patches of worn grass between bare, dusty plots.
-					var grass := smoothstep(0.05,0.45,_patches.get_noise_2dv(point+tile_origin))
-					surface.set_color(Color("#cfc8bb").lerp(Color("#8a9a66"),grass*0.85))
+					var grass := smoothstep(-0.18,0.30,_patches.get_noise_2dv(point+tile_origin))
+					surface.set_color(Color("#bdb3a2").lerp(Color("#7d9156"),grass*0.9))
 				else:
 					surface.set_color(Color.WHITE)
 				surface.add_vertex(Vector3(point.x,water_level if water_only else height_at(point+tile_origin),point.y))

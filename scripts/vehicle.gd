@@ -10,10 +10,9 @@ var lights_on: bool = false
 var _dark: float = 0.0
 var _headlamp: SpotLight3D
 var _lenses: Array[MeshInstance3D] = []
-# Indicators work by themselves: hold the wheel over and that side blinks until just after the turn.
+# The driver sets the indicators; like a real stalk they cancel once the turn is done and the wheel is straight.
 var indicator: int = 0
-var _turn_held: float = 0.0
-var _blink_left: float = 0.0
+var _turned: float = 0.0
 var _blink_clock: float = 0.0
 var _flashers: Array[MeshInstance3D] = []
 var _lit: Array[MeshInstance3D] = []
@@ -75,13 +74,15 @@ func _physics_process(delta: float) -> void:
 	var steering: float = Input.get_axis("steer_left", "steer_right") if not input_locked else 0.0
 	if audio != null:
 		audio.update_speed(speed_mps,forward or reverse,vehicle_id,power_available)
-		if Input.is_action_just_pressed("horn") and not input_locked:
-			audio.effect("horn")
+		audio.sound_horn(Input.is_action_pressed("horn") and not input_locked)
 		if brake and not _braking and absf(speed_mps)>4.0 and not input_locked:
 			audio.effect("brake")
 	if Input.is_action_just_pressed("lights") and not input_locked:
 		set_lights(not lights_on)
-	_indicate(steering,delta)
+	for side: int in [-1,1]:
+		if Input.is_action_just_pressed("indicate_left" if side < 0 else "indicate_right") and not input_locked:
+			indicate(0 if indicator == side else side)
+	_blink(steering,delta)
 	if brake != _braking:
 		_braking = brake
 		_show_lamps()
@@ -105,6 +106,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		yaw_rate = 0.0
 	_turn(-yaw_rate * delta)
+	_turned += yaw_rate*delta
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	var incoming := velocity
@@ -331,21 +333,31 @@ func _place_lamps(profile: Dictionary) -> void:
 	_headlamp.position = Vector3(0,front.y-ROOT_HEIGHT+0.25,front.z-0.55)
 	_show_lamps()
 
-func _indicate(steering: float, delta: float) -> void:
-	var side := 0 if absf(steering) < 0.35 else (1 if steering > 0.0 else -1)
-	_turn_held = _turn_held+delta if side != 0 else 0.0
-	_blink_left = maxf(0.0,_blink_left-delta)
-	var was := indicator
-	if side != 0 and _turn_held > 0.22 and power_available:
-		indicator = side
-		_blink_left = 1.1
-	elif _blink_left <= 0.0:
-		indicator = 0
-	if indicator != was:
-		_blink_clock = 0.0
+func _input(event: InputEvent) -> void:
+	# The horn answers the touch itself instead of waiting for the next physics step.
+	if event.is_action("horn") and audio != null and not input_locked:
+		audio.sound_horn(event.is_pressed())
+
+func honking() -> bool:
+	return audio != null and audio.honking
+
+func indicate(side: int) -> void:
+	# -1 left, 1 right, 0 off.
+	indicator = side if power_available else 0
+	_turned = 0.0
+	_blink_clock = 0.0
+	_show_lamps()
+	indicated.emit(indicator)
+
+func _blink(steering: float, delta: float) -> void:
+	if indicator == 0:
+		return
+	if not power_available or (_turned*indicator > 0.7 and absf(steering) < 0.2 and absf(_steering) < 0.08):
+		indicate(0)
+		return
 	var before := _flash_on()
 	_blink_clock += delta
-	if indicator != was or before != _flash_on():
+	if before != _flash_on():
 		_show_lamps()
 		indicated.emit(indicator if _flash_on() else 0)
 

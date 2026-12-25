@@ -510,6 +510,65 @@ func _change_lane(car: Dictionary, lane: int) -> void:
 	car["legs"] = legs
 	_plan(car)
 
+func _hear_horn() -> void:
+	# The player is on the horn: drivers in front make room, each after his own moment of thinking.
+	var here := _player_xz()
+	var forward := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
+	var reach := clampf(16.0+player.speed_mps*1.8,16.0,38.0)
+	for car in cars:
+		var offset: Vector2 = Vector2(car["position"])-here
+		var ahead := offset.dot(forward)
+		if ahead < 0.5 or ahead > reach or absf(offset.dot(forward.orthogonal())) > 3.4 or absf(_heading(car).dot(forward)) < 0.6:
+			continue
+		if not car.has("yield_at"):
+			car["yield_at"] = _tick+18+int(car["uid"])*7%30
+		# Keeps moving over for as long as the horn is heard, then a little longer.
+		car["yield_until"] = _tick+260
+	if _tick%10 == 0 and stream.crowd() != null:
+		stream.crowd().warn(here,forward)
+
+func _beside(car: Dictionary) -> bool:
+	# True once there is room for the player to pass on this vehicle's right.
+	var way := _heading(car)
+	var gap := (_player_xz()-Vector2(car["position"])).dot(way.orthogonal())
+	return absf(gap) > (SIZES[car["kind"]].x+player.body_size().x)*0.5+0.1
+
+func _give_way(car: Dictionary) -> void:
+	# One lane towards the kerb if it is free, else hug the edge of this lane.
+	if _tick < int(car["yield_at"]):
+		return
+	if _tick > int(car["yield_until"]):
+		car.erase("yield_at")
+		car.erase("yield_until")
+		if car.has("aside"):
+			car.erase("aside")
+			_change_lane(car,int(car["lane"]))
+		return
+	if car.has("aside"):
+		return
+	car["aside"] = true
+	# Whoever was dawdling at the kerb for a fare moves on.
+	if not car.has("call_ready"):
+		car.erase("call")
+	if float(car["halt"]) < 0.0:
+		car["halt"] = _rng.randf_range(18.0,50.0)
+	var edge: Dictionary = car["edge"]
+	var lane := clampi(int(car["lane"]),0,lanes(edge)-1)
+	var oncoming: bool = _heading(car).dot(Vector2(-player.global_basis.z.x,-player.global_basis.z.z)) < 0.0
+	if not oncoming and lane > 0 and _lane_free(car,lane-1):
+		_change_lane(car,lane-1)
+		return
+	_change_lane(car,lane)
+	var here := int(car["leg"])
+	var legs: Array = car["legs"]
+	for i in range(here,legs.size()):
+		var road: Dictionary = legs[i]["edge"]
+		var usable: float = float(road["width"])*(1.0 if road["one_way"] else 0.5)
+		var room := maxf(0.0,usable/lanes(road)*0.5-SIZES[car["kind"]].x*0.5-0.12)
+		# Towards the kerb; from the kerb lane right up to it.
+		legs[i]["goal"] = lane_side(road,lane)+minf(room,1.1)
+	_plan(car)
+
 func _lane_free(car: Dictionary, lane: int) -> bool:
 	var edge: Dictionary = car["edge"]
 	var spot := _spot(edge,float(car["distance"]),lane_side(edge,lane))
@@ -538,6 +597,9 @@ func _look(car: Dictionary) -> float:
 	var facing := _heading(car)
 	var middle: float = float(car["s"])+float(drive[0])*0.5
 	var target: float = float(edge["speed"])*float(car["temper"])*float(drive[3])
+	if car.has("aside"):
+		# Moved over: ease off and let the player by. Without room to pull over, get a move on instead.
+		target *= 0.62 if _beside(car) else 1.15
 	for d: float in [0.0,2.5,5.0,8.0,12.0,17.0]:
 		var curve := line.bend(middle+d)
 		if curve > 0.02:
@@ -656,7 +718,10 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	if (_tick+int(car["uid"]))%4 == 0 if delta <= step_time else float(car["unseen"]) > 0.08:
 		car["target"] = _look(car)
 		_indicate(car)
-		_consider_overtaking(car,float(car["unseen"]))
+		if car.has("yield_at"):
+			_give_way(car)
+		if not car.has("aside"):
+			_consider_overtaking(car,float(car["unseen"]))
 		car["unseen"] = 0.0
 		line = car["line"]
 	var target: float = car["target"]
@@ -764,6 +829,8 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	_clock += delta
 	_all = cars+yard.cars
+	if player.honking():
+		_hear_horn()
 	var retained: Array[Dictionary] = []
 	var here := _player_xz()
 	for car in cars:

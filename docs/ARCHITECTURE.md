@@ -79,3 +79,9 @@ The city uses a derived, independently compressed building-clearance layer keyed
 - `assets/vehicle.gdshader` is one material for all of them: the second UV channel names the surface (paint, trim, metal, tyre, lamps, plate, bus art). Paint, plate and lamp state are per-instance uniforms, set by `VehicleLook`.
 - `TrafficAI._indicate` signals from the planned route, lane changes and stops; `_flashes` adds the glow. `DriverVehicle.indicator` follows the steering and the HUD repeats it.
 - `tools/build_infill.py` bars invented plots from ground between opposing carriageways and inside junction islands. Mapped buildings there stay in the data and are listed in `median_buildings.json`, which `WorldStream` does not draw.
+
+### 0.15 lanes, islands and the horn
+- `StreetMesher._split` measures, with `RoadNetwork.gap_beside`, whether the strip beside a main road ends at another carriageway. Such strips and enclosed junction pockets become half-built islands (`_islet`), one half from either road; footpaths are laid last and clipped against every island. `_nose` rounds island ends.
+- Lanes (`LANES`) get `_lane_edge` (drain, concrete strip), and after the buildings `add_walls`, `add_poles` and `add_heaps`. Walls and stalls go into the tile's `SolidIndex`, so people and trees avoid them. `BuildingMesher._ground_floor` adds dado, doorway, meters and posters to the near-only blocks.
+- `StreetScenery.plant_group` plants islands, roadsides and yards in separate frames. Crowns beyond 62 m use a lighter mesh without shadows; Low graphics plants fewer trees.
+- `VehicleAudio.sound_horn` is called from `_input`, not the physics step. `TrafficAI._hear_horn` marks drivers in a corridor ahead, `_give_way` moves them after a reaction time and `PedestrianCrowd.warn` hurries people off the road. Run `tests/horn_test.gd`.

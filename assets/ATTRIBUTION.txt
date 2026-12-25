@@ -71,7 +71,9 @@ Recorded sound (edited, looped, normalized, Ogg Vorbis):
 - C-V, diesel engine, CC0, https://freesound.org/people/C-V/sounds/565597/
 - Athul_PR, street traffic, CC0, https://freesound.org/people/Athul_PR/sounds/585569/
 - xserra, auto-rickshaw ride (Chennai), CC BY 4.0, https://freesound.org/people/xserra/sounds/161817/
-- Jokerman83, car horn, CC0, https://freesound.org/people/Jokerman83/sounds/732545/
+- genel, honk2, CC0, https://freesound.org/people/genel/sounds/178402/ (horn_small)
+- krissyeliot, car-horn, CC0, https://freesound.org/people/krissyeliot/sounds/125520/ (horn_large)
+  Both trimmed and given a loop by tools/build_horns.py; the source files were read from the ESC-50 collection, whose list states the CC0 licence of each.
 CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 CC0: https://creativecommons.org/publicdomain/zero/1.0/
 These recordings are not claimed to have been captured in Dhaka.

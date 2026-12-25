@@ -282,6 +282,25 @@ func twin_gap(road: Road, along: float) -> float:
 				best = minf(best,distance-road.half-other.half)
 	return best
 
+func gap_beside(road: Road, along: float, side: float, limit: float) -> Array:
+	# Clear distance straight out from the edge of this road to the next carriageway, and that
+	# carriageway. [INF, null] when there is none within the limit.
+	var out := road.side_a.lerp(road.side_b,along/road.length).normalized()*side
+	var edge := road.at(along,road.half*side)
+	var gone: float = 0.05
+	while gone < limit:
+		var point := edge+out*gone
+		var clear: float = 0.9
+		for other: Road in near(point):
+			if other == road or other.bridge != road.bridge or not other.arterial:
+				continue
+			var away := Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point)-other.half
+			if away < 0.05:
+				return [gone,other]
+			clear = minf(clear,away)
+		gone += maxf(clear,0.1)
+	return [INF,null]
+
 func street_facing(point: Vector2, normal: Vector2, reach: float) -> Road:
 	var best: Road = null
 	var score := INF

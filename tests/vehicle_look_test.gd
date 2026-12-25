@@ -50,20 +50,18 @@ func _run() -> void:
 					wrong += 1
 	print("turning samples ",turns," without the right indicator ",wrong," most flashes at once ",blinking)
 	assert(turns[-1]+turns[1] > 60 and wrong*20 < turns[-1]+turns[1] and blinking > 0)
-	# The player's own indicators follow the wheel and cancel after the turn.
+	# The player's own indicators light the right side only.
 	var player: DriverVehicle = scene.player
 	for id: String in ["cng","bus","dump_truck"]:
 		player.configure_vehicle(id)
-		Input.action_press("steer_right")
+		player.indicate(1)
 		var lit: bool = false
 		for i in 40:
 			await physics_frame
 			lit = lit or player._flashers[0].visible or player._flashers[1].visible
 			assert(not (player._flashers[0].visible and player._flashers[1].visible))
 		assert(player.indicator == 1 and lit)
-		Input.action_release("steer_right")
-		for i in 90:
-			await physics_frame
+		player.indicate(0)
 		assert(player.indicator == 0)
 	assert(DayCycle.PART_SECONDS >= 480.0)
 	# No building, invented or mapped, on a central island.

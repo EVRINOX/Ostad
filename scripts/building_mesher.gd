@@ -36,6 +36,7 @@ var fine: Dictionary = {}
 var fine_plain: QuadMesh3D
 var fine_rail: QuadMesh3D
 var fine_dark: QuadMesh3D
+var fine_posters: QuadMesh3D
 # Charging forecourts for the traffic simulation: centre, facing, width, depth, bays.
 var stations: Array[Dictionary] = []
 # Slim posts people walk round: x, z, radius.
@@ -53,10 +54,11 @@ func _init(network: RoadNetwork, ground: TerrainGrid, tile_origin: Vector2) -> v
 func _use_block(at: Vector2) -> void:
 	var key := Vector2i(((at-origin)/BLOCK).floor())
 	if not fine.has(key):
-		fine[key] = [QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new()]
+		fine[key] = [QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new()]
 	fine_plain = fine[key][0]
 	fine_rail = fine[key][1]
 	fine_dark = fine[key][2]
+	fine_posters = fine[key][3]
 
 static func area_of(polygon: PackedVector2Array) -> float:
 	var total: float = 0.0
@@ -170,6 +172,8 @@ func add(item: Dictionary) -> void:
 			_wall_quad(target,a,b,base+start-sunk,base+height,normal,facade_paint,float(bays)*0.5,float(levels)*0.5,shift,sunk*float(levels)*0.5/(height-start))
 			if detailed and road != null and target in [plaster,brick]:
 				_street_details(a,b,normal,base+start,(height-start)/levels,bays,levels,code+i,trim)
+				if not shopfront and height > 2.9:
+					_ground_floor(a,b,normal,base,height,bays,code+i*3,trim)
 		if height > 2.6 and kind != "roof" and (road != null or floors > 4):
 			_wall_quad(plain,a,b,base+height,base+height+(0.9 if floors > 1 else 0.3),normal,trim,length/3.0,0.3)
 			if detailed and road != null and floors > 1 and length > 2.5:
@@ -482,6 +486,48 @@ func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise:
 	# Storey bands.
 	for level in range(1,mini(levels,9)):
 		_shelf(fine_plain,a,b,normal,0.06,base+rise*level-0.10,base+rise*level+0.02,trim.darkened(0.06),false,Vector2i(0,1))
+
+func _ground_floor(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, bays: int, code: int, trim: Color) -> void:
+	# What a wall on a lane collects at street level: a painted dado, a way in with steps and a grille,
+	# meters, posters pasted between the windows and a waste pipe down the front.
+	const DADO: Array[Color] = [Color("#7a4a3c"),Color("#54666a"),Color("#6f6a5e"),Color("#5d6b52"),Color("#80694a")]
+	var along := (b-a)/float(bays)
+	var unit := along.normalized()
+	var tone: Color = DADO[code/3%DADO.size()]
+	_wall_quad(fine_plain,a+normal*0.02,b+normal*0.02,base-0.05,base+0.72,normal,tone,a.distance_to(b)/3.0,0.25)
+	_shelf(fine_plain,a,b,normal,0.045,base+0.72,base+0.78,tone.lightened(0.12),false,Vector2i(0,1))
+	var door := (code/7)%bays if code%3 != 1 else -1
+	for joint in range(0,mini(bays,14)+1):
+		var at := a+along*float(joint)
+		var spin := absi(hash(Vector3i(code,joint,5)))
+		var inset := unit*(0.35 if joint == 0 else (-0.35 if joint == bays else 0.0))
+		if joint == door and bays > 1 and joint > 0 and joint < bays:
+			# Doorway between two windows: dark hall, folding grille, steps and a small canopy.
+			var p := at-unit*0.52
+			var q := at+unit*0.52
+			_wall_quad(fine_dark,p+normal*0.05,q+normal*0.05,base+0.02,base+2.15,normal,Color.WHITE,1,1)
+			_wall_quad(fine_rail,p+normal*0.09,q+normal*0.09,base+0.02,base+2.12,normal,Color("#58635c"),1.6,0.999)
+			for edge: Vector2 in [p,q]:
+				_shelf(fine_plain,edge-unit*0.07,edge+unit*0.07,normal,0.12,base-0.05,base+2.25,trim.lightened(0.1))
+			_shelf(fine_plain,p-unit*0.25,q+unit*0.25,normal,0.75,base+2.32,base+2.42,trim.darkened(0.1))
+			_shelf(fine_plain,p-unit*0.15,q+unit*0.15,normal,0.62,base-0.45,base-0.06,Color("#8f8b80"))
+			_shelf(fine_plain,p-unit*0.15,q+unit*0.15,normal,0.34,base-0.45,base+0.06,Color("#99958a"))
+			_pasted(at+unit*0.95+normal*0.05,normal,0.6,base+1.35,6)
+			continue
+		if joint == door+1 and door >= 0:
+			continue
+		if spin%7 == 0 and joint > 0 and joint < bays:
+			_shelf(fine_plain,at-unit*0.05,at+unit*0.05,normal,0.12,base,base+height-0.2,Color("#a7a59d"),true,Vector2i.ZERO)
+		elif spin%5 < 3:
+			_pasted(at+inset+normal*0.035,normal,0.62,base+0.92+0.08*float(spin%6),[0,1,2,3,4,5,7][spin/9%7])
+			if spin%4 == 0:
+				_pasted(at+inset+unit*0.18+normal*0.04,normal,0.56,base+1.62,[0,7,2,1][spin/13%4])
+
+func _pasted(at: Vector2, normal: Vector2, size: float, low: float, cell: int) -> void:
+	var right := Vector2(normal.y,-normal.x)*size*0.5
+	var corner := Vector2(float(cell%4)*0.25,float(cell/4)*0.5)
+	fine_posters.quad(Vector3(at.x-right.x-origin.x,low,at.y-right.y-origin.y),Vector3(at.x+right.x-origin.x,low,at.y+right.y-origin.y),Vector3(at.x-right.x-origin.x,low+size,at.y-right.y-origin.y),Vector3(at.x+right.x-origin.x,low+size,at.y+right.y-origin.y),
+		Vector3(normal.x,0,normal.y),corner+Vector2(0.002,0.496),corner+Vector2(0.248,0.496),corner+Vector2(0.002,0.004),corner+Vector2(0.248,0.004))
 
 func _balcony(middle: Vector2, unit: Vector2, normal: Vector2, half: float, deep: float, floor_y: float, railed: bool, tint: Color, spin: int) -> void:
 	var p := middle-unit*half

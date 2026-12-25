@@ -106,9 +106,10 @@ void fragment() {
 	col *= mix(1.0, 0.62, reveal) * mix(1.0, 0.72, clamp(level * 1.4, 0.0, 1.0));
 	// Weather over the whole wall, not per sheet.
 	float side = dot(spot, along);
-	float streak = noise(vec2(side * 1.9 + face * 9.0, spot.y * 0.16)) * noise(vec2(side * 0.31 + face, spot.y * 0.22));
+	// Streaks start under the eaves here and there and widen as they run; most of the wall stays plain.
+	float streak = noise(vec2(side * 1.1 + noise(vec2(side, spot.y * 0.4)) * 0.8 + face * 9.0, spot.y * 0.10)) * noise(vec2(side * 0.19 + face, spot.y * 0.13));
 	float patches = noise(vec2(side * 0.23 + face * 3.0, spot.y * 0.3));
-	col *= 1.0 - stain * (1.0 - open) * (smoothstep(0.22, 0.7, streak) * 0.9 + patches * 0.55 - 0.15);
+	col *= 1.0 - stain * (1.0 - open) * (smoothstep(0.34, 0.8, streak) * 0.8 + patches * 0.55 - 0.15);
 	col *= mix(0.72, 1.0, smoothstep(0.0, 0.09, -UV.y + 0.03));
 	ALBEDO = col;
 	float facing = clamp(abs(dot(look, n)), 0.0, 1.0);

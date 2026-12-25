@@ -3,8 +3,8 @@ extends Node3D
 
 # People follow footpaths and zebra crossings from one stretch to the next, slide round
 # street furniture, never enter buildings, give way to each other and jump clear of vehicles.
-const MAX_PEOPLE: int = 34
-const LOW_PEOPLE: int = 16
+const MAX_PEOPLE: int = 26
+const LOW_PEOPLE: int = 12
 const VIEW: float = 105.0
 const NEAR_SPAWN: float = 42.0
 const BODY: float = 0.28
@@ -46,6 +46,8 @@ class Walker:
 	# The rickshaw or auto that is stopping for this person.
 	var ride: Dictionary
 	var shout: float
+	# Seconds left of hurrying out of the way of a horn.
+	var hurry: float
 	var take: int
 	var model: int
 	# Which of every three ticks is theirs when far away.
@@ -249,6 +251,18 @@ func _enter_next(walker: Walker) -> void:
 	walker.on_road = walker.path["crossing"]
 	walker.goal = _end_goal(walker)
 
+func warn(point: Vector2, forward: Vector2) -> void:
+	# A horn: whoever is in the carriageway ahead steps on it, and nobody starts across.
+	for walker in walkers:
+		if not walker.live or (not walker.on_road and walker.state != WAITING):
+			continue
+		var offset := walker.at-point
+		if offset.dot(forward) > 0.0 and offset.dot(forward) < 24.0 and absf(offset.dot(forward.orthogonal())) < 7.0:
+			if walker.state == WAITING:
+				walker.timer = maxf(walker.timer,1.2)
+			else:
+				walker.hurry = 1.6
+
 func _safe_to_cross(walker: Walker, vehicles: Array) -> bool:
 	var target: Vector2 = walker.goal
 	if walker.next["crossing"]:
@@ -297,6 +311,7 @@ func tick(delta: float, center: Vector2, vehicles: Array) -> void:
 func _step(walker: Walker, step_time: float, delta: float, all_vehicles: Array) -> void:
 	# step_time is this tick's movement; delta is the time since this person last decided anything.
 	walker.timer -= delta
+	walker.hurry = maxf(0.0,walker.hurry-delta)
 	var wish := Vector2.ZERO
 	match walker.state:
 		STROLL:
@@ -359,8 +374,10 @@ func _step(walker: Walker, step_time: float, delta: float, all_vehicles: Array) 
 			wish = (side*(1.0 if lateral >= 0.0 else -1.0)+wish.normalized()*0.5).normalized()*walker.pace
 	if wish != Vector2.ZERO and not urgent:
 		wish = _steer(walker,wish)
+	if walker.hurry > 0.0 and walker.on_road:
+		wish *= 1.7
 	# People gather way and turn like people: no instant starts, side-steps or spins.
-	var top: float = 3.4 if urgent else walker.pace*1.35
+	var top: float = 3.4 if urgent else walker.pace*(2.3 if walker.hurry > 0.0 and walker.on_road else 1.35)
 	walker.velocity = walker.velocity.move_toward(wish.limit_length(top),delta*(9.0 if urgent else 2.4))
 	var speed := walker.velocity.length()
 	if speed > 0.08:
@@ -408,7 +425,7 @@ func _road_side(walker: Walker) -> Vector2:
 
 func _wants_ride(walker: Walker, vehicles: Array) -> bool:
 	# Somebody on the footpath sees a free one coming and makes up their mind.
-	if walker.on_road or float(walker.path["rise"]) <= 0.0 or posmod(walker.model,4) == 3 or hailing() >= MAX_HAILING or _rng.randf() > 0.5:
+	if walker.on_road or bool(walker.path["crossing"]) or posmod(walker.model,4) == 3 or hailing() >= MAX_HAILING or _rng.randf() > 0.35:
 		return false
 	var ride := _free_ride(walker,vehicles)
 	return not ride.is_empty() and float(ride["speed"]) > 1.0 and walker.at.distance_to(ride["position"]) > 14.0 and _passes(ride,walker.at) and _road_side(walker) != Vector2.ZERO

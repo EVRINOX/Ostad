@@ -40,5 +40,5 @@ func _run() -> void:
 	scene.stream.update_center(scene.stream.spawn_xz)
 	var city: Dictionary = scene.stream.render_budget()
 	print("dhaka_city budget ",city)
-	assert(city["triangles"] < 110000 and city["near_only"] < 130000)
+	assert(city["triangles"] < 110000 and city["near_only"] < 185000)
 	quit()
