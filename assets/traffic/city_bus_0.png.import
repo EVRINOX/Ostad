@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bktu8qif63cn7"
-path="res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.ctex"
+path.s3tc="res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.s3tc.ctex"
+path.etc2="res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8cf8c71c1c20cfda002d73a90af9cd37"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/traffic/city_bus_0.png"
-dest_files=["res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.ctex"]
+dest_files=["res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.s3tc.ctex", "res://.godot/imported/city_bus_0.png-02a2ce0c3d373d62bf885dfa07a8f678.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -45,6 +45,13 @@ var _lamps: Array[SpotLight3D] = []
 var _bulbs: StandardMaterial3D
 var _dark: float = 0.0
 var low_graphics: bool = false
+# On the full map its road index and wall index answer "is this spot free" without a search.
+var world: WorldStream
+var _island_cells: Dictionary = {}
+var _candidates: Array[Dictionary] = []
+var _islands: Array[Dictionary] = []
+var _lit: int = 0
+const ISLAND_CELL: float = 20.0
 
 func _ready() -> void:
 	_shelter = preload("res://assets/scenery/bus_shelter.glb").instantiate() as Node3D
@@ -287,6 +294,11 @@ func reset() -> void:
 			mesh.visible_instance_count = 0
 
 func _clear(point: Vector2, roads: Array[Dictionary], buildings: Array, clearance: float) -> bool:
+	if world != null:
+		for road: RoadNetwork.Road in world.network().near(point):
+			if Geometry2D.get_closest_point_to_segment(point,road.a,road.b).distance_to(point) < road.half+clearance:
+				return false
+		return world.is_open(point,clearance)
 	for road in roads:
 		if Geometry2D.get_closest_point_to_segment(point,road["a"],road["b"]).distance_to(point) < float(road["width"])*0.5+clearance:
 			return false
@@ -303,8 +315,15 @@ func _clear(point: Vector2, roads: Array[Dictionary], buildings: Array, clearanc
 func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2, islands: Array[Dictionary] = []) -> void:
 	if (not stale and _center.distance_to(center) < 65.0) or _trunks == null:
 		return
+	begin(center,roads,buildings,terrain,bounds,islands)
+	plant(center,roads,buildings,terrain,bounds)
+
+func begin(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2, islands: Array[Dictionary]) -> void:
+	# Bus shelter and lamps. Trees follow in plant(), a frame later while driving.
 	stale = false
 	_center = center
+	_islands = islands
+	_index_islands(center)
 	var candidates: Array[Dictionary] = []
 	for road in roads:
 		if road["class"] not in ["primary","secondary","tertiary","residential"] or road.get("bridge",false):
@@ -329,7 +348,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 			if float(data["width"]) < 6.0:
 				continue
 			var side: Vector2 = data["side"]
-			if _on_island(data["point"],islands):
+			if _on_island(data["point"]):
 				continue
 			var spot: Vector2 = data["point"]+side*0.7
 			var along := side.orthogonal()
@@ -347,13 +366,18 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 				_shelter_solid.rotation.y = _shelter.rotation.y
 				_shelter_solid.set_deferred("disabled",false)
 				break
+	_candidates = candidates
+	_lit = _place_lights(center,roads,buildings,terrain,bounds,islands)
+
+func plant(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
 	# Roadside verges first exclude the islands, which get their own evenly spaced planting.
 	var verge: Array[Dictionary] = []
-	for data in candidates:
-		if not _on_island(data["point"],islands):
+	for data in _candidates:
+		if not _on_island(data["point"]):
 			verge.append(data)
+	_candidates = []
 	var planting: Array[Dictionary] = []
-	for island in islands:
+	for island in _islands:
 		var a: Vector2 = island["a"]
 		var b: Vector2 = island["b"]
 		if float(island["gap"]) <= 1.0 or ((a+b)*0.5).distance_to(center) > 185.0:
@@ -367,9 +391,8 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 	var trees: int = 0
 	var counts: Array[int] = [0,0,0,0]
 	tree_spots.clear()
-	var lights: int = 0
+	var lights: int = _lit
 	var bushes: int = 0
-	lights = _place_lights(center,roads,buildings,terrain,bounds,islands)
 	for group in [planting,verge]:
 		var island_group: bool = group == planting
 		for data: Dictionary in group:
@@ -499,7 +522,7 @@ func _place_lights(center: Vector2, roads: Array[Dictionary], buildings: Array, 
 			for dy in [-1,0,1]:
 				for other: Vector2 in cells.get(cell+Vector2i(dx,dy),[]):
 					crowded = crowded or other.distance_to(point) < LAMP_GAP
-		if crowded or terrain.is_water(point) or (not option[3] and _on_island(point,islands)) or not _clear(point,roads,buildings,0.35):
+		if crowded or terrain.is_water(point) or (not option[3] and _on_island(point)) or not _clear(point,roads,buildings,0.35):
 			continue
 		if _shelter.visible and point.distance_to(Vector2(_shelter.position.x,_shelter.position.z)) < 4.0:
 			continue
@@ -573,6 +596,8 @@ func _place_solid(index: int, base: Vector3) -> void:
 
 func _overhangs(point: Vector2, buildings: Array) -> bool:
 	# Keep crowns out of walls.
+	if world != null:
+		return not world.is_open(point,1.7)
 	for polygon: PackedVector2Array in buildings:
 		if polygon.is_empty() or polygon[0].distance_to(point) > 75.0:
 			continue
@@ -581,8 +606,25 @@ func _overhangs(point: Vector2, buildings: Array) -> bool:
 				return true
 	return false
 
-static func _on_island(point: Vector2, islands: Array[Dictionary]) -> bool:
-	for island in islands:
-		if Geometry2D.get_closest_point_to_segment(point,island["a"],island["b"]).distance_to(point) < maxf(0.6,float(island["gap"])*0.5+0.3):
+func _index_islands(center: Vector2) -> void:
+	_island_cells.clear()
+	for island in _islands:
+		var a: Vector2 = island["a"]
+		var b: Vector2 = island["b"]
+		if ((a+b)*0.5).distance_to(center) > 200.0+a.distance_to(b)*0.5:
+			continue
+		var reach := maxf(0.6,float(island["gap"])*0.5+0.3)
+		var low := ((a.min(b)-Vector2.ONE*reach)/ISLAND_CELL).floor()
+		var high := ((a.max(b)+Vector2.ONE*reach)/ISLAND_CELL).floor()
+		for x in range(int(low.x),int(high.x)+1):
+			for y in range(int(low.y),int(high.y)+1):
+				var cell := Vector2i(x,y)
+				if not _island_cells.has(cell):
+					_island_cells[cell] = []
+				_island_cells[cell].append([a,b,reach])
+
+func _on_island(point: Vector2) -> bool:
+	for island: Array in _island_cells.get(Vector2i((point/ISLAND_CELL).floor()),[]):
+		if Geometry2D.get_closest_point_to_segment(point,island[0],island[1]).distance_to(point) < float(island[2]):
 			return true
 	return false

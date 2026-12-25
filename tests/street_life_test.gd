@@ -10,9 +10,9 @@ func _run() -> void:
 	assert(world._clearance_index.size()==4104)
 	assert(world.controls.mapped.size()==54)
 	world.update_center(world.spawn_xz)
-	var original := world._read_tile("-1_-1.json") as Dictionary
+	var original := world._read_tile(Vector2i(-1,-1)) as Dictionary
 	if not original.is_empty():
-		var corrected := world._clear_buildings("-1_-1.json",original["buildings"])
+		var corrected := world._clear_buildings(Vector2i(-1,-1),original["buildings"])
 		assert(corrected is Array)
 	var test := {"point":Vector2(0,0),"axis":Vector2(1,0),"offset":0.0,"slot":0}
 	world.controls.active=[test]

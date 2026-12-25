@@ -62,7 +62,7 @@ func _drive(scene: Node3D, target: Vector3, onboard: bool) -> bool:
 		Input.action_release("steer_right")
 		if absf(angle)>0.035 and distance>10.0:
 			Input.action_press("steer_right" if angle>0 else "steer_left",clampf(absf(angle)*2.0,0.0,1.0))
-		if distance < 13.5:
+		if distance < 13.5 or _car_ahead(scene):
 			Input.action_release("accelerate")
 			Input.action_press("brake")
 		else:
@@ -74,6 +74,18 @@ func _drive(scene: Node3D, target: Vector3, onboard: bool) -> bool:
 		if i%300 == 0:
 			print("Trip distance: ",distance," speed: ",player.speed_mps)
 	_release()
+	return false
+
+func _car_ahead(scene: Node3D) -> bool:
+	# Follow slower traffic like a driver would instead of pushing it along.
+	var player: DriverVehicle = scene.player
+	for car: Dictionary in scene.traffic.cars:
+		var at: Vector2 = car["position"]
+		var gap := player.global_basis.inverse()*(Vector3(at.x,player.position.y,at.y)-player.position)
+		var clear: float = 2.8+TrafficAI.SIZES[car["kind"]].z*0.5
+		var reach: float = clear+maxf(0.0,player.speed_mps-float(car["speed"]))*1.2
+		if gap.z < 0.0 and -gap.z < reach and absf(gap.x) < TrafficAI.SIZES[car["kind"]].x*0.5+1.1:
+			return true
 	return false
 
 func _release() -> void:

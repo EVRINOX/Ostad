@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 		part = (part+1)%4
 	_wait -= delta
 	if _wait <= 0.0:
-		_wait = 0.4
+		_wait = 1.0
 		apply()
 
 func blend() -> float:

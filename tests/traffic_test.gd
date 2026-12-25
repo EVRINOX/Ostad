@@ -23,13 +23,13 @@ func _run() -> void:
 	assert(not traffic._ahead_blocked(Vector2.ZERO,Vector2.RIGHT,Vector2(-5,0)))
 	traffic.set_low_graphics(true)
 	assert(traffic.cars.size() <= 4)
+	var shown: int = 0
 	for i in TrafficAI.MAX_CARS:
-		assert(traffic._visuals[i].visible == (i < traffic.cars.size()))
-		if i < traffic.cars.size():
-			var shown: int = 0
-			for body in traffic._bodies[i].values():
-				shown += 1 if body.visible else 0
-			assert(shown == 1)
+		shown += 1 if traffic._visuals[i].visible else 0
+	assert(shown == traffic.cars.size())
+	for car: Dictionary in traffic.cars:
+		var slot: int = car["slot"]
+		assert(traffic._visuals[slot].visible and traffic._visuals[slot].get_child_count() == 1 and traffic._bodies[slot].kind == car["kind"])
 	var kinds: Dictionary = {}
 	for i in 400:
 		kinds[traffic._pick_kind(12.0)] = true

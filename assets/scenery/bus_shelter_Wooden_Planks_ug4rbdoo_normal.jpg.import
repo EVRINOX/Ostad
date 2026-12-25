@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://lii5k5eniffs"
-path="res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.ctex"
+path.s3tc="res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.s3tc.ctex"
+path.etc2="res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bb3bb526391baca40f4696c3114f3272"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/scenery/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg"
-dest_files=["res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.ctex"]
+dest_files=["res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.s3tc.ctex", "res://.godot/imported/bus_shelter_Wooden_Planks_ug4rbdoo_normal.jpg-17b70ced7962622e5d28f16b83c630ac.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -42,5 +44,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=256
+detect_3d/compress_to=0

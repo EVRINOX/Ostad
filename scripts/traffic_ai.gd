@@ -35,14 +35,41 @@ var limit: int = 8
 var cars: Array[Dictionary] = []
 var edges: Dictionary = {}
 var outgoing: Dictionary = {}
+var _tile_edges: Dictionary = {}
+var _tile_roads: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _visuals: Array[Node3D] = []
-# Slot -> kind -> model, created the first time a slot needs that kind.
-var _bodies: Array[Dictionary] = []
+# A vehicle keeps its slot for life. The slot borrows a model of the right kind and hands it back afterwards.
+var _bodies: Array[Body] = []
+var _spare: Dictionary = {}
+# The car each slot is dressed as, and whether it carried a fare.
+var _worn: Array = []
+var _worn_fare := PackedInt32Array()
+var _seen := PackedInt32Array()
+var _solid := PackedInt32Array()
+var _round: int = 0
 var _paints: Dictionary = {}
-# Slot -> kind -> turning wheels.
-var _rigs: Array[Dictionary] = []
 const WHEEL_VIEW: float = 48.0
+# Beyond this no shadow is drawn, bodies cannot be touched and drivers think less often.
+const CLOSE: float = 36.0
+const FAR_TICKS: int = 3
+const DISTANT: float = 75.0
+const DISTANT_TICKS: int = 5
+
+class Body:
+	var kind: String
+	var node: Node3D
+	var rig: WheelRig
+	var casters: Array[GeometryInstance3D] = []
+	var near: bool = true
+
+	func set_near(on: bool) -> void:
+		if on == near:
+			return
+		near = on
+		for part in casters:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 var yard: ChargingYard
 var _colliders: Array[AnimatableBody3D] = []
 var _respawn: float = 0.0
@@ -61,8 +88,11 @@ func _ready() -> void:
 	_rng.seed = 1842026
 	for n in MAX_CARS:
 		var visual := Node3D.new()
-		_bodies.append({})
-		_rigs.append({})
+		_bodies.append(null)
+		_worn.append(null)
+		_worn_fare.append(-1)
+		_seen.append(0)
+		_solid.append(0)
 		visual.hide()
 		add_child(visual)
 		_visuals.append(visual)
@@ -96,49 +126,89 @@ func configure(world: WorldStream, driver: DriverVehicle) -> void:
 func _key(point: Vector2) -> String:
 	return "%d:%d" % [roundi(point.x*10.0),roundi(point.y*10.0)]
 
-func _add_edge(a: Vector2, b: Vector2, width: float, road_class: String, bridge: bool = false, one_way: bool = false) -> void:
+func _add_edge(tile: Vector2i, a: Vector2, b: Vector2, width: float, road_class: String, bridge: bool = false, one_way: bool = false) -> void:
 	var length: float = a.distance_to(b)
 	if length < 0.1:
 		return
 	var start: String = _key(a)
 	var end: String = _key(b)
 	var id: String = start+">"+end
+	_tile_edges[tile].append(id)
 	if edges.has(id):
+		edges[id]["owners"] += 1
 		return
 	var speed: float = 10.0 if road_class in ["motorway","trunk","primary"] else 6.0
-	var edge: Dictionary = {"id":id,"a":a,"b":b,"start":start,"end":end,
+	var edge: Dictionary = {"id":id,"a":a,"b":b,"start":start,"end":end,"owners":1,
 		"length":length,"width":width,"lane":clampf(width*0.22,0.6,1.6),"speed":speed,"bridge":bridge,"one_way":one_way,"busy":road_class in ["trunk","primary","secondary","tertiary"],"bumps":[]}
 	edges[id] = edge
 	if not outgoing.has(start):
 		outgoing[start] = []
 	outgoing[start].append(id)
 
-func rebuild() -> void:
-	edges.clear()
-	outgoing.clear()
-	_open_ends.clear()
-	if stream == null:
-		return
-	for road: Dictionary in stream.active_roads():
+func _drop_tile(tile: Vector2i) -> void:
+	for id: String in _tile_edges[tile]:
+		var edge: Dictionary = edges[id]
+		edge["owners"] -= 1
+		if int(edge["owners"]) > 0:
+			continue
+		edges.erase(id)
+		outgoing[edge["start"]].erase(id)
+		if outgoing[edge["start"]].is_empty():
+			outgoing.erase(edge["start"])
+	_tile_edges.erase(tile)
+	_tile_roads.erase(tile)
+
+func _take_tile(tile: Vector2i, roads: Array) -> void:
+	_tile_edges[tile] = []
+	_tile_roads[tile] = roads
+	for road: Dictionary in roads:
 		var a: Vector2 = road["a"]
 		var b: Vector2 = road["b"]
 		var one_way: String = road["oneway"]
 		var cls: String = road["class"]
 		var width: float = road["width"]
 		if one_way != "-1":
-			_add_edge(a,b,width,cls,road["bridge"],one_way in ["yes","1","true"])
+			_add_edge(tile,a,b,width,cls,road["bridge"],one_way in ["yes","1","true"])
 		if one_way not in ["yes","1","true"] and not (one_way == "unknown" and cls in ["motorway","motorway_link"]):
-			_add_edge(b,a,width,cls,road["bridge"],one_way == "-1")
-	for bump: Dictionary in stream.gather("_bumps"):
-		for edge: Dictionary in edges.values():
-			var along: float = (bump["at"]-edge["a"]).dot((Vector2(edge["b"])-Vector2(edge["a"])).normalized())
-			if along > 0.0 and along < float(edge["length"]) and Geometry2D.get_closest_point_to_segment(bump["at"],edge["a"],edge["b"]).distance_to(bump["at"]) < 0.4:
+			_add_edge(tile,b,a,width,cls,road["bridge"],one_way == "-1")
+	for bump: Dictionary in stream._bumps.get(tile,[]):
+		var at: Vector2 = bump["at"]
+		for id: String in _tile_edges[tile]:
+			var edge: Dictionary = edges[id]
+			var from: Vector2 = edge["a"]
+			var to: Vector2 = edge["b"]
+			if Geometry2D.get_closest_point_to_segment(at,from,to).distance_squared_to(at) >= 0.16:
+				continue
+			var along: float = (at-from).dot((to-from).normalized())
+			if along > 0.0 and along < float(edge["length"]) and not edge["bumps"].has(along):
 				edge["bumps"].append(along)
-	var retained: Array[Dictionary] = []
-	for car in cars:
-		if _rejoin(car):
-			retained.append(car)
-	cars = retained
+
+func rebuild() -> void:
+	# Only streets that came or went are touched; the rest of the graph stays as it is.
+	_open_ends.clear()
+	if stream == null:
+		edges.clear()
+		outgoing.clear()
+		_tile_edges.clear()
+		_tile_roads.clear()
+		return
+	var changed: bool = false
+	for tile: Vector2i in _tile_edges.keys():
+		if not is_same(stream._road_cache.get(tile),_tile_roads[tile]):
+			_drop_tile(tile)
+			changed = true
+	for tile: Vector2i in stream._road_cache:
+		if not _tile_edges.has(tile):
+			_take_tile(tile,stream._road_cache[tile])
+			changed = true
+	if changed:
+		var retained: Array[Dictionary] = []
+		for car in cars:
+			# A route that ended at the old edge of the map may lead on now.
+			car["ended"] = false
+			if _intact(car) or _rejoin(car):
+				retained.append(car)
+		cars = retained
 	_refill()
 	_render()
 
@@ -300,6 +370,12 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 		"steer":0.0,"target":0.0,"waits":0,"fare":_rng.randf() < 0.45,"legs":[{"edge":edge,"side":side,"goal":side}]}
 	_plan(car)
 	return car
+
+func _intact(car: Dictionary) -> bool:
+	for leg: Dictionary in car["legs"]:
+		if int(leg["edge"]["owners"]) < 1:
+			return false
+	return true
 
 func _rejoin(car: Dictionary) -> bool:
 	# Streaming replaced the road graph: keep the part of the route that is still loaded.
@@ -517,15 +593,30 @@ func _look(car: Dictionary) -> float:
 				target = minf(target,sqrt(2.0*braking*maxf(0.0,mine-size.z*0.5-3.0)))
 	return target
 
-func _advance(car: Dictionary, delta: float) -> bool:
+func _coast(car: Dictionary, delta: float) -> void:
+	# Between decisions a far vehicle carries on along the arc it is already steering.
+	var speed: float = car["speed"]
+	if speed < 0.01:
+		return
+	var wheelbase: float = DRIVE[car["kind"]][0]
+	var yaw: float = car["yaw"]
+	var turned := yaw+speed*float(car["steer"])*delta
+	car["position"] = Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*wheelbase*0.5
+	car["yaw"] = wrapf(turned,-PI,PI)
+	car["rolled"] = float(car.get("rolled",0.0))+speed*delta
+
+func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bool:
+	# step_time is this tick's movement; delta is the time since the driver last decided anything.
 	var kind: String = car["kind"]
 	var drive: Array = DRIVE[kind]
 	var wheelbase: float = drive[0]
 	var line: LanePath = car["line"]
 	var here: Vector2 = car["position"]
-	if (_tick+int(car["uid"]))%4 == 0:
+	car["unseen"] = float(car.get("unseen",0.0))+delta
+	if (_tick+int(car["uid"]))%4 == 0 if delta <= step_time else float(car["unseen"]) > 0.08:
 		car["target"] = _look(car)
-		_consider_overtaking(car,delta*4.0)
+		_consider_overtaking(car,float(car["unseen"]))
+		car["unseen"] = 0.0
 		line = car["line"]
 	var target: float = car["target"]
 	if car.has("call"):
@@ -558,9 +649,9 @@ func _advance(car: Dictionary, delta: float) -> bool:
 	if absf(angle) > PI*0.5:
 		curve = signf(angle)/float(drive[1])
 	car["steer"] = move_toward(float(car["steer"]),curve,delta*1.3/wheelbase)
-	var turned := yaw+speed*float(car["steer"])*delta
+	var turned := yaw+speed*float(car["steer"])*step_time
 	var middle_way := Vector2.from_angle((yaw+turned)*0.5)
-	rear += middle_way*speed*delta
+	rear += middle_way*speed*step_time
 	var step := rear+Vector2.from_angle(turned)*wheelbase*0.5
 	if speed > 0.03 and _would_hit(car,step,Vector2.from_angle(turned)):
 		# Never drive into another body. A knot that does not clear is thinned out of the driver's sight.
@@ -575,7 +666,7 @@ func _advance(car: Dictionary, delta: float) -> bool:
 	car["position"] = step
 	car["yaw"] = wrapf(turned,-PI,PI)
 	car["s"] = s
-	car["rolled"] = float(car.get("rolled",0.0))+speed*delta
+	car["rolled"] = float(car.get("rolled",0.0))+speed*step_time
 	# Which mapped segment is under the vehicle now?
 	var middle := s+wheelbase*0.5
 	var leg := int(car["leg"])
@@ -632,8 +723,18 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	_all = cars+yard.cars
 	var retained: Array[Dictionary] = []
+	var here := _player_xz()
 	for car in cars:
-		if _advance(car,delta) and not car.has("parked"):
+		var away := here.distance_squared_to(car["position"])
+		if away > CLOSE*CLOSE:
+			var every := FAR_TICKS if away < DISTANT*DISTANT else DISTANT_TICKS
+			if (_tick+int(car["uid"]))%every != 0:
+				_coast(car,delta)
+				retained.append(car)
+				continue
+			if _advance(car,delta,delta*every) and not car.has("parked"):
+				retained.append(car)
+		elif _advance(car,delta) and not car.has("parked"):
 			retained.append(car)
 	cars = retained
 	yard.tick(delta)
@@ -647,29 +748,55 @@ func _physics_process(delta: float) -> void:
 func _on_impact(severity: float, collider: Object) -> void:
 	if severity<2.5 or not is_instance_valid(collider) or not collider.has_meta("traffic_slot"):
 		return
-	var slot := int(collider.get_meta("traffic_slot"))
-	if slot>=0 and slot<cars.size():
-		cars[slot]["impact_pause"]=2.0
-		cars[slot]["speed"]=0.0
+	var car: Variant = _worn[int(collider.get_meta("traffic_slot"))]
+	if car is Dictionary:
+		car["impact_pause"] = 2.0
+		car["speed"] = 0.0
+
+func _seat_cars() -> void:
+	# Slots of vehicles that have left are freed, newcomers take the first empty one.
+	_round += 1
+	for car in cars:
+		if car.has("slot") and is_same(_worn[car["slot"]],car):
+			_seen[car["slot"]] = _round
+	var free: int = 0
+	for slot in MAX_CARS:
+		if _seen[slot] != _round and _worn[slot] != null:
+			_worn[slot] = null
+			_visuals[slot].hide()
+			_touch(slot,false)
+	for car in cars:
+		if car.has("slot") and is_same(_worn[car["slot"]],car):
+			continue
+		while _worn[free] != null:
+			free += 1
+		car["slot"] = free
+		car.erase("front")
+		_worn[free] = car
+		_worn_fare[free] = -1
+		_visuals[free].show()
+
+func _touch(slot: int, on: bool) -> void:
+	if _solid[slot] != int(on):
+		_solid[slot] = int(on)
+		(_colliders[slot].get_child(0) as CollisionShape3D).set_deferred("disabled",not on)
 
 func _render() -> void:
 	if _visuals.is_empty():
 		return
-	for i in MAX_CARS:
-		var visual: Node3D = _visuals[i]
-		var collision := _colliders[i].get_child(0) as CollisionShape3D
-		visual.visible = i < cars.size()
-		if collision.disabled != (i >= cars.size()):
-			collision.set_deferred("disabled",i >= cars.size())
-		if i >= cars.size():
-			continue
-		var car: Dictionary = cars[i]
+	_seat_cars()
+	var here := _player_xz()
+	for car in cars:
+		var slot: int = car["slot"]
+		var kind: String = car["kind"]
 		var point: Vector2 = car["position"]
 		var direction: Vector2 = _heading(car)
+		var away := point.distance_squared_to(here)
+		var close := away < CLOSE*CLOSE
 		# Both axles follow the ground, so vehicles pitch on ramps and over speed breakers.
-		var reach: float = float(DRIVE[car["kind"]][0])*0.5
+		var reach: float = float(DRIVE[kind][0])*0.5
 		# Far vehicles ask for the road height less often and glide between answers.
-		if not car.has("front") or (_tick+i)%(1 if point.distance_squared_to(_player_xz()) < 1200.0 else 6) == 0:
+		if not car.has("front") or (close and (_tick+slot)%2 == 0) or (_tick+slot)%8 == 0:
 			car["fore"] = _ground(car,point+direction*reach)
 			car["aft"] = _ground(car,point-direction*reach)
 		var front: float = lerpf(float(car.get("front",car["fore"])),float(car["fore"]),0.45)
@@ -677,22 +804,22 @@ func _render() -> void:
 		car["front"] = front
 		car["back"] = back
 		var pitch := clampf((front-back)/(reach*2.0),-0.3,0.3)
-		var basis := Basis.looking_at(Vector3(direction.x,pitch,direction.y).normalized())
-		var position_3d := Vector3(point.x,(front+back)*0.5,point.y)
-		var size: Vector3 = SIZES[car["kind"]]
-		_dress(i,car)
-		visual.transform = Transform3D(basis,position_3d)
-		if _rigs[i].has(car["kind"]):
-			var rig: WheelRig = _rigs[i][car["kind"]]
-			rig.set_near(point.distance_squared_to(_player_xz()) < WHEEL_VIEW*WHEEL_VIEW)
+		var pose := Transform3D(Basis.looking_at(Vector3(direction.x,pitch,direction.y).normalized()),Vector3(point.x,(front+back)*0.5,point.y))
+		_dress(slot,car)
+		_visuals[slot].transform = pose
+		var body := _bodies[slot]
+		body.set_near(close)
+		var steer := -atan(float(car["steer"])*float(DRIVE[kind][0]))
+		if body.rig != null:
+			body.rig.set_near(away < WHEEL_VIEW*WHEEL_VIEW)
 			# Yaw grows clockwise seen from above, wheel angles the other way.
-			rig.turn(float(car.get("rolled",0.0)),-atan(float(car["steer"])*float(DRIVE[car["kind"]][0])))
-		if _bodies[i][car["kind"]] is TwoWheeler:
+			body.rig.turn(float(car.get("rolled",0.0)),steer)
+		elif away < 6400.0:
 			# A rider leans until the bend's pull runs through the tyres.
-			_bodies[i][car["kind"]].roll(float(car.get("rolled",0.0)),atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81)*-1.0,-atan(float(car["steer"])*float(DRIVE[car["kind"]][0])))
-		if collision.shape.size != size:
-			collision.shape.set_deferred("size",size)
-		_colliders[i].transform = Transform3D(basis,position_3d+Vector3.UP*size.y*0.5)
+			(body.node as TwoWheeler).roll(float(car.get("rolled",0.0)),-atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81),steer)
+		_touch(slot,close)
+		if close:
+			_colliders[slot].transform = pose.translated(Vector3.UP*float(SIZES[kind].y)*0.5)
 	_light_up()
 
 func _build_lamps() -> void:
@@ -736,7 +863,7 @@ func _light_up() -> void:
 			# No master switch: each driver reaches for the lamps at his own moment.
 			if gloom < 0.08+0.20*fposmod(float(car["uid"])*0.381966,1.0):
 				continue
-			var pose := _visuals[i].transform
+			var pose := _visuals[car["slot"]].transform
 			if kind == "rickshaw":
 				# A small clip-on lamp and a reflector.
 				_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI).scaled(Vector3.ONE*0.5),Vector3(-0.05,0.92,-0.74)))
@@ -764,42 +891,67 @@ func _light_up() -> void:
 func _ground(car: Dictionary, point: Vector2) -> float:
 	return stream.surface_height(point) if car["edge"].get("bridge",false) else stream.surface_near(point,stream.terrain.height_at(point))
 
+func _borrow(kind: String) -> Body:
+	var spare: Array = _spare.get(kind,[])
+	if not spare.is_empty():
+		return spare.pop_back()
+	var body := Body.new()
+	body.kind = kind
+	body.node = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
+	if kind == "truck":
+		var tinted := StandardMaterial3D.new()
+		tinted.vertex_color_use_as_albedo = true
+		tinted.vertex_color_is_srgb = true
+		tinted.roughness = 0.85
+		tinted.cull_mode = BaseMaterial3D.CULL_DISABLED
+		for part: MeshInstance3D in body.node.find_children("*","MeshInstance3D",true,false):
+			part.material_override = tinted
+	if kind == "city_bus":
+		_add_boards(body.node)
+	if not body.node is TwoWheeler:
+		body.rig = WheelRig.of(body.node)
+	for part: MeshInstance3D in body.node.find_children("*","MeshInstance3D",true,false):
+		if kind == "cng":
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			body.casters.append(part)
+	return body
+
+func _hand_back(body: Body) -> void:
+	body.node.get_parent().remove_child(body.node)
+	if not _spare.has(body.kind):
+		_spare[body.kind] = []
+	if _spare[body.kind].size() < 3:
+		_spare[body.kind].append(body)
+	else:
+		body.node.queue_free()
+
+func _exit_tree() -> void:
+	for bodies: Array in _spare.values():
+		for body: Body in bodies:
+			body.node.free()
+	_spare.clear()
+
 func _dress(slot: int, car: Dictionary) -> void:
 	# Show the right body in this slot, painted once per vehicle.
-	var kind: String = car["kind"]
-	var bodies := _bodies[slot]
-	if not bodies.has(kind):
-		var body: Node3D = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
-		_visuals[slot].add_child(body)
-		for part: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
-			if kind == "cng":
-				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if kind == "truck":
-			for part: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
-				var tinted := StandardMaterial3D.new()
-				tinted.vertex_color_use_as_albedo = true
-				tinted.vertex_color_is_srgb = true
-				tinted.roughness = 0.85
-				tinted.cull_mode = BaseMaterial3D.CULL_DISABLED
-				part.material_override = tinted
-		if kind == "city_bus":
-			_add_boards(body)
-		bodies[kind] = body
-		if not body is TwoWheeler:
-			_rigs[slot][kind] = WheelRig.of(body)
-	for name: String in bodies:
-		bodies[name].visible = name == kind
-	var stamp := "%s:%d:%s" % [kind,car["paint"],car.get("fare",false)]
-	if _visuals[slot].get_meta("stamp","") == stamp:
+	if _worn_fare[slot] == int(car.get("fare",false)):
 		return
-	_visuals[slot].set_meta("stamp",stamp)
-	if bodies[kind] is TwoWheeler:
-		bodies[kind].dress(int(car["paint"]),bool(car.get("fare",false)))
+	_worn_fare[slot] = int(car.get("fare",false))
+	var kind: String = car["kind"]
+	if _bodies[slot] == null or _bodies[slot].kind != kind:
+		if _bodies[slot] != null:
+			_hand_back(_bodies[slot])
+		_bodies[slot] = _borrow(kind)
+		_visuals[slot].add_child(_bodies[slot].node)
+		(_colliders[slot].get_child(0) as CollisionShape3D).shape.set_deferred("size",SIZES[kind])
+	var node := _bodies[slot].node
+	if node is TwoWheeler:
+		(node as TwoWheeler).dress(int(car["paint"]),bool(car.get("fare",false)))
 	var palette: Array[Color] = BIKE_PAINT if kind == "motorbike" else BUS_PAINT if kind == "city_bus" else CAR_PAINT
 	if kind not in ["motorbike","sedan","hatchback","suv","pickup","city_bus"]:
 		return
 	var tone: Color = palette[int(car["paint"])%palette.size()]
-	for part: MeshInstance3D in bodies[kind].find_children("*","MeshInstance3D",true,false):
+	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
 		for surface in part.mesh.get_surface_count():
 			var source := part.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null or source.resource_name != "body":
@@ -813,7 +965,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 				_paints[key] = paint
 			part.set_surface_override_material(surface,_paints[key])
 	if kind == "city_bus":
-		for board: MeshInstance3D in bodies[kind].find_children("Board*","MeshInstance3D",true,false):
+		for board: MeshInstance3D in node.find_children("Board*","MeshInstance3D",true,false):
 			(board.material_override as StandardMaterial3D).uv1_offset.y = float(int(car["paint"])%4)*0.25
 
 func _add_boards(body: Node3D) -> void:

@@ -13,10 +13,9 @@ func _run() -> void:
 	assert(stream.terrain.available())
 	var min_h: float = INF
 	var max_h: float = -INF
-	for row: Array in stream.terrain.rows:
-		for h: float in row:
-			min_h = minf(min_h,h)
-			max_h = maxf(max_h,h)
+	for h: float in stream.terrain.corners():
+		min_h = minf(min_h,h)
+		max_h = maxf(max_h,h)
 	assert(max_h-min_h > 20.0)
 	assert(absf(scene.player.position.y-DriverVehicle.ROOT_HEIGHT-stream.surface_height(stream.spawn_xz)) < 0.01)
 	scene._open_region("res://world/regions/padma_bridge")

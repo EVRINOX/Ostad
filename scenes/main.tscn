@@ -18,9 +18,8 @@ rotation_degrees = Vector3(-32, -54, 0)
 light_color = Color(1,0.95,0.87,1)
 light_energy = 1.0
 shadow_enabled = true
-directional_shadow_max_distance = 95.0
-directional_shadow_split_1 = 0.15
-directional_shadow_split_2 = 0.36
+directional_shadow_mode = 0
+directional_shadow_max_distance = 60.0
 
 [node name="Stream" type="Node3D" parent="."]
 script = ExtResource("3")

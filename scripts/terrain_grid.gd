@@ -5,18 +5,17 @@ var origin: Vector2
 var step_m: float = 25.0
 var width: int
 var depth: int
-var rows: Array = []
 var water_rows: Array = []
 var water_level: float = 0.0
-# Averaging radius in samples; results are cached per corner on first use.
+# Averaging radius in samples.
 var smoothing: int = 0
-var _smooth := PackedFloat32Array()
+# One height per grid corner, row by row. Never changes after open(), so any thread may read it.
+var _level := PackedFloat32Array()
 var _patches := FastNoiseLite.new()
 
 func open(path: String) -> bool:
-	rows.clear()
 	water_rows.clear()
-	_smooth.clear()
+	_level.clear()
 	if not FileAccess.file_exists(path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -34,10 +33,13 @@ func open(path: String) -> bool:
 	for row in data["rows"]:
 		if not row is Array or row.size() != width:
 			return false
-	rows = data["rows"]
-	if smoothing > 0:
-		_smooth.resize(width*depth)
-		_smooth.fill(INF)
+	var samples := PackedFloat64Array()
+	samples.resize(width*depth)
+	for z in depth:
+		var row: Array = data["rows"][z]
+		for x in width:
+			samples[z*width+x] = row[x]
+	_flatten(samples)
 	var water_path: String = path.get_base_dir().path_join("water.json")
 	if FileAccess.file_exists(water_path):
 		var water: Variant = JSON.parse_string(FileAccess.get_file_as_string(water_path))
@@ -52,26 +54,44 @@ func open(path: String) -> bool:
 	return true
 
 func available() -> bool:
-	return not rows.is_empty()
+	return not _level.is_empty()
 
-func _corner(x: int, z: int) -> float:
+func corners() -> PackedFloat32Array:
+	return _level
+
+func _flatten(samples: PackedFloat64Array) -> void:
+	_level.resize(width*depth)
 	if smoothing == 0:
-		return float(rows[z][x])
-	var key := z*width+x
-	if _smooth[key] != INF:
-		return _smooth[key]
-	var total: float = 0.0
-	var count: int = 0
-	for dz in range(maxi(0,z-smoothing),mini(depth,z+smoothing+1)):
-		var row: Array = rows[dz]
-		for dx in range(maxi(0,x-smoothing),mini(width,x+smoothing+1)):
-			total += float(row[dx])
-			count += 1
-	_smooth[key] = total/count
-	return _smooth[key]
+		for i in samples.size():
+			_level[i] = samples[i]
+		return
+	# Box average with running sums: first along each row, then down each column.
+	var across := PackedFloat64Array()
+	across.resize(width*depth)
+	for z in depth:
+		var total: float = 0.0
+		var base := z*width
+		for x in mini(smoothing,width):
+			total += samples[base+x]
+		for x in width:
+			if x+smoothing < width:
+				total += samples[base+x+smoothing]
+			if x-smoothing-1 >= 0:
+				total -= samples[base+x-smoothing-1]
+			across[base+x] = total/(mini(width-1,x+smoothing)-maxi(0,x-smoothing)+1)
+	for x in width:
+		var total: float = 0.0
+		for z in mini(smoothing,depth):
+			total += across[z*width+x]
+		for z in depth:
+			if z+smoothing < depth:
+				total += across[(z+smoothing)*width+x]
+			if z-smoothing-1 >= 0:
+				total -= across[(z-smoothing-1)*width+x]
+			_level[z*width+x] = total/(mini(depth-1,z+smoothing)-maxi(0,z-smoothing)+1)
 
 func height_at(xz: Vector2) -> float:
-	if rows.is_empty():
+	if _level.is_empty():
 		return 0.0
 	if is_water(xz):
 		return water_level
@@ -80,10 +100,10 @@ func height_at(xz: Vector2) -> float:
 	var z: int = mini(floori(grid.y),depth-2)
 	var u: float = grid.x-x
 	var v: float = grid.y-z
-	var a: float = _corner(x,z)
-	var b: float = _corner(x+1,z)
-	var c: float = _corner(x,z+1)
-	var d: float = _corner(x+1,z+1)
+	var a: float = _level[z*width+x]
+	var b: float = _level[z*width+x+1]
+	var c: float = _level[(z+1)*width+x]
+	var d: float = _level[(z+1)*width+x+1]
 	# Match the two triangles used by the terrain mesh.
 	return a+(b-a)*u+(c-a)*v if u+v <= 1.0 else d+(c-d)*(1-u)+(b-d)*(1-v)
 

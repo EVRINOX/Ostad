@@ -48,6 +48,7 @@ var _riders: Array[PassengerVisual] = []
 var _rider_labels: Array[Label3D] = []
 var _loads: Array[Node3D] = []
 var sky: DayCycle
+var pacer: FramePacer
 var calls: StreetCalls
 var _rider_shout: Array[float] = []
 var _rider_words: Array[float] = []
@@ -63,6 +64,10 @@ var _marker: MeshInstance3D
 var _message: String = "Choose a vehicle to start your day."
 
 func _ready() -> void:
+	pacer = FramePacer.new()
+	pacer.sun = $Sun
+	add_child(pacer)
+	pacer.begin(false)
 	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	hud.action_requested.connect(_perform_action)
 	hud.vehicle_requested.connect(_select_vehicle)
@@ -220,11 +225,11 @@ func _update_tiles() -> void:
 	var xz := Vector2(player.position.x,player.position.z)
 	var cell := Vector2i(floori(xz.x/stream.chunk_size),floori(xz.y/stream.chunk_size))
 	if cell == _last_cell:
-		stream.refresh_scenery(xz)
+		stream.refresh_scenery(xz,true)
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(xz,true)
-		if traffic != null:
+		if traffic != null and not stream.busy():
 			traffic.rebuild()
 		if _ground != null:
 			_ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
@@ -850,12 +855,11 @@ func _restore_state(value: Variant) -> void:
 		player.rotation.y = yaw
 	player.power_available = shift.active
 func _apply_graphics_profile(low: bool) -> void:
-	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	$Sun.shadow_enabled = not low
 	if traffic != null:
 		traffic.set_low_graphics(low)
 	if stream != null:
 		stream._city_details.low_graphics=low
 		stream._scenery.low_graphics = low
-	RenderingServer.global_shader_parameter_set("detail",0.0 if low else 1.0)
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0
+	pacer.begin(low)

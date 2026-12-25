@@ -65,3 +65,11 @@ The city uses a derived, independently compressed building-clearance layer keyed
 
 ### 0.12 wheels, hailing and lamps
 `WheelRig` rolls the `wheel_*` nodes of a model; beyond 48 m the single `wheels_static` node is shown instead to save draw calls. `PedestrianCrowd` states HAILING and BOARDING hold a reference to one traffic record; the record's `call` makes `TrafficAI._look` stop beside the person, `call_ready` lets them walk over, and `fare` marks it taken. Both sides drop the arrangement on a timeout. `StreetCalls` is the only place that plays voices and spaces them out. `StreetScenery._place_lights` ranks lamp positions by a fixed hash, so lamps do not move when the player does. `DriverVehicle.set_dark` switches the lamps when darkness crosses a threshold and otherwise leaves the driver's choice alone.
+
+### 0.13 memory, streaming and quality steps
+- `WorldStream` works out one tile at a time in `WorkerThreadPool` (`TileJob`: parse, `StreetMesher`, `BuildingMesher`, walkways). The road network, solids and bridges are read-only while a job runs; `update_center` waits its turn (`_waiting_center`). The main thread only commits finished arrays, at most one heavy step per frame: streets, buildings, balconies and walls, traffic graph, then scenery in four stages. A first arrival or a jump builds all nine tiles at once with a group task. Parsed tiles are not kept.
+- `TerrainGrid` smooths every corner on opening and never changes afterwards, so worker threads may read it.
+- `TrafficAI.rebuild` adds and drops edges per tile. Vehicles keep one slot for life and borrow a model from a pool by kind. Beyond 36 m drivers decide every third tick (fifth beyond 75 m) and coast along their current arc in between; pedestrians do the same beyond 28 m.
+- `PassengerVisual` advances its own animation: every frame nearby, less often far away, never while hidden or out of view.
+- `FramePacer` steps through render scale, facade relief and shadows from measured frame time. It is automatic on phones only, so desktop captures and tests stay repeatable.
+- All 3D textures import as VRAM-compressed; `tests/performance_test.gd` guards this, the node count, background streaming and the quality steps.

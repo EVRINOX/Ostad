@@ -12,6 +12,8 @@ var low_graphics := false:
 			crowd.set_low_graphics(value)
 var crowd: PedestrianCrowd
 var signs: Array[Node3D] = []
+# Boards still to be lettered: [slot, text, place, turn]. Shaping Bangla text is slow, so one per frame.
+var _lettering: Array = []
 
 func _ready() -> void:
 	var plate_material := Geometry.material(Color("#244f41"),0.83)
@@ -37,11 +39,26 @@ func reset() -> void:
 	_hide_signs()
 
 func _hide_signs() -> void:
+	_lettering.clear()
 	for sign in signs:
 		sign.hide()
 
-func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, _scenery: StreetScenery) -> void:
-	_hide_signs()
+func _process(_delta: float) -> void:
+	if not _lettering.is_empty():
+		_letter(_lettering.pop_front())
+
+func _letter(job: Array) -> void:
+	var sign: Node3D = signs[job[0]]
+	var label := sign.get_child(1) as Label3D
+	if label.text != job[1]:
+		label.text = job[1]
+		(((sign.get_child(0) as MeshInstance3D).mesh) as BoxMesh).size.x = clampf(label.text.length()*0.23,1.5,5.5)
+	sign.position = job[2]
+	sign.rotation.y = job[3]
+	sign.show()
+
+func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, _scenery: StreetScenery, spread: bool = false) -> void:
+	var wanted: Array = []
 	var nearby_roads: Array[Dictionary] = []
 	for road in roads:
 		if not road["bridge"] and Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<110:
@@ -90,14 +107,31 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 						facing=normal
 		if not is_finite(best):
 			continue
-		var sign: Node3D = signs[count]
-		var label := sign.get_child(1) as Label3D
 		var text: String = String(poi["bn"]) if not String(poi["bn"]).is_empty() else String(poi["name"])
-		label.text = text.left(32)
-		var plate := sign.get_child(0) as MeshInstance3D
-		var width: float = clampf(label.text.length()*0.23,1.5,5.5)
-		(plate.mesh as BoxMesh).size.x = width
-		sign.position = Vector3(facade.x,terrain.height_at(facade)+2.45,facade.y)
-		sign.rotation.y = atan2(facing.x,facing.y)
-		sign.show()
+		wanted.append([-1,text.left(32),Vector3(facade.x,terrain.height_at(facade)+2.45,facade.y),atan2(facing.x,facing.y)])
 		count += 1
+	# A board that is still wanted stays exactly where it is.
+	_lettering.clear()
+	var kept: Dictionary = {}
+	for job: Array in wanted:
+		for slot in signs.size():
+			if not kept.has(slot) and signs[slot].visible and (signs[slot].get_child(1) as Label3D).text == job[1] and signs[slot].position.distance_to(job[2]) < 0.1:
+				kept[slot] = true
+				job[0] = slot
+				break
+	var next: int = 0
+	for job: Array in wanted:
+		if job[0] >= 0:
+			continue
+		while kept.has(next):
+			next += 1
+		kept[next] = true
+		signs[next].hide()
+		job[0] = next
+		_lettering.append(job)
+	for slot in signs.size():
+		if not kept.has(slot):
+			signs[slot].hide()
+	if not spread:
+		while not _lettering.is_empty():
+			_letter(_lettering.pop_front())

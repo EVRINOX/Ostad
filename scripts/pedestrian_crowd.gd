@@ -14,6 +14,11 @@ const CELL: float = 11.0
 enum {STROLL, LINKING, WAITING, STANDING, HAILING, BOARDING}
 signal called(at: Vector3, kind: String, model: int, take: int)
 const MAX_HAILING: int = 3
+# Beyond this people decide every third tick, and cannot be bumped into.
+const CLOSE: float = 28.0
+const FAR_TICKS: int = 3
+const DISTANT: float = 55.0
+const DISTANT_TICKS: int = 6
 
 class Walker:
 	var visual: PassengerVisual
@@ -36,11 +41,15 @@ class Walker:
 	var stuck: float
 	var velocity: Vector2
 	var shown: float
+	# Metres per second actually covered at the last decision; far figures keep it up in between.
+	var going: Vector2
 	# The rickshaw or auto that is stopping for this person.
 	var ride: Dictionary
 	var shout: float
 	var take: int
 	var model: int
+	# Which of every three ticks is theirs when far away.
+	var turn: int
 
 var walkers: Array[Walker] = []
 var limit: int = MAX_PEOPLE
@@ -61,6 +70,7 @@ func _ready() -> void:
 		add_child(walker.visual)
 		walker.visual.choose(i)
 		walker.model = i
+		walker.turn = posmod(-i,FAR_TICKS)
 		walker.visual.hide()
 		var body := StaticBody3D.new()
 		walker.solid = CollisionShape3D.new()
@@ -274,11 +284,18 @@ func tick(delta: float, center: Vector2, vehicles: Array) -> void:
 			if first or (_frame+i)%12 == 0:
 				_spawn(walker,center,first)
 			continue
-		_step(walker,delta,vehicles)
+		var away := walker.at.distance_squared_to(center)
+		var every := 1 if away < CLOSE*CLOSE else (FAR_TICKS if away < DISTANT*DISTANT else DISTANT_TICKS)
+		if (_frame+i)%every == 0:
+			_step(walker,delta,delta*every,vehicles)
+		elif walker.going != Vector2.ZERO:
+			walker.at += walker.going*delta
+			walker.visual.position = Vector3(walker.at.x,walker.visual.position.y,walker.at.y)
 		if walker.on_road and walker.state != WAITING:
 			in_road.append(walker.at)
 
-func _step(walker: Walker, delta: float, vehicles: Array) -> void:
+func _step(walker: Walker, step_time: float, delta: float, all_vehicles: Array) -> void:
+	# step_time is this tick's movement; delta is the time since this person last decided anything.
 	walker.timer -= delta
 	var wish := Vector2.ZERO
 	match walker.state:
@@ -287,7 +304,7 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 				_choose_next(walker)
 			else:
 				wish = walker.at.direction_to(walker.goal)*walker.pace*(1.35 if walker.on_road else 1.0)
-				if (_frame+walker.visual.get_index()*7)%40 == 0 and _wants_ride(walker,vehicles):
+				if (_frame/FAR_TICKS+walker.visual.get_index()*7)%14 == 0 and _frame%FAR_TICKS == walker.turn and _wants_ride(walker,all_vehicles):
 					walker.state = HAILING
 					walker.timer = _rng.randf_range(14.0,24.0)
 					walker.shout = _rng.randf_range(0.2,0.7)
@@ -304,7 +321,7 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 				wish = walker.at.direction_to(walker.goal)*walker.pace*(1.35 if walker.on_road else 1.0)
 		WAITING:
 			if walker.timer < 0.0:
-				if _safe_to_cross(walker,vehicles):
+				if _safe_to_cross(walker,all_vehicles):
 					walker.state = LINKING
 				else:
 					walker.timer = 0.35
@@ -313,16 +330,20 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 				walker.state = STROLL
 				walker.timer = _rng.randf_range(18.0,60.0)
 		HAILING:
-			_hail(walker,delta,vehicles)
+			_hail(walker,delta,all_vehicles)
 		BOARDING:
 			wish = _board(walker)
 			if not walker.live:
 				return
 	# Step out of the way of anything about to run through this spot.
 	var urgent: bool = false
+	var vehicles: Array = []
+	for vehicle: Dictionary in all_vehicles:
+		if walker.at.distance_squared_to(vehicle["at"]) < 900.0:
+			vehicles.append(vehicle)
 	for vehicle: Dictionary in vehicles:
 		var offset: Vector2 = walker.at-vehicle["at"]
-		if offset.length_squared() > 900.0 or (walker.state == BOARDING and is_same(vehicle.get("car"),walker.ride)):
+		if (walker.state == BOARDING and is_same(vehicle.get("car"),walker.ride)):
 			continue
 		var forward: Vector2 = vehicle["forward"]
 		var side := forward.orthogonal()
@@ -351,8 +372,9 @@ func _step(walker: Walker, delta: float, vehicles: Array) -> void:
 			speed *= clampf(1.15-absf(turn)*0.75,0.15,1.0)
 	var before := walker.at
 	if speed > 0.02:
-		walker.at = _slide(walker.at,walker.at+walker.velocity.normalized()*speed*delta,vehicles)
-	var pace := walker.at.distance_to(before)/maxf(delta,0.001)
+		walker.at = _slide(walker.at,walker.at+walker.velocity.normalized()*speed*step_time,vehicles)
+	walker.going = (walker.at-before)/maxf(step_time,0.001)
+	var pace := walker.going.length()
 	if wish != Vector2.ZERO and pace < walker.pace*0.2:
 		walker.stuck += delta
 		if walker.stuck > 2.5:

@@ -3,6 +3,21 @@ extends Node3D
 
 signal tiles_changed
 
+class TileJob:
+	var tile: Vector2i
+	# Neighbours still to be read: only their roads are kept.
+	var missing: Array[Vector2i] = []
+	var read: Array = []
+	var data: Dictionary = {}
+	var roads: Array[Dictionary] = []
+	var bridges: Array[Dictionary] = []
+	var pois: Array[Dictionary] = []
+	var streets: StreetMesher
+	var blocks: BuildingMesher
+	var solids: SolidIndex
+	var walkways: Array[Dictionary] = []
+	var chunk: Node3D
+
 const VIEW_RADIUS: int = 1
 var chunk_size: float = 500.0
 var attribution: String = ""
@@ -50,13 +65,23 @@ var _heap: StandardMaterial3D = _tinted(preload("res://assets/textures/litter_he
 var _litter: StandardMaterial3D = _tinted(preload("res://assets/textures/litter.png"),0.95)
 var _rail_steel: StandardMaterial3D = _tinted(preload("res://assets/textures/balcony_rail.png"),0.7)
 var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
-# Parsed tiles are kept one ring beyond the visible ones so geometry matches across seams.
-var _tile_data: Dictionary = {}
+# Road segments are indexed one ring beyond the visible tiles so geometry matches across seams.
+var _ring: Dictionary = {}
 var _network := RoadNetwork.new()
 var _islands: Dictionary = {}
 var _queue: Array[Vector2i] = []
-# Tiles whose streets are up but whose buildings are still to come: tile -> [chunk, StreetMesher].
-var _unfinished: Dictionary = {}
+# One tile at a time is worked out on a background thread. While that runs the road network, the
+# solids and the bridges are only read, on either thread; every change waits for it to end.
+var _job: TileJob
+var _job_id: int = -1
+# Streets are shown first, buildings a frame later, balconies and walls to bump into after that.
+var _raising: TileJob
+var _trimming: TileJob
+var _unsettled: bool = false
+# The last frame in which this node did something heavy; other heavy work waits for the next.
+var _worked: int = -1
+var _waiting_center := Vector2.INF
+var _stages: Array[Callable] = []
 var _solids: Dictionary = {}
 var _walkways: Dictionary = {}
 var _infill: Dictionary = {}
@@ -102,7 +127,22 @@ func _ready() -> void:
 	controls = StreetControls.new()
 	add_child(controls)
 
+func _exit_tree() -> void:
+	_drop_job()
+
+func _drop_job() -> void:
+	if _job_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_job_id)
+	_job_id = -1
+	_job = null
+
 func open_region(directory: String) -> bool:
+	_drop_job()
+	_raising = null
+	_trimming = null
+	_unsettled = false
+	_waiting_center = Vector2.INF
+	_stages.clear()
 	_asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_asphalt.normal_enabled = true
@@ -139,10 +179,9 @@ func open_region(directory: String) -> bool:
 	_pois.clear()
 	_rails.clear()
 	_islands.clear()
-	_tile_data.clear()
+	_ring.clear()
 	_network.clear()
 	_queue.clear()
-	_unfinished.clear()
 	_solids.clear()
 	_walkways.clear()
 	_infill.clear()
@@ -155,6 +194,7 @@ func open_region(directory: String) -> bool:
 	_clearance_index.clear()
 	controls.open(directory)
 	_city_mode = false
+	_scenery.world = null
 	_city_details.reset()
 	if _scenery != null:
 		_scenery.reset()
@@ -165,23 +205,24 @@ func open_region(directory: String) -> bool:
 		var index: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(parsed["packed_tiles"])))
 		if not index is Dictionary:
 			return false
-		_packed_index = index
+		_packed_index = _compact(index)
 		_city_mode = true
+		_scenery.world = self
 		var patch_path := directory.path_join("building_clearance_index.json")
 		if FileAccess.file_exists(patch_path):
 			var patches: Variant = JSON.parse_string(FileAccess.get_file_as_string(patch_path))
 			if patches is Dictionary:
-				_clearance_index = patches.get("index",{})
+				_clearance_index = _compact(patches.get("index",{}))
 		var decks_path := directory.path_join("deck_heights.json")
 		if FileAccess.file_exists(decks_path):
 			var decks: Variant = JSON.parse_string(FileAccess.get_file_as_string(decks_path))
 			if decks is Dictionary:
-				_deck_heights = decks.get("tiles",{})
+				_deck_heights = _compact(decks.get("tiles",{}),false)
 		var plots_path := directory.path_join("infill_index.json")
 		if FileAccess.file_exists(plots_path):
 			var plots: Variant = JSON.parse_string(FileAccess.get_file_as_string(plots_path))
 			if plots is Dictionary and int(plots.get("record_bytes",0)) == 10:
-				_infill = plots.get("index",{})
+				_infill = _compact(plots.get("index",{}))
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ground_material.albedo_texture = preload("res://assets/textures/ground_dust.jpg") if _city_mode else preload("res://assets/textures/ground.png")
@@ -206,11 +247,22 @@ func open_region(directory: String) -> bool:
 		spawn_xz = Vector2(float(spawn["xz"][0]),float(spawn["xz"][1]))
 		spawn_yaw = float(spawn.get("yaw",0.0))
 	for filename in parsed["tiles"]:
-		_available[String(filename)] = true
+		_available[_tile_of(filename)] = true
 	return true
 
 func update_center(region_position: Vector2, spread: bool = false) -> void:
 	var center := Vector2i(floori(region_position.x / chunk_size),floori(region_position.y / chunk_size))
+	if spread and _loaded.has(center):
+		if _job_id >= 0:
+			_waiting_center = region_position
+			return
+	else:
+		spread = false
+		_drop_job()
+	_waiting_center = Vector2.INF
+	_unsettled = true
+	_raise_buildings()
+	_trim_buildings()
 	var wanted: Dictionary = {}
 	for dx in range(-VIEW_RADIUS,VIEW_RADIUS+1):
 		for dz in range(-VIEW_RADIUS,VIEW_RADIUS+1):
@@ -223,78 +275,146 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			remove_child(_loaded[tile])
 			_loaded[tile].queue_free()
 			_loaded.erase(tile)
-			_bridges.erase(tile)
-			_road_cache.erase(tile)
-			_footprints.erase(tile)
-			_pois.erase(tile)
-			_rails.erase(tile)
-			_islands.erase(tile)
-			_solids.erase(tile)
-			_walkways.erase(tile)
-			_unfinished.erase(tile)
-			for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
+			for store: Dictionary in [_bridges,_road_cache,_footprints,_pois,_rails,_islands,_solids,_walkways,_bumps,_dumps,_stations,_slim_posts]:
 				store.erase(tile)
-	for tile: Vector2i in _tile_data.keys():
+	for tile: Vector2i in _ring.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
-			_tile_data.erase(tile)
+			_ring.erase(tile)
 			_network.remove_tile(tile)
 	_queue.clear()
 	for tile: Vector2i in wanted:
 		if not _loaded.has(tile):
 			_queue.append(tile)
-	# While driving, new tiles appear a full tile ahead, so one per frame is soon enough.
-	if not spread or not _loaded.has(center):
-		while not _queue.is_empty():
-			_build_next()
-		for tile: Vector2i in _unfinished.keys():
-			_finish(tile)
-	refresh_scenery(region_position)
+	# While driving, new tiles appear a full tile ahead, so there is time to work them out in the background.
+	if not spread:
+		_build_all()
+		_unsettled = false
+		refresh_scenery(region_position)
+
+static func _tile_of(filename: String) -> Vector2i:
+	var parts := filename.get_basename().split("_")
+	return Vector2i(int(parts[0]),int(parts[1]))
+
+static func _compact(index: Dictionary, numbers: bool = true) -> Dictionary:
+	# Thousands of names and small arrays from JSON take several times the memory of these.
+	var result: Dictionary = {}
+	for filename: String in index:
+		result[_tile_of(filename)] = PackedInt32Array(index[filename]) if numbers else index[filename]
+	return result
 
 func _filename(tile: Vector2i) -> String:
 	return "%d_%d.json" % [tile.x,tile.y]
 
 func _exists(tile: Vector2i) -> bool:
-	return _available.has(_filename(tile)) or (terrain.available() and bounds_m.intersects(Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size)))
+	return _available.has(tile) or (terrain.available() and bounds_m.intersects(Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size)))
 
-func _build_next() -> void:
-	var tile: Vector2i = _queue.pop_front()
-	var node := _build_chunk(tile)
-	if node != null:
-		_loaded[tile] = node
+func busy() -> bool:
+	return _job_id >= 0 or _raising != null or _trimming != null or _unsettled or not _queue.is_empty()
 
-func _finish(tile: Vector2i) -> void:
-	var chunk: Node3D = _unfinished[tile][0]
-	var streets: StreetMesher = _unfinished[tile][1]
-	_unfinished.erase(tile)
-	var buildings: Variant = _tile_data.get(tile,{}).get("buildings")
-	_add_buildings(chunk,_clear_buildings(_filename(tile),buildings) if buildings is Array else [])
-	streets.add_heaps(is_open)
-	_dumps[tile] = streets.dumps
-	if not streets.heap.empty():
-		var mesh := ArrayMesh.new()
-		streets.heap.commit(mesh,_heap)
-		var pile := MeshInstance3D.new()
-		pile.name = "RubbishHeaps"
-		pile.mesh = mesh
-		chunk.add_child(pile)
-	_walkways[tile] = streets.walkways(func(point: Vector2): return is_open(point,0.32))
+func _build_all() -> void:
+	# First arrival or a jump across town: every tile at once, on all cores.
+	var jobs: Array[TileJob] = []
+	for tile in _queue:
+		var job := TileJob.new()
+		job.tile = tile
+		jobs.append(job)
+		for near in _neighbourhood(tile):
+			_load_data(near)
+	_queue.clear()
+	if jobs.is_empty():
+		return
+	for tile: Vector2i in _ring:
+		_network.miter(tile)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int): _work_out(jobs[i]),jobs.size(),-1,true))
+	for job in jobs:
+		_solids[job.tile] = job.solids
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int): _walk_out(jobs[i]),jobs.size(),-1,true))
+	for job in jobs:
+		_lay_streets(job)
+		if job.chunk != null:
+			_raising = job
+			_raise_buildings()
+			_trim_buildings()
+
+func _work_out(job: TileJob) -> void:
+	# Runs on a worker thread: reads shared state, writes only to the job.
+	var parsed: Variant = _read_tile(job.tile) if _exists(job.tile) else null
+	job.data = parsed if parsed is Dictionary else {}
+	job.solids = SolidIndex.new()
+	if not job.data.get("roads") is Array:
+		return
+	_apply_decks(job.tile,job.data["roads"])
+	_list_roads(job)
+	_mesh_streets(job)
+	var buildings: Variant = job.data.get("buildings")
+	_mesh_buildings(job,_clear_buildings(job.tile,buildings) if buildings is Array else [])
+	job.data.erase("buildings")
+	job.data.erase("roads")
+
+func _walk_out(job: TileJob) -> void:
+	if job.streets == null:
+		return
+	job.streets.add_heaps(func(point: Vector2,margin: float): return is_open(point,margin,job))
+	job.walkways = job.streets.walkways(func(point: Vector2): return is_open(point,0.32,job))
 
 func _process(_delta: float) -> void:
-	if not _unfinished.is_empty():
-		_finish(_unfinished.keys()[0])
-		if _queue.is_empty() and _unfinished.is_empty() and _scenery != null:
+	# At most one of these per frame, so none of them is felt as a stutter.
+	_worked = Engine.get_process_frames()
+	if _raising != null:
+		_raise_buildings()
+	elif _trimming != null:
+		_trim_buildings()
+	elif _job_id >= 0:
+		if WorkerThreadPool.is_task_completed(_job_id):
+			_collect_job()
+		else:
+			_worked = -1
+	elif _waiting_center.is_finite():
+		update_center(_waiting_center,true)
+	elif not _queue.is_empty():
+		_start_job(_queue[0])
+	elif _unsettled:
+		_unsettled = false
+		if _scenery != null:
 			_scenery.stale = true
 		tiles_changed.emit()
+	elif not _stages.is_empty():
+		(_stages.pop_front() as Callable).call()
+	else:
+		_worked = -1
+
+func _collect_job() -> void:
+	WorkerThreadPool.wait_for_task_completion(_job_id)
+	_job_id = -1
+	var job := _job
+	_job = null
+	if not job.missing.is_empty():
+		for i in job.missing.size():
+			_index_roads(job.missing[i],job.read[i])
 		return
-	if _queue.is_empty():
+	_solids[job.tile] = job.solids
+	_lay_streets(job)
+	_raising = job if job.chunk != null else null
+	_queue.erase(job.tile)
+	_unsettled = true
+
+func _start_job(tile: Vector2i) -> void:
+	_job = TileJob.new()
+	_job.tile = tile
+	for near in _neighbourhood(tile):
+		if not _ring.has(near) and _exists(near):
+			_job.missing.append(near)
+	var job := _job
+	if not job.missing.is_empty():
+		_job_id = WorkerThreadPool.add_task(func():
+			for near in job.missing:
+				job.read.append(_read_roads(near)))
 		return
-	# Parse at most one missing neighbour per frame, then build; both are tens of milliseconds on a phone.
-	for near in _neighbourhood(_queue[0]):
-		if not _tile_data.has(near) and _exists(near):
-			_load_data(near)
-			return
-	_build_next()
-	tiles_changed.emit()
+	_job_id = WorkerThreadPool.add_task(func():
+		for near in _neighbourhood(tile):
+			_network.miter(near)
+		_work_out(job)
+		_walk_out(job))
 
 func _neighbourhood(tile: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -304,21 +424,31 @@ func _neighbourhood(tile: Vector2i) -> Array[Vector2i]:
 	return result
 
 func _load_data(tile: Vector2i) -> void:
-	if _tile_data.has(tile) or not _exists(tile):
-		return
-	var data: Variant = _read_tile(_filename(tile))
-	_tile_data[tile] = data if data is Dictionary else {}
-	var items: Variant = _tile_data[tile].get("roads")
-	if items is Array:
-		# One continuous profile per flyover; see tools/build_deck_heights.py.
-		var heights: Dictionary = _deck_heights.get(_filename(tile),{})
-		for index: String in heights:
-			items[int(index)]["deck_offset"] = heights[index]
-	_network.add_tile(tile,items if items is Array else [],Vector2(tile)*chunk_size)
+	if not _ring.has(tile) and _exists(tile):
+		_index_roads(tile,_read_roads(tile))
 
-func refresh_scenery(center: Vector2) -> void:
+func _read_roads(tile: Vector2i) -> Array:
+	var data: Variant = _read_tile(tile)
+	if not data is Dictionary or not data.get("roads") is Array:
+		return []
+	_apply_decks(tile,data["roads"])
+	return data["roads"]
+
+func _apply_decks(tile: Vector2i, items: Array) -> void:
+	# One continuous profile per flyover; see tools/build_deck_heights.py.
+	var heights: Dictionary = _deck_heights.get(tile,{})
+	for index: String in heights:
+		items[int(index)]["deck_offset"] = heights[index]
+
+func _index_roads(tile: Vector2i, items: Array) -> void:
+	_ring[tile] = true
+	_network.add_tile(tile,items,Vector2(tile)*chunk_size)
+
+func refresh_scenery(center: Vector2, spread: bool = false) -> void:
 	_city_details.driver_position = center
 	if _scenery == null or (not _scenery.stale and _scenery._center.distance_to(center) < 65.0):
+		return
+	if spread and (busy() or not _stages.is_empty() or _worked == Engine.get_process_frames()):
 		return
 	var footprints: Array = []
 	for values: Array in _footprints.values():
@@ -329,22 +459,36 @@ func refresh_scenery(center: Vector2) -> void:
 	for road in active_roads():
 		if Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<210:
 			roads.append(road)
-	_scenery.refresh(center,roads,footprints,terrain,bounds_m,active_islands())
-	_scenery.place_skips(center,gather("_dumps"),terrain)
+	var steps: Array[Callable] = [
+		func():
+			_scenery.begin(center,roads,footprints,terrain,bounds_m,active_islands()),
+		func():
+			_scenery.plant(center,roads,footprints,terrain,bounds_m)
+			_scenery.place_skips(center,gather("_dumps"),terrain)]
 	if _city_mode:
-		var poi: Array = []
-		for points in _pois.values():
-			poi.append_array(points)
-		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
-		controls.refresh(center,roads,footprints,terrain,_scenery)
-		_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts()+_loose_posts())
+		steps.append(func():
+			var poi: Array = []
+			for points in _pois.values():
+				poi.append_array(points)
+			_city_details.refresh(center,roads,footprints,poi,terrain,_scenery,spread))
+		steps.append(func():
+			controls.refresh(center,roads,footprints,terrain,_scenery)
+			_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts()+_loose_posts()))
+	if spread:
+		# One step per frame; together they would be a visible stutter.
+		_stages = steps
+		(_stages.pop_front() as Callable).call()
+		return
+	_stages.clear()
+	for step in steps:
+		step.call()
 
 func loaded_count() -> int:
 	return _loaded.size()
 
-func _read_tile(filename: String) -> Variant:
-	if _packed_index.has(filename):
-		var entry: Array = _packed_index[filename]
+func _read_tile(tile: Vector2i) -> Variant:
+	if _packed_index.has(tile):
+		var entry: PackedInt32Array = _packed_index[tile]
 		if entry.size() != 4 or int(entry[2]) <= 0 or int(entry[3]) > 8_000_000:
 			return null
 		var file := FileAccess.open(_directory.path_join("tiles_%03d.bin" % int(entry[0])),FileAccess.READ)
@@ -353,13 +497,13 @@ func _read_tile(filename: String) -> Variant:
 		file.seek(int(entry[1]))
 		var bytes := file.get_buffer(int(entry[2])).decompress(int(entry[3]),FileAccess.COMPRESSION_DEFLATE)
 		return JSON.parse_string(bytes.get_string_from_utf8()) if not bytes.is_empty() else null
-	var path := _directory.path_join(filename)
+	var path := _directory.path_join(_filename(tile))
 	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {"roads":[],"buildings":[]}
 
-func _clear_buildings(filename: String, buildings: Array) -> Array:
-	if not _clearance_index.has(filename):
+func _clear_buildings(tile: Vector2i, buildings: Array) -> Array:
+	if not _clearance_index.has(tile):
 		return buildings
-	var entry: Array = _clearance_index[filename]
+	var entry: PackedInt32Array = _clearance_index[tile]
 	var file := FileAccess.open(_directory.path_join("clearance_%03d.bin" % int(entry[0])),FileAccess.READ)
 	if file == null or int(entry[1])+int(entry[2]) > file.get_length():
 		return buildings
@@ -380,22 +524,13 @@ func _clear_buildings(filename: String, buildings: Array) -> Array:
 			result.append(part)
 	return result
 
-func _build_chunk(tile: Vector2i) -> Node3D:
-	for near in _neighbourhood(tile):
-		_load_data(near)
-	var data: Dictionary = _tile_data.get(tile,{})
-	if not data.get("roads") is Array:
-		return null
-	var tile_origin := Vector2(tile)*chunk_size
-	_bridges[tile] = []
-	_road_cache[tile] = []
-	_pois[tile] = []
-	_rails[tile] = []
-	for item in data.get("pois",[]):
+func _list_roads(job: TileJob) -> void:
+	var tile_origin := Vector2(job.tile)*chunk_size
+	for item in job.data.get("pois",[]):
 		if item.get("p") is Array and item["p"].size() == 2:
-			_pois[tile].append({"id":item["id"],"p":Vector2(float(item["p"][0]),float(item["p"][1]))+tile_origin,
+			job.pois.append({"id":item["id"],"p":Vector2(float(item["p"][0]),float(item["p"][1]))+tile_origin,
 				"kind":item["kind"],"name":item["name"],"bn":item.get("bn","")})
-	for road in data["roads"]:
+	for road in job.data["roads"]:
 		if not road is Dictionary or not road.get("a") is Array or not road.get("b") is Array:
 			continue
 		if road["a"].size() != 2 or road["b"].size() != 2:
@@ -405,14 +540,25 @@ func _build_chunk(tile: Vector2i) -> Node3D:
 		if not a.is_finite() or not b.is_finite() or a.distance_to(b) < 0.001:
 			continue
 		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
-		_road_cache[tile].append({"a":a+tile_origin,"b":b+tile_origin,
-			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
-			"class":String(road.get("class","residential")),"bridge":bool(road.get("bridge",false)),
-			"name":String(road.get("name",""))})
-		var offset: Array = road.get("deck_offset",[0.0,0.0])
 		var bridge: bool = bool(road.get("bridge",false))
+		job.roads.append({"a":a+tile_origin,"b":b+tile_origin,
+			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
+			"class":String(road.get("class","residential")),"bridge":bridge,
+			"name":String(road.get("name",""))})
 		if bridge:
-			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
+			job.bridges.append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":road.get("deck_offset",[0.0,0.0])})
+
+func _lay_streets(job: TileJob) -> void:
+	var tile := job.tile
+	var data := job.data
+	if job.streets == null:
+		_solids.erase(tile)
+		return
+	var tile_origin := Vector2(tile)*chunk_size
+	_bridges[tile] = job.bridges
+	_road_cache[tile] = job.roads
+	_pois[tile] = job.pois
+	_rails[tile] = []
 	var chunk := Node3D.new()
 	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
 	if terrain.available():
@@ -434,17 +580,17 @@ func _build_chunk(tile: Vector2i) -> Node3D:
 				water.material_override = _water_material
 				water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				chunk.add_child(water)
-	var streets := _add_streets(chunk,tile,tile_origin)
+	_add_streets(chunk,job)
 	if data.get("water") is Array and not data["water"].is_empty():
 		_add_water(chunk,data["water"],tile_origin)
 	if data.get("rails") is Array and not data["rails"].is_empty():
 		_add_railway(chunk,data["rails"],tile_origin,tile)
-	if chunk.get_child_count() == 0 and (not data.get("buildings") is Array or data["buildings"].is_empty()):
+	if chunk.get_child_count() == 0 and job.blocks.footprints.is_empty():
 		chunk.free()
-		return null
+		return
 	add_child(chunk)
-	_unfinished[tile] = [chunk,streets]
-	return chunk
+	job.chunk = chunk
+	_loaded[tile] = chunk
 
 func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
 	var surface := SurfaceTool.new()
@@ -469,18 +615,21 @@ func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk.add_child(mesh)
 
-func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> StreetMesher:
-	for near in _neighbourhood(tile):
-		_network.miter(near)
+func _mesh_streets(job: TileJob) -> void:
+	var tile_origin := Vector2(job.tile)*chunk_size
 	var streets := StreetMesher.new(_network,terrain,tile_origin)
 	for item in controls.mapped:
 		var point := Vector2(float(item["p"][0]),float(item["p"][1]))
 		if point.distance_to(tile_origin+Vector2.ONE*chunk_size*0.5) < chunk_size:
 			streets.signals.append(point)
-	streets.build(tile)
-	_add_piers(streets,tile)
-	_islands[tile] = streets.islands
-	_bumps[tile] = streets.bumps
+	streets.build(job.tile)
+	_add_piers(streets,job.tile)
+	job.streets = streets
+
+func _add_streets(chunk: Node3D, job: TileJob) -> void:
+	var streets := job.streets
+	_islands[job.tile] = streets.islands
+	_bumps[job.tile] = streets.bumps
 	var mesh := ArrayMesh.new()
 	streets.asphalt.commit(mesh,_asphalt,true)
 	streets.paint.commit(mesh,_marking)
@@ -491,14 +640,13 @@ func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> Street
 	streets.deck.commit(mesh,_plain)
 	streets.litter.commit(mesh,_litter)
 	if mesh.get_surface_count() == 0:
-		return streets
+		return
 	var node := MeshInstance3D.new()
 	node.name = "Streets"
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
 	_add_barrier(chunk,"IslandBarrier",streets.barrier)
-	return streets
 
 func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> void:
 	if faces.is_empty():
@@ -513,22 +661,38 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 	body.add_child(collision)
 	chunk.add_child(body)
 
-func _add_buildings(chunk: Node3D, buildings: Array) -> void:
-	var tile_origin := Vector2(chunk.position.x,chunk.position.z)
-	var tile := Vector2i((tile_origin/chunk_size).round())
-	var blocks := BuildingMesher.new(_network,terrain,tile_origin)
+func _mesh_buildings(job: TileJob, buildings: Array) -> void:
+	var blocks := BuildingMesher.new(_network,terrain,Vector2(job.tile)*chunk_size)
 	blocks.detailed = _city_mode
 	for item in buildings:
 		if item is Dictionary and item.get("footprint") is Array:
 			blocks.add(item)
-	_add_plots(tile,blocks)
-	_footprints[tile] = blocks.footprints
-	var solids := SolidIndex.new()
+	_add_plots(job.tile,blocks)
 	for polygon in blocks.footprints+blocks.walls:
-		solids.add(polygon)
-	_solids[tile] = solids
+		job.solids.add(polygon)
+	job.blocks = blocks
+
+func _raise_buildings() -> void:
+	if _raising == null:
+		return
+	var job := _raising
+	_raising = null
+	_trimming = job
+	var tile := job.tile
+	var chunk := job.chunk
+	var blocks := job.blocks
+	_dumps[tile] = job.streets.dumps
+	_walkways[tile] = job.walkways
+	_footprints[tile] = blocks.footprints
 	_stations[tile] = blocks.stations
 	_slim_posts[tile] = blocks.posts
+	if not job.streets.heap.empty():
+		var heaps := ArrayMesh.new()
+		job.streets.heap.commit(heaps,_heap)
+		var pile := MeshInstance3D.new()
+		pile.name = "RubbishHeaps"
+		pile.mesh = heaps
+		chunk.add_child(pile)
 	if blocks.footprints.is_empty() and blocks.stations.is_empty():
 		return
 	var mesh := ArrayMesh.new()
@@ -550,6 +714,13 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	node.name = "Buildings"
 	node.mesh = mesh
 	chunk.add_child(node)
+
+func _trim_buildings() -> void:
+	if _trimming == null:
+		return
+	var chunk := _trimming.chunk
+	var blocks := _trimming.blocks
+	_trimming = null
 	for key: Vector2i in blocks.fine:
 		var pieces: Array = blocks.fine[key]
 		var small := ArrayMesh.new()
@@ -569,9 +740,9 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 
 func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
 	# Illustrative buildings on frontage that OpenStreetMap leaves empty; see tools/build_infill.py.
-	var entry: Variant = _infill.get(_filename(tile))
-	if not entry is Array:
+	if not _infill.has(tile):
 		return
+	var entry: PackedInt32Array = _infill[tile]
 	var file := FileAccess.open(_directory.path_join("infill.bin"),FileAccess.READ)
 	if file == null:
 		return
@@ -582,11 +753,14 @@ func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
 		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
 		blocks.add_plot(center,Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU),data[at+6]*0.25,data[at+7]*0.25,data[at+8],data[at+9])
 
-func is_open(point: Vector2, margin: float) -> bool:
-	# False inside or within margin of any building or boundary wall.
+func is_open(point: Vector2, margin: float, job: TileJob = null) -> bool:
+	# False inside or within margin of any building or boundary wall. A tile still being worked out brings its own.
 	var cell := Vector2i((point/chunk_size).floor())
 	for tile in _neighbourhood(cell):
-		if _solids.has(tile):
+		if job != null and tile == job.tile:
+			if not job.solids.clear(point,margin):
+				return false
+		elif _solids.has(tile):
 			if tile != cell and not Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size).grow(30.0).has_point(point):
 				continue
 			if not _solids[tile].clear(point,margin):

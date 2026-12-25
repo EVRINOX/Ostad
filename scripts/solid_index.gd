@@ -3,6 +3,8 @@ extends RefCounted
 
 # Fast "is this spot inside or against a wall" lookup for one tile of footprints.
 const CELL: float = 12.0
+# Widest margin clear() is asked for.
+const REACH: float = 1.8
 var _cells: Dictionary = {}
 
 func add(polygon: PackedVector2Array) -> void:
@@ -11,15 +13,19 @@ func add(polygon: PackedVector2Array) -> void:
 	for point in polygon:
 		low = low.min(point)
 		high = high.max(point)
-	for x in range(floori((low.x-1.0)/CELL),floori((high.x+1.0)/CELL)+1):
-		for y in range(floori((low.y-1.0)/CELL),floori((high.y+1.0)/CELL)+1):
+	var entry := [Rect2(low,high-low).grow(REACH),polygon]
+	for x in range(floori((low.x-REACH)/CELL),floori((high.x+REACH)/CELL)+1):
+		for y in range(floori((low.y-REACH)/CELL),floori((high.y+REACH)/CELL)+1):
 			var cell := Vector2i(x,y)
 			if not _cells.has(cell):
 				_cells[cell] = []
-			_cells[cell].append(polygon)
+			_cells[cell].append(entry)
 
 func clear(point: Vector2, margin: float) -> bool:
-	for polygon: PackedVector2Array in _cells.get(Vector2i((point/CELL).floor()),[]):
+	for entry: Array in _cells.get(Vector2i((point/CELL).floor()),[]):
+		if not (entry[0] as Rect2).has_point(point):
+			continue
+		var polygon: PackedVector2Array = entry[1]
 		if Geometry2D.is_point_in_polygon(point,polygon):
 			return false
 		if margin > 0.0:

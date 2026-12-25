@@ -11,7 +11,7 @@ The supplied archive `license.txt` files identify all five models as CC BY 4.0 a
 | Bus shelter (kruchu) | 2,752 | 2,752 | 6 |
 | NPC pack (ANTISEMITIC, source username) | 215,344 across 20 | ~2,200 each, 4 retained | 1 each |
 
-The player vehicles have meter-normalized, ground-aligned geometry, forward axis -Z, and catalog collision dimensions. Optimization changed scale/orientation, removed unrelated CNG tree geometry, reduced triangles, atlased opaque CNG colors, tinted CNG glass, and resized embedded textures (typically 512px, 256px normals; 2048px player CNG atlas). Four NPC meshes are posed from the source T-pose. They are static, not skeletal animated; wheels are not independently animated. The supplied bus and truck are not verified replicas of Bangladesh-specific fleets. The shelter is illustrative, not a surveyed structure.
+The player vehicles have meter-normalized, ground-aligned geometry, forward axis -Z, and catalog collision dimensions. Optimization changed scale/orientation, removed unrelated CNG tree geometry, reduced triangles, atlased opaque CNG colors, tinted CNG glass, and resized embedded textures (typically 512px, 256px normals; 2048px player CNG atlas, imported at 1024px). Four NPC meshes are posed from the source T-pose. They are static, not skeletal animated; wheels are not independently animated. The supplied bus and truck are not verified replicas of Bangladesh-specific fleets. The shelter is illustrative, not a surveyed structure.
 
 The project owner requested these assets for now. Laguna, pickup and electric sedan are unavailable; don't recreate those with generated meshes. Legacy saved rentals for retired vehicles close without charging rent; earned virtual fares are preserved.
 
