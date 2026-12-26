@@ -169,3 +169,56 @@ CC BY 4.0 as recorded in the archived GLB, https://creativecommons.org/licenses/
 Allen Institute for AI, Objaverse, ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/
 https://huggingface.co/datasets/allenai/objaverse/blob/main/glbs/000-079/e925b04cdd8e4e51841a20b37bc9c056.glb
 Adapted scale, pivot and material for mobile. Diffuse map reduced to 512 px.
+
+Traffic buses and street scenery from Sketchfab
+Models were scaled and simplified for mobile, with selected textures reduced
+or replaced by vertex colours. The two bus adaptations use OSTAD fleet art,
+local plates, separate wheels and reduced distant geometry. No endorsement
+by the manufacturers, model authors or transport operators is implied.
+
+toyota_local.glb — TOYOTA BUS ALGERIAN by Belmihoub (https://sketchfab.com/belmihoubm1)
+https://sketchfab.com/3d-models/toyota-bus-algerian-0ec53cdeaf364a62b0a800a24fcc9725
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+toyota_rack.glb — TOYOTA BUS ALGERIAN 2 by Belmihoub (https://sketchfab.com/belmihoubm1)
+https://sketchfab.com/3d-models/toyota-bus-algerian-2-879ad7ca90b14b6aadc9ff6c4d176a7e
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+utility_brick.glb — Old Brick Utility Building – Low Poly by navago (https://sketchfab.com/navago)
+https://sketchfab.com/3d-models/old-brick-utility-building-low-poly-0115aadf36ad48aa8566398ca74dc2a9
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+terrace_shop.glb — Stone Atelier — Two-Storey Shop with Terrace by uliana (https://sketchfab.com/uliana-)
+https://sketchfab.com/3d-models/stone-atelier-two-storey-shop-with-terrace-1c17febb34cd4953baf8580a0f842b45
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+vacant_block.glb — Abadoned Building | Lowpoly by Frid.blend (https://sketchfab.com/Fridqeir)
+https://sketchfab.com/3d-models/abadoned-building-lowpoly-3b2e12886d00454e8d93e9a4d9419194
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+courtyard_house.glb — Courtyard House - Stone and Steel by uliana (https://sketchfab.com/uliana-)
+https://sketchfab.com/3d-models/courtyard-house-stone-and-steel-a75eb42d6e774087bb6c938302c7b1b2
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+banyan.glb — Big banyan tree 3d model free by iGauravRajput (https://sketchfab.com/iGauravRajput)
+https://sketchfab.com/3d-models/big-banyan-tree-3d-model-free-730023dc312a45668e0734bf6c66c265
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+water_drum.glb — Indian 200L Plastic Water Drum by speeddroners (https://sketchfab.com/speeddroners)
+https://sketchfab.com/3d-models/indian-200l-plastic-water-drum-1dcc9bd0f44f4e1892c5531ad03ae0d2
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+street_bin.glb — Trash Bin DRV by romullus (https://sketchfab.com/romullus)
+https://sketchfab.com/3d-models/trash-bin-drv-493bb192be42437382cf553632505a1e
+CC Attribution-ShareAlike http://creativecommons.org/licenses/by-sa/4.0/
+Adapted from Green 100L Trash Can by 3dlakour under CC BY via romullus.
+https://sketchfab.com/models/828e62a66e4f4112a363c3d3f0a1c43f
+The original was identified as AI-generated. Branding and textures removed.
+The adapted street_bin.glb is also licensed CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+steel_barrel.glb — Barrel 02 by Console Art Cybernetic (https://sketchfab.com/cacybernetic)
+https://sketchfab.com/3d-models/barrel-02-d6747f23d63e4b938d49845844c22a78
+Free Standard https://sketchfab.com/licenses
+For use in the game only. Do not redistribute the standalone asset.
+

@@ -39,6 +39,9 @@ var _crowns: Array[MultiMesh] = []
 var _far_crowns: Array[MultiMesh] = []
 const FULL_CROWN: float = 62.0
 var tree_spots: Array[Vector3] = []
+const BANYAN := preload("res://assets/scenery/banyan.glb")
+var _banyans: Array[Node3D] = []
+var _banyan_count := 0
 var _pools: MultiMesh
 var _twins: MultiMesh
 var _halos: MultiMesh
@@ -284,7 +287,13 @@ func _batch(mesh: Mesh, count: int, tint: Color, colors: bool, custom: Material 
 	add_child(node)
 	return instances
 
+func _clear_banyans() -> void:
+	for tree in _banyans:
+		tree.hide()
+	_banyan_count = 0
+
 func reset() -> void:
+	_clear_banyans()
 	if _shelter != null:
 		_shelter.hide()
 	_center = Vector2(INF,INF)
@@ -400,7 +409,8 @@ func _spaced(point: Vector2, gap: float) -> bool:
 	for dx in [-1,0,1]:
 		for dy in [-1,0,1]:
 			for other: Vector3 in _taken.get(cell+Vector2i(dx,dy),[]):
-				if Vector2(other.x,other.y).distance_to(point) < minf(gap,other.z):
+				var spacing := maxf(gap,other.z) if gap >= 8.0 or other.z >= 8.0 else minf(gap,other.z)
+				if Vector2(other.x,other.y).distance_to(point) < spacing:
 					return false
 	return true
 
@@ -434,6 +444,7 @@ func _yards(center: Vector2, terrain: TerrainGrid, bounds: Rect2) -> Array[Dicti
 func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
 	# 0 islands, 1 roadsides, 2 yards.
 	if step == 0:
+		_clear_banyans()
 		_trees_set = 0
 		_bushes_set = 0
 		_near_set = [0,0,0,0]
@@ -467,6 +478,11 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 			if step == 2 and code%3 == 0 and _clear(point,roads,buildings,2.6):
 				_plant_bush(base,scheme,code)
 			continue
+		# A spreading crown fits an open yard, never a median or narrow pavement.
+		if step == 2 and _banyan_count < (1 if low_graphics else 3) and code%5 == 0 and _spaced(point,8.0) and _banyan_fits(point,terrain):
+			_take(point,8.0)
+			_plant_banyan(base,code)
+			continue
 		_take(point,gap)
 		_plant_tree(step,base,scheme,code,float(data["dist"]))
 	if step == 2:
@@ -482,6 +498,31 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 		_crowns[shape].visible_instance_count = _near_set[shape]
 		_far_crowns[shape].visible_instance_count = _far_set[shape]
 	_bushes.visible_instance_count = _bushes_set
+
+func _banyan_fits(point: Vector2, terrain: TerrainGrid) -> bool:
+	var level := terrain.height_at(point)
+	for i in 10:
+		var rim := point+Vector2.from_angle(i*TAU/10.0)*4.0
+		if terrain.is_water(rim) or absf(terrain.height_at(rim)-level) > 0.45 or not world.is_open(rim,1.7):
+			return false
+		for road: RoadNetwork.Road in world.network().near(rim):
+			if Geometry2D.get_closest_point_to_segment(rim,road.a,road.b).distance_to(rim) < road.half+1.0:
+				return false
+	return true
+
+func _plant_banyan(base: Vector3, code: int) -> void:
+	if _banyan_count == _banyans.size():
+		var model := BANYAN.instantiate() as Node3D
+		add_child(model)
+		_banyans.append(model)
+	var tree := _banyans[_banyan_count]
+	tree.position = base
+	tree.rotation.y = float(code%628)*0.01
+	tree.show()
+	_banyan_count += 1
+	tree_spots.append(base)
+	_place_solid(_trees_set,base)
+	_trees_set += 1
 
 func _plant_bush(base: Vector3, scheme: Dictionary, code: int) -> void:
 	if _bushes_set >= MAX_BUSHES:

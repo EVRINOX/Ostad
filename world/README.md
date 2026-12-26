@@ -102,3 +102,21 @@ Rusty Old Tropical Shop mesh. Only illustrative plots with a clear 6 by
 6.25 m envelope and low terrain variation qualify. Mapped buildings and
 named businesses are unchanged. This mesh replaces the corresponding
 extrusion and has its own solid outline. It is separate from vendor carts.
+
+### Street frontage and traffic models
+
+The two Sketchfab Toyota buses replace the local and longer-distance AI
+bus visuals only. Their wheel nodes use WheelRig and their second UV set
+selects the existing fleet, glass, lamp and plate shader channels. Each
+has a reduced static mesh for distance. Keep double_decker.glb for the
+player. VehicleCatalog, the rental CNG and the Tatra are independent.
+The legacy vehicle generator does not rebuild the Toyota adaptations.
+
+The Dhaka infill overlay can replace up to two additional buildings per
+250 m tile. Utility buildings and terrace shops can have a drum, barrel
+or bin in their reserved frontage. Rear lots can contain a courtyard
+house or vacant block. Plot dimensions, slope and water checks constrain
+placement. Open yards reuse up to three banyans, one on low graphics.
+These are illustrative sites. Artist, adaptation and licence details
+are in assets/ATTRIBUTION.txt. Keep the Free Standard barrel in the
+private game project. No device performance or import results recorded.

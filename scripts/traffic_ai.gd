@@ -9,12 +9,12 @@ const DESPAWN_DISTANCE: float = 180.0
 const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
 	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.78,1.46,4.45),"hatchback":Vector3(1.76,1.53,4.0),"suv":Vector3(1.88,1.76,4.72),"pickup":Vector3(1.86,1.71,5.1),"microbus":Vector3(1.75,1.92,4.75),
-	"city_bus":Vector3(2.3,2.98,9.2),"bus":Vector3(2.36,3.75,8.7),"truck":Vector3(2.3,2.75,7.4),"ambulance":Vector3(1.75,2.05,4.75)}
-# Everything but the CNG comes from tools/build_vehicles.py.
+	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.3,2.75,7.4),"ambulance":Vector3(1.75,2.05,4.75)}
+# The two Toyota bodies are traffic only. Player models live in VehicleCatalog.
 const MODELS := {
 	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/sedan.glb"),"hatchback":preload("res://assets/traffic/hatchback.glb"),
-	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"microbus":preload("res://assets/traffic/microbus.glb"),"city_bus":preload("res://assets/traffic/city_bus.glb"),
-	"bus":preload("res://assets/traffic/double_decker.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
+	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"microbus":preload("res://assets/traffic/microbus.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
+	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
 const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
@@ -23,7 +23,7 @@ const LAMPS := {
 	"sedan":[Vector3(0.60,0.67,2.10),Vector3(0.62,0.86,2.16)],"hatchback":[Vector3(0.60,0.71,1.90),Vector3(0.66,0.99,1.90)],
 	"suv":[Vector3(0.68,0.90,2.24),Vector3(0.78,1.10,2.24)],"pickup":[Vector3(0.68,0.87,2.48),Vector3(0.80,0.90,2.48)],
 	"microbus":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],"ambulance":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],
-	"city_bus":[Vector3(0.78,0.95,4.62),Vector3(0.94,0.92,4.66)],"bus":[Vector3(0.80,0.95,4.38),Vector3(0.96,0.92,4.42)],"truck":[Vector3(0.83,0.99,3.70),Vector3(0.90,0.74,3.70)]}
+	"city_bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"truck":[Vector3(0.83,0.99,3.70),Vector3(0.90,0.74,3.70)]}
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
 const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",4,6.0],["ambulance",1,4.9]]
@@ -32,7 +32,7 @@ const MAX_TRUCKS: int = 3
 const DRIVE := {
 	"rickshaw":[1.45,1.9,3.6,0.42,0.8,2.2],"motorbike":[1.3,2.2,4.0,1.42,3.0,5.4],"cng":[1.9,2.5,4.4,1.06,1.9,4.4],
 	"sedan":[2.6,4.3,5.8,1.28,2.5,5.0],"hatchback":[2.4,4.1,5.6,1.28,2.5,5.0],"suv":[2.76,4.6,6.0,1.28,2.4,5.0],"pickup":[3.0,4.8,6.2,1.2,2.2,4.7],"microbus":[2.7,4.7,6.0,1.18,2.1,4.7],
-	"city_bus":[4.8,7.0,9.0,1.02,1.3,3.8],"bus":[4.55,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0]}
+	"city_bus":[5.02,7.0,9.0,1.02,1.3,3.8],"bus":[5.02,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0]}
 const PLAN: float = 42.0
 const LATERAL_GRIP: float = 2.7
 const CAR_PAINT: Array[Color] = [Color("#e8e8e4"),Color("#dfe1e0"),Color("#c3c6c6"),Color("#8d9292"),Color("#33373a"),Color("#26292c"),Color("#7c1f24"),Color("#2f4058"),Color("#d9d2bf"),Color("#5b6459"),Color("#e4e4df"),Color("#a9adae")]

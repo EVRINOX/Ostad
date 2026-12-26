@@ -788,6 +788,13 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 # Scene instances are created on the main thread. Workers reserve the same outlines
 # for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
 const CITY_MODELS := {
+	"utility_brick": preload("res://assets/scenery/utility_brick.glb"),
+	"vacant_block": preload("res://assets/scenery/vacant_block.glb"),
+	"terrace_shop": preload("res://assets/scenery/terrace_shop.glb"),
+	"courtyard_house": preload("res://assets/scenery/courtyard_house.glb"),
+	"water_drum": preload("res://assets/scenery/water_drum.glb"),
+	"steel_barrel": preload("res://assets/scenery/steel_barrel.glb"),
+	"street_bin": preload("res://assets/scenery/street_bin.glb"),
 	"tea_shop": preload("res://assets/scenery/tea_shop.glb"),
 	"24448328": preload("res://assets/scenery/jatiya_sangsad.glb"),
 	"941979151": preload("res://assets/scenery/shaheed_minar.glb"),
@@ -848,15 +855,16 @@ func _landmark(job: TileJob, item: Dictionary) -> bool:
 	_place_model(job,key,center,PI-axis.angle() if mosque else -axis.angle(),ring,13.0 if mosque else 43.0,true)
 	return true
 
-func _place_model(job: TileJob, key: String, center: Vector2, yaw: float, ring: PackedVector2Array, height: float, foundation: bool) -> void:
+func _place_model(job: TileJob, key: String, center: Vector2, yaw: float, ring: PackedVector2Array, height: float, foundation: bool, model_scale: float = 1.0) -> void:
 	var level := terrain.height_at(center)
 	if foundation:
 		for point in ring:
 			level = maxf(level,terrain.height_at(point))
 	var local := center-job.blocks.origin
-	job.models.append({"key":key,"position":Vector3(local.x,level,local.y),"yaw":yaw})
+	job.models.append({"key":key,"position":Vector3(local.x,level,local.y),"yaw":yaw,"scale":model_scale})
 	job.blocks.reserve_model(ring,level,height,foundation)
-	if not foundation or key == "monument":
+	# Earlier reservations are indexed together after infill is complete.
+	if key in ["monument","cart","auto","rickshaw"]:
 		job.solids.add(ring)
 
 func _street_models(job: TileJob) -> void:
@@ -924,8 +932,9 @@ func _attach_models(job: TileJob) -> void:
 		var scene: PackedScene = CITY_MODELS[entry.key]
 		var model := scene.instantiate() as Node3D
 		model.position = entry.position
+		model.scale = Vector3.ONE*float(entry.get("scale",1.0))
 		model.rotation.y = entry.yaw
-		if entry.key in ["rickshaw","cart","monument","auto"]:
+		if entry.key in ["rickshaw","cart","monument","auto","water_drum","street_bin","steel_barrel"]:
 			for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 				mesh.visibility_range_end = 135.0 if entry.key == "monument" else 72.0
 				mesh.visibility_range_end_margin = 6.0
@@ -1042,6 +1051,7 @@ func _add_plots(job: TileJob) -> void:
 	file.seek(int(entry[0]))
 	var data := file.get_buffer(int(entry[1])*10)
 	var shop_placed := false
+	var replacements := {}
 	for i in data.size()/10:
 		var at := i*10
 		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
@@ -1054,7 +1064,62 @@ func _add_plots(job: TileJob) -> void:
 			if _tea_shop(job,site,facing):
 				shop_placed = true
 				continue
+		if replacements.size() < 2 and data[at+8] <= 1 and data[at+9] <= 2:
+			var code := absi(hash(Vector2i((center*10.0).round())))
+			var key := _infill_style(data[at+8] == 1,data[at+9],code)
+			if not key.is_empty() and not replacements.has(key) and _plot_model(job,key,center,facing,width,depth,code):
+				replacements[key] = true
+				continue
 		blocks.add_plot(center,facing,width,depth,data[at+8],data[at+9])
+
+# These are decorative infill plots only. Dimensions include the model's eaves and
+# the setback for a prop. No mapped business or civic site changes identity.
+const PLOT_MODELS := {
+	"utility_brick": Vector3(7.45,3.24,5.64),
+	"terrace_shop": Vector3(12.28,6.51,10.5),
+	"courtyard_house": Vector3(12.35,7.06,12.35),
+	"vacant_block": Vector3(8.7,5.65,8.7)
+}
+
+func _infill_style(frontage: bool, floors: int, code: int) -> String:
+	if floors == 1:
+		return "utility_brick" if code%3 == 0 else ""
+	if floors != 2:
+		return ""
+	if frontage:
+		return "terrace_shop" if code%4 == 0 else ""
+	return "vacant_block" if code%7 == 0 else "courtyard_house"
+
+func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int) -> bool:
+	var size: Vector3 = PLOT_MODELS[key]
+	var prop := ""
+	if key == "utility_brick":
+		prop = "water_drum" if code%2 == 0 else "steel_barrel"
+	elif key == "terrace_shop":
+		prop = "street_bin"
+	var apron := 0.15 if prop.is_empty() else 1.05
+	if width < size.x or depth < size.z+apron:
+		return false
+	var site := center+facing*((depth-size.z)*0.5-apron)
+	var across := facing.orthogonal()*size.x*0.5
+	var front := facing*size.z*0.5
+	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
+	var level := terrain.height_at(site)
+	if terrain.is_water(site):
+		return false
+	for corner in ring:
+		if terrain.is_water(corner) or absf(terrain.height_at(corner)-level) > 0.20:
+			return false
+	var yaw := atan2(facing.x,facing.y)
+	_place_model(job,key,site,yaw,ring,size.y,true,0.88)
+	if not prop.is_empty():
+		var foot := site+front+facing*0.51+across*(0.76 if code%2 == 0 else -0.76)
+		if not terrain.is_water(foot) and absf(terrain.height_at(foot)-level) < 0.15:
+			var side := facing.orthogonal()*0.31
+			var end := facing*0.34
+			var outline := PackedVector2Array([foot-side-end,foot+side-end,foot+side+end,foot-side+end])
+			_place_model(job,prop,foot,yaw,outline,1.0,false)
+	return true
 
 func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> bool:
 	var across := facing.orthogonal()*2.93
