@@ -177,12 +177,11 @@ def add(extra, data, cells, side, lift, facing):
             extra[n].append(np.stack([places[k][n] for k in order]))
 
 
-def cargo_body(data):
+def cargo_body(data, front=-1.62, back=3.86, floor=1.13, top=2.36, half=1.19):
     """A Dhaka goods truck: timber sides on a steel frame, tailboard and cab guard, painted by hand."""
     boxes = []
     def box(low, high, tone, code):
         boxes.append((np.array(low, float), np.array(high, float), tone, code))
-    front, back, floor, top, half = -1.62, 3.86, 1.13, 2.36, 1.19
     wood, frame, iron = (146, 104, 66), (190, 40, 34), (66, 68, 70)
     box((-half, floor - .13, front), (half, floor, back), (84, 62, 42), 1)
     for x in (-0.42, 0.42):

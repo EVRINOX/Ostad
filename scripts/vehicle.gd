@@ -53,6 +53,8 @@ var _turn_box := BoxShape3D.new()
 var distance_m: float = 0.0
 var ground_height: Callable
 var drive_allowed: Callable
+# (corners, move) -> correction that keeps the body off raised footpaths.
+var kerb_shift: Callable
 var vehicle_id: String = "cng"
 const ROOT_HEIGHT: float = 0.87
 
@@ -129,6 +131,17 @@ func _physics_process(delta: float) -> void:
 	if drive_allowed.is_valid() and not bool(drive_allowed.call(xz)):
 		global_position = previous
 		reset_drive()
+	var scraped: bool = false
+	if kerb_shift.is_valid():
+		var body := body_size()
+		var ahead := Vector2(-global_basis.z.x,-global_basis.z.z).normalized()*body.z*0.5
+		var beside := Vector2(global_basis.x.x,global_basis.x.z).normalized()*body.x*0.5
+		xz = Vector2(global_position.x,global_position.z)
+		var shift: Vector2 = kerb_shift.call(PackedVector2Array([xz+ahead-beside,xz+ahead+beside,xz-ahead+beside,xz-ahead-beside]),xz-Vector2(previous.x,previous.z))
+		if shift.length_squared() > 0.000001:
+			# Tyres against the kerb: slide along it.
+			global_position += Vector3(shift.x,0,shift.y).limit_length(0.5)
+			scraped = true
 	if ground_height.is_valid():
 		xz = Vector2(global_position.x,global_position.z)
 		var ground: float = float(ground_height.call(xz))
@@ -143,7 +156,7 @@ func _physics_process(delta: float) -> void:
 		_ride_bumps(xz,delta)
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
-	if is_on_wall():
+	if is_on_wall() or scraped:
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
 	_rolled = fposmod(_rolled+traveled*signf(speed_mps),1000.0)
 	if _wheels != null:

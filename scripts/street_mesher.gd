@@ -132,6 +132,36 @@ func build(tile: Vector2i) -> void:
 					_paths[key].append(piece)
 				run = -1.0
 
+const KERB_CELL: float = 16.0
+
+func kerbs() -> Dictionary:
+	# Raised footpaths of this tile by map cell: [kerb start, direction, length, outward normal].
+	var cells: Dictionary = {}
+	for key: Array in _paths:
+		var road: RoadNetwork.Road = key[0]
+		var side: float = key[1]
+		if road.bridge:
+			continue
+		for span: Vector2 in _paths[key]:
+			# The ends slope down to the side road and can be driven over.
+			var from := span.x+(0.0 if _carries_on(road,span,true) else 1.0)
+			var to := span.y-(0.0 if _carries_on(road,span,false) else 1.0)
+			if to-from < 0.8:
+				continue
+			var a := road.at(from,road.half*side)
+			var b := road.at(to,road.half*side)
+			var along := (b-a).normalized()
+			var item := [a,along,a.distance_to(b),along.orthogonal()*(1.0 if along.orthogonal().dot(road.dir.orthogonal()*side) > 0.0 else -1.0)]
+			var low := ((a.min(b)-Vector2.ONE*3.0)/KERB_CELL).floor()
+			var high := ((a.max(b)+Vector2.ONE*3.0)/KERB_CELL).floor()
+			for x in range(int(low.x),int(high.x)+1):
+				for y in range(int(low.y),int(high.y)+1):
+					var cell := Vector2i(x,y)
+					if not cells.has(cell):
+						cells[cell] = []
+					cells[cell].append(item)
+	return cells
+
 func walkways(is_clear: Callable) -> Array[Dictionary]:
 	# Continuous strips people can walk: footpaths on main roads, road edges in lanes and alleys.
 	var result: Array[Dictionary] = crossings.duplicate()

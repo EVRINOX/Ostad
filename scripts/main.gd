@@ -192,6 +192,11 @@ func _open_real_region() -> bool:
 	_update_tiles()
 	player.ground_height = func(xz: Vector2): return stream.surface_near(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
 	player.drive_allowed = stream.can_drive_at
+	player.kerb_shift = func(corners: PackedVector2Array, moved: Vector2):
+		# Up on a flyover the footpaths of the street below do not matter.
+		var level := player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(corners[0])
+		return Vector2.ZERO if level > 1.5 else stream.kerb_shift(corners,moved)
+	stream.dropped_kerbs.assign([Vector2(garage.x,garage.z)])
 	player.bump_height = stream.bump_at
 	if traffic == null:
 		traffic = TrafficAI.new()

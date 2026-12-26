@@ -119,6 +119,34 @@ void fragment() {
 		float pick = floor(plate + 0.5);
 		base = texture(plates, (vec2(mod(pick, 2.0), floor(pick * 0.5)) + clamp(UV, 0.01, 0.99)) / vec2(2.0, 8.0)).rgb;
 		rough = 0.5;
+	} else if (kind == 13) {
+		// Rubber, plastic and bare metal on a vehicle's own texture sheet.
+		base = texture(art, UV).rgb;
+		rough = 0.72;
+		shine = 0.25;
+		mirror = 0.015 + 0.12 * edge;
+	} else if (kind == 14 || kind == 15) {
+		// Lamps drawn on the texture sheet: the colour under each point says which bulb lies behind it.
+		base = texture(art, UV).rgb;
+		float amber = smoothstep(1.2, 1.5, base.r / max(base.g, 0.02)) * smoothstep(0.35, 0.5, base.g / max(base.r, 0.02)) * step(base.b, base.g * 0.75);
+		float red = smoothstep(1.7, 2.3, base.r / max(base.g, 0.02)) * (1.0 - amber);
+		float turn = extra > 0.5 ? signals.w : signals.z;
+		glow = vec3(1.0, 0.42, 0.03) * amber * turn * 1.7;
+		if (kind == 14) {
+			glow += vec3(1.0, 0.95, 0.84) * (1.0 - amber) * signals.x * smoothstep(0.25, 0.8, base.g) * 1.3;
+		} else {
+			glow += vec3(1.0, 0.03, 0.015) * red * (signals.x * 0.42 + signals.y * 1.25);
+		}
+		mirror = 0.10 + 0.55 * edge;
+		rough = 0.15;
+	} else if (kind == 16) {
+		// Roof beacon: red and blue take turns, each with a quick double flash.
+		float beat = fract(TIME * 1.1 + extra * 0.5);
+		float flash = step(beat, 0.09) + step(0.16, beat) * step(beat, 0.25);
+		base = tone * 0.8;
+		glow = tone * flash * 3.0;
+		mirror = 0.08 + 0.5 * edge;
+		rough = 0.2;
 	} else if (kind == 11) {
 		// Windows of distant vehicles: no cabin behind them, only the reflection.
 		mirror = 0.20 + 0.7 * edge;

@@ -352,3 +352,45 @@ in assets/traffic. Authors and licences are listed above and are unchanged.
 Changes made for this project: recalculated normals, new surfaces over torn wheel
 arches, lamp and indicator areas marked on the original lenses, window glass moved
 slightly outwards. camry: replacement grille. kamaz: added timber goods body.
+
+Owner-supplied models added in 0.17
+Changes: hidden and interior faces removed, geometry reduced, wheels separated, distance
+meshes, textures combined, lamps, glass and plates remapped (tools/import_fleet.py,
+tools/import_building.py). Standard-licensed assets are for use in the game only.
+
+Dhaka Metropolitan Police Pickup Car by Arif | 3D Assets (https://sketchfab.com/arifxten3d)
+https://sketchfab.com/3d-models/dhaka-metropolitan-police-pickup-car-2f3fcba91e77455b94a63207195dd138
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/police.glb
+
+Hino S'elega by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/hino-selega-b09c4130e2764469b6265477b6eedd69
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/selega.glb
+Original operator markings replaced by an invented coach name.
+
+Hino Dutro by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/hino-dutro-a58fddeea8e44d2baf99fda921a3bdb0
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/dutro.glb
+
+Scania Touring (2026) by geyges (https://sketchfab.com/geyges)
+https://sketchfab.com/3d-models/scania-touring-2026-24153002d63147b08241d5fa0812478d
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/scania.glb
+
+Hino 500 by teenlin3 (https://sketchfab.com/teenlin3)
+https://sketchfab.com/3d-models/hino-500-513eeab8f5d24eee8285590a33ffc2dc
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/hino500.glb
+Timber goods body added for this project.
+
+Xe tải HINO 500 by 3DPLUS.vn (https://sketchfab.com/pattap)
+https://sketchfab.com/3d-models/xe-tai-hino-500-7901c7bfd97d497085fbb51581e61247
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/hinobox.glb
+
+Nii3 by smivit (https://sketchfab.com/smivit)
+https://sketchfab.com/3d-models/nii3-fc532f91749742fd8caaf93b64c0cb55
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/institute.glb

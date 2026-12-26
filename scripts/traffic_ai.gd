@@ -9,12 +9,15 @@ const DESPAWN_DISTANCE: float = 180.0
 const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
 	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.79,1.43,4.66),"hatchback":Vector3(1.66,1.51,3.72),"suv":Vector3(1.84,2.01,4.93),"pickup":Vector3(1.98,2.40,5.10),"microbus":Vector3(1.76,1.98,4.82),
-	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75)}
+	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75),
+	"police":Vector3(1.80,2.05,5.25),"coach":Vector3(2.45,3.38,11.97)}
 # A model key is selected once per traffic vehicle. Route rules still use the class.
 const VARIANTS := {
 	"sedan":["sedan","camry","sonata","prius","azera","accent"],
 	"microbus":["microbus","commuter","quest","voyager"],
-	"city_bus":["city_bus","town_bus","etalon","etalon655"]
+	"city_bus":["city_bus","town_bus","etalon","etalon655"],
+	"truck":["truck","hino500","dutro","hinobox"],
+	"coach":["selega","scania"]
 }
 # Collision dimensions in metres.
 const GEOMETRY := {
@@ -34,7 +37,13 @@ const GEOMETRY := {
 	"etalon655":Vector3(2.25,2.89,8.17),
 	"truck":Vector3(2.47,2.68,7.50),
 	"quest":Vector3(1.87,1.54,4.35),
-	"town_bus":Vector3(2.35,2.78,9.0)
+	"town_bus":Vector3(2.35,2.78,9.0),
+	"police":Vector3(1.80,2.05,5.25),
+	"selega":Vector3(2.45,3.38,11.97),
+	"scania":Vector3(2.40,3.57,13.80),
+	"hino500":Vector3(2.46,2.91,6.92),
+	"dutro":Vector3(1.92,2.84,5.15),
+	"hinobox":Vector3(2.32,3.25,7.99)
 }
 # Front and rear ground contacts measured from the model origin in metres.
 # The truck pivots midway between its two rear axles. Rickshaw includes the frame offset.
@@ -50,9 +59,19 @@ const AXLES := {
 	"motorbike":Vector2(0.66,0.62), "rickshaw":Vector2(0.785,0.665),
 	"city_bus":Vector2(2.945,2.07), "bus":Vector2(2.945,2.07),
 	"town_bus":Vector2(2.40,1.765), "etalon":Vector2(2.73,1.80),
-	"etalon655":Vector2(2.74,1.81)
+	"etalon655":Vector2(2.74,1.81),
+	"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
+	# Midway between the drive axle and the trailing one.
+	"scania":Vector2(4.256,2.939), "hino500":Vector2(2.071,1.799),
+	"dutro":Vector2(1.348,1.177), "hinobox":Vector2(2.813,1.537)
 }
 const MODELS := {
+	"police":preload("res://assets/traffic/police.glb"),
+	"selega":preload("res://assets/traffic/selega.glb"),
+	"scania":preload("res://assets/traffic/scania.glb"),
+	"hino500":preload("res://assets/traffic/hino500.glb"),
+	"dutro":preload("res://assets/traffic/dutro.glb"),
+	"hinobox":preload("res://assets/traffic/hinobox.glb"),
 	"sonata":preload("res://assets/traffic/sonata.glb"),
 	"camry":preload("res://assets/traffic/camry.glb"),
 	"azera":preload("res://assets/traffic/azera.glb"),
@@ -71,6 +90,12 @@ const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
 const LAMPS := {
+	"police":[Vector3(0.620,0.865,2.330),Vector3(0.800,0.930,2.330)],
+	"selega":[Vector3(1.000,0.600,5.900),Vector3(1.080,1.000,5.960)],
+	"scania":[Vector3(0.900,0.780,6.860),Vector3(1.020,1.250,6.900)],
+	"hino500":[Vector3(0.940,0.930,3.380),Vector3(0.850,0.780,3.560)],
+	"dutro":[Vector3(0.758,0.658,2.250),Vector3(0.740,0.540,2.560)],
+	"hinobox":[Vector3(0.840,0.720,3.950),Vector3(0.880,0.560,3.990)],
 	"accent":[Vector3(0.590,0.697,1.918),Vector3(0.643,0.858,1.951)],
 	"sedan":[Vector3(0.626,0.660,2.143),Vector3(0.646,0.885,2.161)],
 	"azera":[Vector3(0.684,0.692,2.261),Vector3(0.647,0.886,2.234)],
@@ -96,6 +121,12 @@ const LAMPS := {
 }
 # Actual outer indicator centres, including the vertical stacks on vans.
 const INDICATORS := {
+	"police":[Vector3(0.760,0.870,2.210),Vector3(0.820,1.080,2.330)],
+	"selega":[Vector3(1.150,0.620,5.780),Vector3(1.130,1.180,5.930)],
+	"scania":[Vector3(1.080,0.800,6.700),Vector3(1.080,1.450,6.880)],
+	"hino500":[Vector3(1.100,1.300,3.120),Vector3(0.980,0.780,3.550)],
+	"dutro":[Vector3(0.880,0.700,2.120),Vector3(0.860,0.540,2.550)],
+	"hinobox":[Vector3(1.000,0.780,3.880),Vector3(1.000,0.560,3.980)],
 	"accent":[Vector3(0.728,0.697,1.870),Vector3(0.781,0.858,1.909)],
 	"sedan":[Vector3(0.764,0.660,2.112),Vector3(0.784,0.885,2.091)],
 	"azera":[Vector3(0.822,0.692,2.227),Vector3(0.785,0.886,2.247)],
@@ -121,17 +152,20 @@ const INDICATORS := {
 }
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
-const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",4,6.0],["ambulance",1,4.9]]
-const MAX_TRUCKS: int = 3
+const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",6,6.0],["ambulance",1,4.9],["police",2,4.9],["coach",3,9.0]]
+# At most this many at once near the player.
+const FEW := {"truck":4,"police":2,"coach":2}
 # Wheelbase, tightest rear-axle radius, corner size, cruising share of the road's speed, pull-away and braking (m/s2).
 const DRIVE := {
 	"rickshaw":[1.45,1.9,3.6,0.42,0.8,2.2],"motorbike":[1.3,2.2,4.0,1.42,3.0,5.4],"cng":[1.9,2.5,4.4,1.06,1.9,4.4],
 	"sedan":[2.6,4.3,5.8,1.28,2.5,5.0],"hatchback":[2.4,4.1,5.6,1.28,2.5,5.0],"suv":[2.76,4.6,6.0,1.28,2.4,5.0],"pickup":[3.0,4.8,6.2,1.2,2.2,4.7],"microbus":[2.7,4.7,6.0,1.18,2.1,4.7],
-	"city_bus":[5.02,7.0,9.0,1.02,1.3,3.8],"bus":[5.02,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0]}
+	"city_bus":[5.02,7.0,9.0,1.02,1.3,3.8],"bus":[5.02,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0],
+	"police":[2.79,4.6,6.0,1.3,2.5,5.0],"coach":[6.4,9.0,11.0,1.0,1.1,3.4]}
 const PLAN: float = 42.0
 const LATERAL_GRIP: float = 2.7
 const CAR_PAINT: Array[Color] = [Color("#e8e8e4"),Color("#dfe1e0"),Color("#c3c6c6"),Color("#8d9292"),Color("#33373a"),Color("#26292c"),Color("#7c1f24"),Color("#2f4058"),Color("#d9d2bf"),Color("#5b6459"),Color("#e4e4df"),Color("#a9adae")]
 const TRUCK_PAINT: Array[Color] = [Color("#d8a11c"),Color("#2c5f9c"),Color("#b8372c"),Color("#3d7a4c")]
+const COACH_PAINT: Array[Color] = [Color("#e4e6e4"),Color("#8f1d22"),Color("#1f4f86"),Color("#e4e6e4"),Color("#2d6b52")]
 const BIKE_PAINT: Array[Color] = [Color("#a81c22"),Color("#1b1c1f"),Color("#1f4c9c"),Color("#24262a"),Color("#7d1016"),Color("#c9ccce")]
 var stream: WorldStream
 var player: DriverVehicle
@@ -404,7 +438,7 @@ func _refill() -> void:
 		var lane := _rng.randi_range(0,lanes(edge)-1)
 		if kind == "rickshaw":
 			lane = 0
-		if kind in ["city_bus","bus","truck","cng"] and _rng.randf() < 0.7:
+		if kind in ["city_bus","bus","truck","cng","coach"] and _rng.randf() < 0.7:
 			lane = 0
 		var side := lane_side(edge,lane)
 		var point: Vector2 = _spot(edge,distance,side)
@@ -442,7 +476,7 @@ func _pick_kind(width: float, busy: bool = false) -> String:
 	for entry: Array in odds:
 		pick -= float(entry[1])
 		if pick <= 0.0:
-			if entry[0] == "truck" and cars.filter(func(car): return car["kind"] == "truck").size() >= MAX_TRUCKS:
+			if FEW.has(entry[0]) and cars.filter(func(car): return car["kind"] == entry[0]).size() >= int(FEW[entry[0]]):
 				return "sedan"
 			return entry[0]
 	return "cng"
@@ -757,7 +791,7 @@ func _plan(car: Dictionary, further: float = 0.0) -> void:
 		legs = legs.slice(keep)
 		here -= keep
 	car["legs"] = legs
-	var line := LanePath.build(legs,DRIVE[car["kind"]][2])
+	var line := LanePath.build(legs,DRIVE[car["kind"]][2],car["size"].x,float(car["rear_reach"])+car["size"].z*0.5)
 	car["line"] = line
 	car["leg"] = here
 	var rear: Vector2 = car["position"]-_heading(car)*float(car["rear_reach"])
@@ -803,7 +837,7 @@ func _warn(car: Dictionary) -> void:
 	car.dip = _clock+0.32
 	if player.audio == null or player.audio._muted or DisplayServer.get_name() == "headless":
 		return
-	var large: bool = car.kind in ["bus","truck","city_bus"]
+	var large: bool = car.kind in ["bus","truck","city_bus","coach"]
 	_toot.global_position = Vector3(car.position.x,player.global_position.y+0.7,car.position.y)
 	_toot.stream = VehicleAudio.HORNS["horn_large" if large else "horn_small"]
 	_toot.pitch_scale = (0.83 if large else 1.09)+float(int(car.uid)%4)*0.025
@@ -1348,6 +1382,12 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	var curve := clampf(2.0*sin(angle)/maxf(1.0,aim.length()),-1.0/float(drive[1]),1.0/float(drive[1]))
 	if absf(angle) > PI*0.5:
 		curve = signf(angle)/float(drive[1])
+	if _tick < int(car.get("clear_until",0)):
+		# The footpath is in the way of the line itself; see _keep_off_footpath.
+		curve = car["clear_curve"]
+		speed = minf(speed,maxf(2.4,speed-float(drive[5])*delta))
+	elif stream != null and (_tick+int(car["uid"]))%3 == 0 and (absf(curve) > 0.025 or absf(float(car["steer"])) > 0.025) and here.distance_squared_to(_player_xz()) < DISTANT*DISTANT:
+		curve = _keep_off_footpath(car,rear,yaw,curve,1.0/float(drive[1]))
 	# Rate-limit the steering angle at the wheels. Long vehicles turn in more slowly.
 	var wheel := atan(float(car["steer"])*wheelbase)
 	var lock_rate := lerpf(1.45,0.95,clampf((wheelbase-2.0)/3.0,0.0,1.0))
@@ -1363,7 +1403,7 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 		for other: float in [float(car["steer"])*0.4,0.0,-signf(float(car["steer"]))*lock*0.35,-signf(float(car["steer"]))*lock*0.8]:
 			var bent := yaw+slow*other*step_time
 			var place := rear+Vector2.from_angle((yaw+bent)*0.5)*slow*step_time+Vector2.from_angle(bent)*rear_reach
-			if _off_road(car,place) or _would_hit(car,place,Vector2.from_angle(bent)):
+			if _off_road(car,place) or _on_footpath(car,place,Vector2.from_angle(bent),stream.kerbs_at(place)) > 0.1 or _would_hit(car,place,Vector2.from_angle(bent)):
 				continue
 			car["steer"] = other
 			speed = slow
@@ -1465,12 +1505,58 @@ func _seen_by_player(car: Dictionary) -> bool:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	return camera != null and camera.is_position_in_frustum(Vector3(at.x,player.position.y+1.0,at.y))
 
+func _on_footpath(car: Dictionary, place: Vector2, forward: Vector2, kerbs: Array) -> float:
+	# How far any corner of the body reaches over a kerb.
+	if kerbs.is_empty() or car["edge"]["bridge"]:
+		return 0.0
+	var ahead: Vector2 = forward*(car["size"].z*0.5-0.15)
+	var beside: Vector2 = forward.orthogonal()*(car["size"].x*0.5-0.05)
+	var worst: float = 0.0
+	for corner: Vector2 in [place+ahead+beside,place+ahead-beside,place-ahead+beside,place-ahead-beside]:
+		worst = maxf(worst,float(WorldStream.over_kerb(corner,kerbs)[0]))
+	return worst
+
+func _keep_off_footpath(car: Dictionary, rear: Vector2, yaw: float, curve: float, lock: float) -> float:
+	# Look a few metres along the arc being steered. If a corner of the body would mount the footpath,
+	# take the closest arc that clears it, as a driver watching the mirrors does.
+	var kerbs := stream.kerbs_at(car["position"])
+	if car["size"].z > 6.5:
+		kerbs = kerbs.duplicate()
+		for kerb: Array in stream.kerbs_at(Vector2(car["position"])+_heading(car)*car["size"].z*0.6):
+			if not kerbs.has(kerb):
+				kerbs.append(kerb)
+	if kerbs.is_empty():
+		return curve
+	if _arc_over_kerb(car,rear,yaw,curve,kerbs) < 0.06:
+		return curve
+	var best := curve
+	var cost := INF
+	for i in 11:
+		var other := lerpf(-lock,lock,i/10.0)
+		var value := _arc_over_kerb(car,rear,yaw,other,kerbs)*6.0+absf(other-curve)/lock
+		if value < cost:
+			cost = value
+			best = other
+	car["clear_curve"] = best
+	car["clear_until"] = _tick+4
+	return best
+
+func _arc_over_kerb(car: Dictionary, rear: Vector2, yaw: float, curve: float, kerbs: Array) -> float:
+	var worst: float = 0.0
+	for far: float in [0.6,1.8,3.4]:
+		var turned := yaw+curve*far
+		var forward := Vector2.from_angle(turned)
+		var place := rear+Vector2.from_angle((yaw+turned)*0.5)*far+forward*float(car["rear_reach"])
+		# What happens first matters most.
+		worst = maxf(worst,_on_footpath(car,place,forward,kerbs)*(1.0 if far < 2.0 else 0.7))
+	return worst
+
 func _off_road(car: Dictionary, place: Vector2) -> bool:
 	# Leaves the carriageway by more than a hand's breadth further than it already has.
 	var edge: Dictionary = car["edge"]
 	var way := (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
 	var side := absf((place-Vector2(edge["a"])).dot(way.orthogonal()))
-	return side > float(edge["width"])*0.5-car["size"].x*0.5+0.1 and side > absf(float(car["side"]))
+	return side > float(edge["width"])*0.5-car["size"].x*0.5-0.03 and side > absf(float(car["side"]))
 
 func _consider_overtaking(car: Dictionary, delta: float) -> void:
 	# Behind something slow, use the other lane when there is one and it is clear.
@@ -1757,7 +1843,7 @@ func _light_up() -> void:
 			_glows.set_instance_color(glow+1,Color(0.8,0.05,0.02))
 			glow += 2
 			continue
-		var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck"] else Color("#e9f1ff")
+		var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck","coach"] else Color("#e9f1ff")
 		if dip:
 			warm *= 2.3
 		var front: Vector3 = LAMPS[lamp_key][0]
@@ -1875,6 +1961,11 @@ func _dress(slot: int, car: Dictionary) -> void:
 		elif model_key in ["microbus","commuter","pickup"] and number%4 != 0:
 			# Local passenger vans and goods carriers are predominantly light coloured.
 			tone = CAR_PAINT[number%3]
+		elif kind == "police" or model_key in ["selega","dutro","hinobox"]:
+			# They wear their own colours.
+			tone = Color.WHITE
+		elif kind == "coach":
+			tone = COACH_PAINT[number%COACH_PAINT.size()]
 		elif kind == "truck":
 			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
 		# Private cars carry white plates, the rest green ones.

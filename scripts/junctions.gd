@@ -10,7 +10,7 @@ const MAX_NODES: int = 16
 const LONG_GREEN: float = 10.0
 const SHORT_GREEN: float = 5.0
 const AMBER: float = 2.0
-const CLEARING: float = 3.5   # longest wait for stragglers before the next approach goes
+const CLEARING: float = 2.0   # longest wait for stragglers before the next approach goes
 const HEAD_START: float = 1.5 # whoever has waited this much longer goes first
 enum {GREEN,CHANGING,RED}
 
@@ -141,27 +141,29 @@ func _set_signals(junction: Junction) -> void:
 	junction.entries.sort_custom(func(p: Dictionary,q: Dictionary): return (Vector2(p["a"])-middle).angle() < (Vector2(q["a"])-middle).angle())
 	var ways: Array[Vector2] = []
 	var busy: Array[Vector2] = []
+	# Two phases at most: along the widest street and across it. Whoever is not driving is then only
+	# waiting for one other green. Paths that cross within a phase still sort themselves out in ask().
+	var axis := Vector2.ZERO
+	var widest: float = -1.0
+	for edge in junction.entries:
+		var value := float(edge["width"])+(20.0 if edge["busy"] else 0.0)
+		if value > widest:
+			widest = value
+			axis = (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
+	var phases: Dictionary = {}
 	for edge in junction.entries:
 		var way := (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
-		var mine: int = -1
-		for i in ways.size():
-			# Opposite approaches share a phase; right turns still wait for a gap in ask().
-			var along := ways[i].dot(way)
-			# A sprawling one, with offset arms or an island, releases one approach at a time.
-			if along > 0.76 or (along < -0.76 and junction.nodes.size() <= 12):
-				mine = i
-		if mine < 0:
-			mine = ways.size()
+		var across := int(absf(way.dot(axis)) < 0.7)
+		if not phases.has(across):
+			phases[across] = ways.size()
 			ways.append(way)
 			junction.greens.append(SHORT_GREEN)
+		var mine: int = phases[across]
 		junction.approach[edge["id"]] = mine
 		if edge["busy"]:
 			junction.greens[mine] = LONG_GREEN if float(edge["width"]) >= 6.0 else junction.greens[mine]
 			if not busy.has(ways[mine]):
 				busy.append(ways[mine])
-	if ways.size() > 2:
-		# With three or more turns to take, short ones keep everybody's wait bearable.
-		junction.greens.fill(SHORT_GREEN)
 	var on_deck: bool = false
 	for edge in junction.entries:
 		on_deck = on_deck or bool(edge["bridge"])

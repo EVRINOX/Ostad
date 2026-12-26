@@ -21,6 +21,7 @@ class TileJob:
 	var blocks: BuildingMesher
 	var solids: SolidIndex
 	var walkways: Array[Dictionary] = []
+	var kerbs: Dictionary = {}
 	var chunk: Node3D
 	var land: SurfaceTool
 	var water: SurfaceTool
@@ -102,6 +103,10 @@ var _waiting_center := Vector2.INF
 var _stages: Array[Callable] = []
 var _solids: Dictionary = {}
 var _walkways: Dictionary = {}
+# Raised footpaths by tile, then by cell; see StreetMesher.kerbs.
+var _kerbs: Dictionary = {}
+# Places where the player may drive across the footpath anyway.
+var dropped_kerbs: Array[Vector2] = []
 var _infill: Dictionary = {}
 # Synthetic frontage lots (decimetres) near dispatch stops underserved by the original yards.
 const EXTRA_YARDS := [
@@ -247,6 +252,7 @@ func open_region(directory: String) -> bool:
 	_queue.clear()
 	_solids.clear()
 	_walkways.clear()
+	_kerbs.clear()
 	_infill.clear()
 	_tea_sites.clear()
 	extra_stations.clear()
@@ -351,7 +357,7 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			_loaded.erase(tile)
 			road_revision += 1
 			station_revision += 1
-			for store: Dictionary in [_bridges,_road_cache,_footprints,_pois,_rails,_islands,_solids,_walkways,_bumps,_dumps,_stations,_slim_posts]:
+			for store: Dictionary in [_bridges,_road_cache,_footprints,_pois,_rails,_islands,_solids,_walkways,_kerbs,_bumps,_dumps,_stations,_slim_posts]:
 				store.erase(tile)
 	for tile: Vector2i in _ring.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
@@ -446,6 +452,7 @@ func _walk_out(job: TileJob) -> void:
 		job.solids.add(fence)
 	job.streets.add_poles(free,job.blocks.footprints)
 	job.streets.add_heaps(free)
+	job.kerbs = job.streets.kerbs()
 	job.walkways = job.streets.walkways(func(point: Vector2): return is_open(point,0.32,job))
 
 func _process(_delta: float) -> void:
@@ -833,6 +840,7 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 # Scene instances are created on the main thread. Workers reserve the same outlines
 # for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
 const CITY_MODELS := {
+	"institute": preload("res://assets/scenery/institute.glb"),
 	"house_block": preload("res://assets/scenery/house_block.glb"),
 	"utility_brick": preload("res://assets/scenery/utility_brick.glb"),
 	"vacant_block": preload("res://assets/scenery/vacant_block.glb"),
@@ -1021,6 +1029,7 @@ func _raise_buildings() -> void:
 	var blocks := job.blocks
 	_dumps[tile] = job.streets.dumps
 	_walkways[tile] = job.walkways
+	_kerbs[tile] = job.kerbs
 	_footprints[tile] = blocks.footprints
 	_stations[tile] = blocks.stations
 	station_revision += 1
@@ -1124,6 +1133,9 @@ func _add_plots(job: TileJob) -> void:
 		if job.shops.has(at):
 			_tea_shop(job,job.shops[at],facing)
 			continue
+		if data[at+8] == 5 and _plot_model(job,"institute",center,facing,width,depth,0,1.0):
+			# The supplied institute block serves as a college on the invented plots wide enough for it.
+			continue
 		if replacements < 7 and data[at+8] <= 1 and data[at+9] <= 5:
 			var code := absi(hash(Vector2i((center*10.0).round())))
 			var key := _infill_style(data[at+8] == 1,data[at+9],code)
@@ -1139,7 +1151,8 @@ const PLOT_MODELS := {
 	"utility_brick": Vector3(7.45,3.24,5.64),
 	"terrace_shop": Vector3(12.28,6.51,10.5),
 	"courtyard_house": Vector3(12.35,7.06,12.35),
-	"vacant_block": Vector3(8.7,5.65,8.7)
+	"vacant_block": Vector3(8.7,5.65,8.7),
+	"institute": Vector3(32.3,17.1,21.3)
 }
 
 func _infill_style(frontage: bool, floors: int, code: int) -> String:
@@ -1153,14 +1166,14 @@ func _infill_style(frontage: bool, floors: int, code: int) -> String:
 		return "terrace_shop" if code%2 == 0 else ""
 	return "vacant_block" if code%7 == 0 else "courtyard_house"
 
-func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int) -> bool:
+func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int, model_scale: float = 0.88) -> bool:
 	var size: Vector3 = PLOT_MODELS[key]
 	var prop := ""
 	if key == "utility_brick":
 		prop = "water_drum" if code%2 == 0 else "steel_barrel"
 	elif key == "terrace_shop":
 		prop = "street_bin"
-	var apron := 0.15 if prop.is_empty() else 1.05
+	var apron := 0.1 if key == "institute" else (0.15 if prop.is_empty() else 1.05)
 	if width < size.x or depth < size.z+apron:
 		return false
 	var site := center+facing*((depth-size.z)*0.5-apron)
@@ -1171,10 +1184,10 @@ func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, wi
 	if terrain.is_water(site):
 		return false
 	for corner in ring:
-		if terrain.is_water(corner) or absf(terrain.height_at(corner)-level) > 0.20:
+		if terrain.is_water(corner) or absf(terrain.height_at(corner)-level) > (0.6 if key == "institute" else 0.20):
 			return false
 	var yaw := atan2(facing.x,facing.y)
-	_place_model(job,key,site,yaw,ring,size.y,true,0.88)
+	_place_model(job,key,site,yaw,ring,size.y,true,model_scale)
 	if not prop.is_empty():
 		var foot := site+front+facing*0.51+across*(0.76 if code%2 == 0 else -0.76)
 		if not terrain.is_water(foot) and absf(terrain.height_at(foot)-level) < 0.15:
@@ -1367,6 +1380,50 @@ func gather(store: String) -> Array:
 	for items: Array in (get(store) as Dictionary).values():
 		result.append_array(items)
 	return result
+
+func kerbs_at(xz: Vector2) -> Array:
+	var cell := Vector2i((xz/StreetMesher.KERB_CELL).floor())
+	var result: Array = []
+	for tile in _neighbourhood(Vector2i((xz/chunk_size).floor())):
+		if _kerbs.has(tile) and _kerbs[tile].has(cell):
+			result.append_array(_kerbs[tile][cell])
+	return result
+
+static func over_kerb(point: Vector2, kerbs: Array) -> Array:
+	# How far a point lies beyond a kerb, on the footpath, and which way is back: [depth, outward].
+	var deepest: float = 0.0
+	var out := Vector2.ZERO
+	for kerb: Array in kerbs:
+		var offset: Vector2 = point-Vector2(kerb[0])
+		var along: float = offset.dot(kerb[1])
+		if along < 0.0 or along > float(kerb[2]):
+			continue
+		var depth: float = offset.dot(kerb[3])
+		if depth > deepest and depth < StreetMesher.FOOTPATH+0.4:
+			deepest = depth
+			out = kerb[3]
+	return [deepest,out]
+
+func kerb_shift(corners: PackedVector2Array, moved: Vector2) -> Vector2:
+	# What to add to a move so the vehicle stays off the footpath. One that already stands on it may leave.
+	var middle := (corners[0]+corners[2])*0.5
+	for open in dropped_kerbs:
+		if open.distance_squared_to(middle) < 196.0:
+			return Vector2.ZERO
+	for tile in _neighbourhood(Vector2i((middle/chunk_size).floor())):
+		for station: Dictionary in _stations.get(tile,[]):
+			if Vector2(station["gate"]).distance_squared_to(middle) < 121.0:
+				return Vector2.ZERO
+	var kerbs: Array = []
+	var shift := Vector2.ZERO
+	for corner in corners:
+		kerbs = kerbs_at(corner)
+		if kerbs.is_empty():
+			continue
+		var now := over_kerb(corner+shift,kerbs)
+		if float(now[0]) > 0.05 and float(over_kerb(corner-moved,kerbs)[0]) < 0.45:
+			shift -= Vector2(now[1])*(float(now[0])-0.05)
+	return shift
 
 func can_drive_at(xz: Vector2) -> bool:
 	for road: Dictionary in _bridges.get(Vector2i((xz/chunk_size).floor()),[]):

@@ -14,8 +14,9 @@ func _run() -> void:
 	var traffic: TrafficAI = scene.traffic
 	var stream: WorldStream = scene.stream
 	for kind: String in TrafficAI.SIZES:
-		assert(TrafficAI.DRIVE.has(kind) and (kind == "rickshaw" or TrafficAI.LAMPS.has(kind)))
-		var body: TrafficAI.Body = traffic._borrow(kind)
+		var key: String = TrafficAI.VARIANTS[kind][0] if TrafficAI.VARIANTS.has(kind) else kind
+		assert(TrafficAI.DRIVE.has(kind) and (kind == "rickshaw" or TrafficAI.LAMPS.has(key)))
+		var body: TrafficAI.Body = traffic._borrow(key)
 		if not kind in ["rickshaw","motorbike","cng"]:
 			assert(body.rig.count() >= 4 and not body.lit.is_empty())
 			var size: Vector3 = TrafficAI.SIZES[kind]
@@ -34,6 +35,9 @@ func _run() -> void:
 						if roundi(uv.x) in [5,6] and uv.y > 0.05 and uv.y < 0.86:
 							# The indicator shares the lens; its place there says which side.
 							codes[7 if uv.y < 0.47 else 8] = true
+			if codes.has(14) and codes.has(15):
+				# Lamps on the texture sheet carry their own indicators.
+				codes.merge({5:true,6:true,7:true,8:true})
 			assert(codes.has_all([3,5,6,7,8]))
 		body.node.free()
 	assert(TrafficAI.COMPANIES.size() == 7)
