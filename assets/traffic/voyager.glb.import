@@ -3,13 +3,12 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://s2ksd6wgfso5"
-path="res://.godot/imported/truck.glb-ab6cf95eaf6caa53f530548fedb26ea8.scn"
+path="res://.godot/imported/voyager.glb-aced6d87b192a211571b1e1a131ff895.scn"
 
 [deps]
 
-source_file="res://assets/traffic/truck.glb"
-dest_files=["res://.godot/imported/truck.glb-ab6cf95eaf6caa53f530548fedb26ea8.scn"]
+source_file="res://assets/traffic/voyager.glb"
+dest_files=["res://.godot/imported/voyager.glb-aced6d87b192a211571b1e1a131ff895.scn"]
 
 [params]
 
@@ -31,7 +30,7 @@ meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true
-animation/import=true
+animation/import=false
 animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true
@@ -42,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=1
+gltf/embedded_image_handling=2
 gltf/texture_map_mode=1

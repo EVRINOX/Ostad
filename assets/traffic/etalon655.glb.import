@@ -3,13 +3,12 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://v3v1nfvo1s7h"
-path="res://.godot/imported/suv.glb-de55185591d68b3b518665ba5bd1bca2.scn"
+path="res://.godot/imported/etalon655.glb-6cbcac761aeb20346b989af49741ec22.scn"
 
 [deps]
 
-source_file="res://assets/traffic/suv.glb"
-dest_files=["res://.godot/imported/suv.glb-de55185591d68b3b518665ba5bd1bca2.scn"]
+source_file="res://assets/traffic/etalon655.glb"
+dest_files=["res://.godot/imported/etalon655.glb-6cbcac761aeb20346b989af49741ec22.scn"]
 
 [params]
 
@@ -31,7 +30,7 @@ meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true
-animation/import=true
+animation/import=false
 animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true
@@ -42,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=1
+gltf/embedded_image_handling=2
 gltf/texture_map_mode=1

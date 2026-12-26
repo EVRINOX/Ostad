@@ -3,13 +3,12 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://brrk5fpwoedqa"
-path="res://.godot/imported/microbus.glb-03c5c1629f38fa85ec3cce9147c2dad3.scn"
+path="res://.godot/imported/accent.glb-473db207b440d134b2f4a3c8cb0a15ee.scn"
 
 [deps]
 
-source_file="res://assets/traffic/microbus.glb"
-dest_files=["res://.godot/imported/microbus.glb-03c5c1629f38fa85ec3cce9147c2dad3.scn"]
+source_file="res://assets/traffic/accent.glb"
+dest_files=["res://.godot/imported/accent.glb-473db207b440d134b2f4a3c8cb0a15ee.scn"]
 
 [params]
 
@@ -31,7 +30,7 @@ meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true
-animation/import=true
+animation/import=false
 animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true
@@ -42,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=1
+gltf/embedded_image_handling=2
 gltf/texture_map_mode=1

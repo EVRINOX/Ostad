@@ -8,24 +8,73 @@ const SPAWN_MAX: float = 140.0
 const DESPAWN_DISTANCE: float = 180.0
 const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
-	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.78,1.46,4.45),"hatchback":Vector3(1.76,1.53,4.0),"suv":Vector3(1.88,1.76,4.72),"pickup":Vector3(1.86,1.71,5.1),"microbus":Vector3(1.75,1.92,4.75),
-	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.3,2.75,7.4),"ambulance":Vector3(1.75,2.05,4.75)}
-# Local bus variants share one traffic class. Player models live in VehicleCatalog.
+	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.79,1.43,4.66),"hatchback":Vector3(1.66,1.51,3.72),"suv":Vector3(1.84,2.01,4.93),"pickup":Vector3(1.98,2.40,5.10),"microbus":Vector3(1.76,1.98,4.82),
+	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75)}
+# A model key is selected once per traffic vehicle. Route rules still use the class.
+const VARIANTS := {
+	"sedan":["sedan","camry","sonata","prius","azera","accent"],
+	"microbus":["microbus","commuter","quest","voyager"],
+	"city_bus":["city_bus","town_bus","etalon","etalon655"]
+}
+# Dimensions and axle spacing in metres. On the tandem truck use the rear bogie centre.
+const GEOMETRY := {
+	"sedan":[Vector3(1.79,1.43,4.66),2.71],
+	"hatchback":[Vector3(1.66,1.51,3.72),2.41],
+	"microbus":[Vector3(1.76,1.98,4.82),2.64],
+	"sonata":[Vector3(1.83,1.47,4.80),2.80],
+	"camry":[Vector3(1.82,1.46,4.78),2.76],
+	"azera":[Vector3(1.86,1.48,4.91),2.82],
+	"prius":[Vector3(1.76,1.50,4.53),2.71],
+	"accent":[Vector3(1.68,1.44,4.23),2.41],
+	"suv":[Vector3(1.84,2.01,4.93),2.86],
+	"voyager":[Vector3(1.85,1.66,4.52),2.86],
+	"pickup":[Vector3(1.98,2.40,5.10),3.28],
+	"commuter":[Vector3(1.90,2.10,4.93),2.58],
+	"etalon":[Vector3(2.47,3.20,8.54),4.53],
+	"etalon655":[Vector3(2.25,2.89,8.17),4.55],
+	"truck":[Vector3(2.47,2.68,7.50),4.34],
+	"quest":[Vector3(1.87,1.54,4.35),2.59],
+	"town_bus":[Vector3(2.35,2.78,9.0),4.17]
+}
 const MODELS := {
+	"sonata":preload("res://assets/traffic/sonata.glb"),
+	"camry":preload("res://assets/traffic/camry.glb"),
+	"azera":preload("res://assets/traffic/azera.glb"),
+	"prius":preload("res://assets/traffic/prius.glb"),
+	"accent":preload("res://assets/traffic/accent.glb"),
+	"voyager":preload("res://assets/traffic/voyager.glb"),
+	"commuter":preload("res://assets/traffic/commuter.glb"),
+	"etalon":preload("res://assets/traffic/etalon.glb"),
+	"etalon655":preload("res://assets/traffic/etalon655.glb"),
+	"quest":preload("res://assets/traffic/quest.glb"),
 	"town_bus":preload("res://assets/traffic/town_bus.glb"),
-	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/sedan.glb"),"hatchback":preload("res://assets/traffic/hatchback.glb"),
-	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"microbus":preload("res://assets/traffic/microbus.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
-	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
+	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/altima.glb"),"hatchback":preload("res://assets/traffic/march.glb"),
+	"suv":preload("res://assets/traffic/cruiser.glb"),"pickup":preload("res://assets/traffic/master.glb"),"microbus":preload("res://assets/traffic/hiace.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
+	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/kamaz.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
 const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
 const LAMPS := {
+	"sedan":[Vector3(0.63,0.67,2.10),Vector3(0.63,0.87,2.15)],
+	"hatchback":[Vector3(0.58,0.76,1.62),Vector3(0.58,1.04,1.63)],
+	"microbus":[Vector3(0.62,0.79,2.25),Vector3(0.62,0.91,2.37)],
+	"sonata":[Vector3(0.64,0.69,2.19),Vector3(0.64,0.88,1.90)],
+	"camry":[Vector3(0.64,0.70,2.11),Vector3(0.64,0.86,2.22)],
+	"azera":[Vector3(0.65,0.70,2.24),Vector3(0.65,0.89,2.27)],
+	"prius":[Vector3(0.62,0.69,2.00),Vector3(0.62,0.99,2.09)],
+	"accent":[Vector3(0.59,0.65,1.85),Vector3(0.59,0.83,1.95)],
+	"suv":[Vector3(0.64,0.97,2.16),Vector3(0.64,0.81,2.27)],
+	"voyager":[Vector3(0.65,0.70,2.08),Vector3(0.65,0.88,2.21)],
+	"pickup":[Vector3(0.69,0.84,2.44),Vector3(0.69,0.70,2.45)],
+	"commuter":[Vector3(0.66,0.87,2.26),Vector3(0.66,0.94,2.38)],
+	"etalon":[Vector3(0.86,0.90,4.14),Vector3(0.86,0.94,4.21)],
+	"etalon655":[Vector3(0.79,0.71,3.98),Vector3(0.79,0.75,4.01)],
+	"truck":[Vector3(0.86,0.91,3.65),Vector3(0.86,0.78,3.75)],
+	"quest":[Vector3(0.65,0.68,1.91),Vector3(0.65,0.89,1.97)],
 	"town_bus":[Vector3(0.85,0.88,4.47),Vector3(0.82,1.12,4.45)],
 	"cng":[Vector3(0.24,0.80,1.05),Vector3(0.52,0.62,1.32)],"motorbike":[Vector3(0,0.86,0.86),Vector3(0,0.74,0.98)],
-	"sedan":[Vector3(0.60,0.67,2.10),Vector3(0.62,0.86,2.16)],"hatchback":[Vector3(0.60,0.71,1.90),Vector3(0.66,0.99,1.90)],
-	"suv":[Vector3(0.68,0.90,2.24),Vector3(0.78,1.10,2.24)],"pickup":[Vector3(0.68,0.87,2.48),Vector3(0.80,0.90,2.48)],
-	"microbus":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],"ambulance":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],
-	"city_bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"truck":[Vector3(0.83,0.99,3.70),Vector3(0.90,0.74,3.70)]}
+	"ambulance":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],
+	"city_bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)]}
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
 const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",4,6.0],["ambulance",1,4.9]]
@@ -293,9 +342,14 @@ func _refill() -> void:
 		var gap: float = point.distance_to(_player_xz())
 		if gap < SPAWN_MIN or gap > SPAWN_MAX or not stream.can_drive_at(point) or not _leads_on(edge["id"]):
 			continue
+		# Reserve enough room for the longest variant before selecting the actual body.
+		var spawn_length: float = SIZES[kind].z
+		for variant: String in VARIANTS.get(kind,[]):
+			if GEOMETRY.has(variant):
+				spawn_length = maxf(spawn_length,GEOMETRY[variant][0].z)
 		var clear: bool = true
 		for car in cars:
-			if point.distance_to(car["position"]) < 4.5+(SIZES[kind].z+SIZES[car["kind"]].z)*0.5:
+			if point.distance_to(car["position"]) < 4.5+(spawn_length+car["size"].z)*0.5:
 				clear = false
 		if clear:
 			var car := make_car(kind,edge,distance,lane)
@@ -329,10 +383,16 @@ func _outline(point: Vector2, forward: Vector2, length: float) -> Array[Vector2]
 		return [point]
 	return [point,point+forward*(length*0.5-0.8),point-forward*(length*0.5-0.8)]
 
+# Charging-yard vehicles have a class but no road variant.
+static func _dimensions(car: Dictionary) -> Vector3:
+	return car["size"] if car.has("size") else SIZES[car["kind"]]
+
 func _crowding(point: Vector2, forward: Vector2, kind: String, other: Dictionary) -> float:
+	return _overlap(point,forward,SIZES[kind],other)
+
+func _overlap(point: Vector2, forward: Vector2, mine: Vector3, other: Dictionary) -> float:
 	# How deep two bodies overlap, using a row of discs per vehicle. Zero or less means clear.
-	var mine: Vector3 = SIZES[kind]
-	var its: Vector3 = SIZES[other["kind"]]
+	var its: Vector3 = _dimensions(other)
 	var reach: float = mine.x*0.5+its.x*0.5+0.16
 	var center: Vector2 = other["position"]
 	# A bounding circle rejects distant pairs before testing individual discs.
@@ -405,8 +465,8 @@ func _would_hit(car: Dictionary, point: Vector2, forward: Vector2) -> bool:
 	for other in _nearby(car):
 		if is_same(other,car) or point.distance_squared_to(other["position"]) > 110.0:
 			continue
-		var depth := _crowding(point,forward,car["kind"],other)
-		if depth > 0.0 and depth > _crowding(car["position"],_heading(car),car["kind"],other)-0.0005:
+		var depth := _overlap(point,forward,car["size"],other)
+		if depth > 0.0 and depth > _overlap(car["position"],_heading(car),car["size"],other)-0.0005:
 			return true
 	return false
 
@@ -414,7 +474,7 @@ func vehicles() -> Array:
 	# Everything on wheels, in the form the pedestrians need.
 	var result: Array = []
 	for car in cars+yard.cars:
-		var size: Vector3 = SIZES[car["kind"]]
+		var size: Vector3 = _dimensions(car)
 		result.append({"at":car["position"],"forward":_heading(car)*(-1.0 if car.has("back_left") else 1.0),"half":Vector2(size.x,size.z)*0.5,"speed":car["speed"],"car":car})
 	if player != null:
 		var forward := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
@@ -437,8 +497,13 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 		"paint":_rng.randi_range(0,59),"temper":_rng.randf_range(0.85,1.12),"halt":_rng.randf_range(12.0,45.0),"yaw":(Vector2(edge["b"])-Vector2(edge["a"])).angle(),
 		"steer":0.0,"target":0.0,"waits":0,"fare":_rng.randf() < 0.45,"legs":[{"edge":edge,"side":side,"goal":side}]}
 	# Select once, independently of company paint. Stops and route rules stay city_bus.
-	car["model_key"] = "town_bus" if kind == "city_bus" and _serial%3 == 0 else kind
-	car["wheelbase"] = 4.17 if car["model_key"] == "town_bus" else DRIVE[kind][0]
+	var key := kind
+	if VARIANTS.has(kind):
+		var choices: Array = VARIANTS[kind]
+		key = choices[absi(hash(_serial))%choices.size()]
+	car["model_key"] = key
+	car["size"] = GEOMETRY[key][0] if GEOMETRY.has(key) else SIZES[kind]
+	car["wheelbase"] = GEOMETRY[key][1] if GEOMETRY.has(key) else DRIVE[kind][0]
 	_plan(car)
 	return car
 
@@ -486,7 +551,7 @@ func _leads_on(id: String, depth: int = 0) -> bool:
 	return result
 
 func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
-	var long: bool = SIZES[car["kind"]].z > 6.5
+	var long: bool = car["size"].z > 6.5
 	var way := (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
 	var options: Array = []
 	var total: float = 0.0
@@ -595,7 +660,7 @@ func _beside(car: Dictionary) -> bool:
 	# True once there is room for the player to pass on this vehicle's right.
 	var way := _heading(car)
 	var gap := (_player_xz()-Vector2(car["position"])).dot(way.orthogonal())
-	return absf(gap) > (SIZES[car["kind"]].x+player.body_size().x)*0.5+0.1
+	return absf(gap) > (car["size"].x+player.body_size().x)*0.5+0.1
 
 func _give_way(car: Dictionary) -> void:
 	# One lane towards the kerb if it is free, else hug the edge of this lane.
@@ -641,7 +706,7 @@ func _give_way(car: Dictionary) -> void:
 	for i in range(here,legs.size()):
 		var road: Dictionary = legs[i]["edge"]
 		var usable: float = float(road["width"])*(1.0 if road["one_way"] else 0.5)
-		var room := maxf(0.0,usable/lanes(road)*0.5-SIZES[car["kind"]].x*0.5-0.12)
+		var room := maxf(0.0,usable/lanes(road)*0.5-car["size"].x*0.5-0.12)
 		# Towards the kerb; from the kerb lane right up to it.
 		legs[i]["goal"] = lane_side(road,lane)+minf(room,1.1)
 	_plan(car)
@@ -654,9 +719,10 @@ func _lane_free(car: Dictionary, lane: int) -> bool:
 		if is_same(other,car):
 			continue
 		var offset: Vector2 = Vector2(other["position"])-spot
-		var reach: float = (SIZES[car["kind"]].z+SIZES[other["kind"]].z)*0.5
+		var other_size := _dimensions(other)
+		var reach: float = (car["size"].z+other_size.z)*0.5
 		var along := offset.dot(way)
-		var width: float = (SIZES[car["kind"]].x+SIZES[other["kind"]].x)*0.5+0.35
+		var width: float = (car["size"].x+other_size.x)*0.5+0.35
 		var closing := maxf(0.0,float(other["speed"])-float(car["speed"]))
 		if other.has("shift_until") and int(other["shift_until"]) > _tick and is_same(other["edge"],edge) and int(other["lane"]) == lane and absf(along) < reach+7.0:
 			return false
@@ -671,7 +737,7 @@ func _look(car: Dictionary) -> float:
 	var line: LanePath = car["line"]
 	var kind: String = car["kind"]
 	var drive: Array = DRIVE[kind]
-	var size: Vector3 = SIZES[kind]
+	var size: Vector3 = car["size"]
 	var speed: float = car["speed"]
 	var braking: float = float(drive[5])*0.6
 	var here: Vector2 = car["position"]
@@ -698,7 +764,7 @@ func _look(car: Dictionary) -> float:
 		if int(other.get("waits",0)) == int(car["uid"]) and int(car["uid"]) < int(other["uid"]):
 			# We are waiting for each other: the one that came first moves off.
 			continue
-		var its: Vector3 = SIZES[other["kind"]]
+		var its: Vector3 = _dimensions(other)
 		var its_way := _heading(other)
 		var pace := 0.0 if other.has("back_left") else maxf(0.0,its_way.dot(facing))*float(other["speed"])
 		for a in _discs(its):
@@ -797,7 +863,7 @@ func _coast(car: Dictionary, delta: float) -> void:
 # A short, straight reverse to unwind a blocked turn. Check the whole rear
 # corridor before engaging, then check again as people and vehicles move.
 func _rear_clear(car: Dictionary, metres: float) -> bool:
-	var size: Vector3 = SIZES[car["kind"]]
+	var size: Vector3 = car["size"]
 	var way := _heading(car)
 	var at: Vector2 = car["position"]
 	if float(car["distance"]) < size.z*0.5+metres+0.4 or way.dot(LanePath.heading(car["legs"][int(car["leg"])])) < 0.97:
@@ -820,7 +886,7 @@ func _rear_clear(car: Dictionary, metres: float) -> bool:
 		var offset: Vector2 = other["position"]-at
 		if offset.dot(way) >= 0.0:
 			continue
-		var body: Vector3 = SIZES[other["kind"]]
+		var body: Vector3 = _dimensions(other)
 		if absf(offset.dot(way.orthogonal())) < size.x*0.5+body.length()*0.5+0.3 and -offset.dot(way) < (size.z+body.z)*0.5+metres+0.8+float(other["speed"]):
 			return false
 	return not _would_hit(car,at-way*metres,way)
@@ -838,7 +904,7 @@ func _recover(car: Dictionary, elapsed: float) -> void:
 	car["retry_move"] = _tick+30
 	var at: Vector2 = car["position"]
 	var way := _heading(car)
-	var size: Vector3 = SIZES[car["kind"]]
+	var size: Vector3 = car["size"]
 	if stream.controls != null and stream.controls.limit_speed(at,way,4.0,size.z*0.5+2.7) < 4.0:
 		return
 	var blocker: Dictionary = {}
@@ -848,7 +914,7 @@ func _recover(car: Dictionary, elapsed: float) -> void:
 			continue
 		var gap: Vector2 = other["position"]-at
 		var ahead := gap.dot(way)
-		var body: Vector3 = SIZES[other["kind"]]
+		var body: Vector3 = _dimensions(other)
 		var crossing := absf(_heading(other).dot(way)) < 0.75
 		var width := body.z if crossing else body.x
 		if ahead < 0.0 or absf(gap.dot(way.orthogonal())) > (size.x+width)*0.5+0.4:
@@ -1132,7 +1198,6 @@ func _render() -> void:
 	var here := _player_xz()
 	for car in cars:
 		var slot: int = car["slot"]
-		var kind: String = car["kind"]
 		var point: Vector2 = car["position"]
 		var direction: Vector2 = _heading(car)
 		var away := point.distance_squared_to(here)
@@ -1166,7 +1231,7 @@ func _render() -> void:
 			(body.node as TwoWheeler).roll(float(car.get("rolled",0.0)),-atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81),steer)
 		_touch(slot,close)
 		if close:
-			_colliders[slot].transform = pose.translated(Vector3.UP*(1.39 if body.model_key == "town_bus" else float(SIZES[kind].y)*0.5))
+			_colliders[slot].transform = pose.translated(Vector3.UP*(float(car["size"].y)*0.5))
 	_light_up()
 
 func _build_lamps() -> void:
@@ -1312,7 +1377,7 @@ func _hand_back(body: Body) -> void:
 	body.node.get_parent().remove_child(body.node)
 	if not _spare.has(body.model_key):
 		_spare[body.model_key] = []
-	if _spare[body.model_key].size() < 3:
+	if _spare[body.model_key].size() < (1 if GEOMETRY.has(body.model_key) else 3):
 		_spare[body.model_key].append(body)
 	else:
 		body.node.queue_free()
@@ -1335,7 +1400,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 			_hand_back(_bodies[slot])
 		_bodies[slot] = _borrow(model_key)
 		_visuals[slot].add_child(_bodies[slot].node)
-		var dimensions: Vector3 = Vector3(2.35,2.78,9.0) if model_key == "town_bus" else SIZES[kind]
+		var dimensions: Vector3 = car["size"]
 		(_colliders[slot].get_child(0) as CollisionShape3D).shape.set_deferred("size",dimensions)
 	var node := _bodies[slot].node
 	if kind == "cng":

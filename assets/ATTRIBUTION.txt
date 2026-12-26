@@ -1,5 +1,5 @@
 OSTAD — third-party 3D model credits
-The following models were supplied by the project owner and adapted (mesh reduction, texture resizing, scale/orientation, CNG atlas, NPC pose). All are attributed under CC BY 4.0.
+The following models were supplied by the project owner and adapted (mesh reduction, texture resizing, scale/orientation, CNG atlas, NPC pose). The initial set is attributed under CC BY 4.0. Later additions list their own terms.
 
 Model Information:
 * title:	20 NPC Characters Pack - Lowpoly
@@ -230,3 +230,99 @@ Owner-provided GLB adapted as assets/traffic/town_bus.glb. Reoriented and
 scaled for the local bus fleet. Reduced geometry and interior detail, split
 the axles into rotating wheels, added a distant mesh and remapped surfaces
 for OSTAD company paint, registration plates and vehicle lighting.
+
+Owner-supplied traffic and streetscape models
+Traffic adaptations include reduced geometry, wheel separation, distance meshes,
+material remapping, local plates, lights and bus liveries. The Hiace Passenger
+Vans asset uses the centre van. Buildings and trees use resized textures and
+recentered geometry. Standard-licensed assets are for use in the game only.
+
+2005 Nissan Altima by 5spokehubcap (https://sketchfab.com/5spokehubcap)
+https://sketchfab.com/3d-models/2005-nissan-altima-ae3d38c9e1c249f8adb4dec0b37aa095
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/altima.glb
+
+2005 Nissan March by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2005-nissan-march-962057d976d44332b288f692191eb3c3
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/march.glb
+
+2005 Toyota HiAce by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2005-toyota-hiace-c8a13f7fa53e45a2b151339d402f3392
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/hiace.glb
+
+2006 Hyundai Sonata by DogeAvalon2006 (https://sketchfab.com/amirbuilds2000)
+https://sketchfab.com/3d-models/2006-hyundai-sonata-bc6efe437ef14c89ac5c486863ad9a5b
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/sonata.glb
+
+2007 toyota camry by 5spokehubcap (https://sketchfab.com/5spokehubcap)
+https://sketchfab.com/3d-models/2007-toyota-camry-f615c2f8a8f3478da1e253d8c3d144af
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/camry.glb
+
+2012 Hyundai Azera by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2012-hyundai-azera-337f73e54cb44e8b9032650383740532
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/azera.glb
+
+2016 Toyota Prius by tonielpro520 (https://sketchfab.com/tonielpro520)
+https://sketchfab.com/3d-models/2016-toyota-prius-90e9f77205014ecc8e3e08dd27dc4d52
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/prius.glb
+
+Hyundai Accent (TaGAZ) 2004 by panderlaike_design (https://sketchfab.com/panderlaike_design)
+https://sketchfab.com/3d-models/hyundai-accent-tagaz-2004-b00b5faebc314e54aef423e46230e963
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/accent.glb
+
+Toyota Land Cruiser 2016 شاص 76 by DR1KING100K (https://sketchfab.com/DR1KING100K)
+https://sketchfab.com/3d-models/toyota-land-cruiser-2016-76-194b33a136f947b8aec574936aa8681e
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/cruiser.glb
+
+Plymouth Voyager by TCPI 1916 (https://sketchfab.com/kotris666)
+https://sketchfab.com/3d-models/plymouth-voyager-72fd0c38cf1245e7bbecff2e71798cad
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/voyager.glb
+
+Renault Master Panel Van 1980 by Nieve5677 (https://sketchfab.com/niev)
+https://sketchfab.com/3d-models/renault-master-panel-van-1980-7cee358ad6d344bc8d35016e3f6fdcde
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/master.glb
+
+Toyota Hiace Passenger Vans by Nieve5677 (https://sketchfab.com/iori308408)
+https://sketchfab.com/3d-models/toyota-hiace-passenger-vans-d22186ee26f04c098b7160a14385f443
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/commuter.glb
+
+Etalon A079 (reworked) by Randonavt (https://sketchfab.com/Randonavt)
+https://sketchfab.com/3d-models/etalon-a079-reworked-a948b6756f634a939cca2a4ef5f71815
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/etalon.glb
+
+БАЗ А079.23 «Еталон» | Львів — Радехів • 655 by Ozzy4 (https://sketchfab.com/rostikb1260)
+https://sketchfab.com/3d-models/07923-655-6cb713d9ac0b4840ad43ffa9522dbdbd
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/etalon655.glb
+
+KAMAZ-5410 base by Vebis_V_stolb_GT (https://sketchfab.com/Vebis_V_stolb_GT)
+https://sketchfab.com/3d-models/kamaz-5410-base-a7fd087f6ff449119998edc1d1f97fc0
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/kamaz.glb
+
+Car-14 Nissan Quest by zairiq zairiq (https://sketchfab.com/zairiqzairiq)
+https://sketchfab.com/3d-models/car-14-nissan-quest-b8d666d043554a6780a6470c0fd7f57d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/quest.glb
+
+House low-poly v1.02 by Dimon Wolf (https://sketchfab.com/dimonwolf)
+https://sketchfab.com/3d-models/house-low-poly-v102-6df4d68b7fad47f98a52bf643489dc38
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/house_block.glb
+
+Tree low poly lowpoly by 00amza (https://sketchfab.com/00amza)
+https://sketchfab.com/3d-models/tree-low-poly-lowpoly-73201f05280d48dcb10ed4ca362d69f8
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/verge_trees.glb

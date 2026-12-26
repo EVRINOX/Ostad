@@ -788,6 +788,7 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 # Scene instances are created on the main thread. Workers reserve the same outlines
 # for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
 const CITY_MODELS := {
+	"house_block": preload("res://assets/scenery/house_block.glb"),
 	"utility_brick": preload("res://assets/scenery/utility_brick.glb"),
 	"vacant_block": preload("res://assets/scenery/vacant_block.glb"),
 	"terrace_shop": preload("res://assets/scenery/terrace_shop.glb"),
@@ -1064,7 +1065,7 @@ func _add_plots(job: TileJob) -> void:
 			if _tea_shop(job,site,facing):
 				shop_placed = true
 				continue
-		if replacements.size() < 2 and data[at+8] <= 1 and data[at+9] <= 2:
+		if replacements.size() < 2 and data[at+8] <= 1 and data[at+9] <= 5:
 			var code := absi(hash(Vector2i((center*10.0).round())))
 			var key := _infill_style(data[at+8] == 1,data[at+9],code)
 			if not key.is_empty() and not replacements.has(key) and _plot_model(job,key,center,facing,width,depth,code):
@@ -1075,6 +1076,7 @@ func _add_plots(job: TileJob) -> void:
 # These are decorative infill plots only. Dimensions include the model's eaves and
 # the setback for a prop. No mapped business or civic site changes identity.
 const PLOT_MODELS := {
+	"house_block": Vector3(10.30,12.78,5.08),
 	"utility_brick": Vector3(7.45,3.24,5.64),
 	"terrace_shop": Vector3(12.28,6.51,10.5),
 	"courtyard_house": Vector3(12.35,7.06,12.35),
@@ -1084,6 +1086,8 @@ const PLOT_MODELS := {
 func _infill_style(frontage: bool, floors: int, code: int) -> String:
 	if floors == 1:
 		return "utility_brick" if code%3 == 0 else ""
+	if floors in [4,5] and not frontage and code%4 == 0:
+		return "house_block"
 	if floors != 2:
 		return ""
 	if frontage:

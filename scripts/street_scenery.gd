@@ -40,6 +40,9 @@ var _far_crowns: Array[MultiMesh] = []
 const FULL_CROWN: float = 62.0
 var tree_spots: Array[Vector3] = []
 const BANYAN := preload("res://assets/scenery/banyan.glb")
+const YARD_TREES := preload("res://assets/scenery/verge_trees.glb")
+var _yard_models: Array[Node3D] = []
+var _yard_count := 0
 var _banyans: Array[Node3D] = []
 var _banyan_count := 0
 var _pools: MultiMesh
@@ -287,13 +290,16 @@ func _batch(mesh: Mesh, count: int, tint: Color, colors: bool, custom: Material 
 	add_child(node)
 	return instances
 
-func _clear_banyans() -> void:
+func _clear_yard_models() -> void:
+	for tree in _yard_models:
+		tree.hide()
+	_yard_count = 0
 	for tree in _banyans:
 		tree.hide()
 	_banyan_count = 0
 
 func reset() -> void:
-	_clear_banyans()
+	_clear_yard_models()
 	if _shelter != null:
 		_shelter.hide()
 	_center = Vector2(INF,INF)
@@ -444,7 +450,7 @@ func _yards(center: Vector2, terrain: TerrainGrid, bounds: Rect2) -> Array[Dicti
 func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
 	# 0 islands, 1 roadsides, 2 yards.
 	if step == 0:
-		_clear_banyans()
+		_clear_yard_models()
 		_trees_set = 0
 		_bushes_set = 0
 		_near_set = [0,0,0,0]
@@ -484,7 +490,10 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 			_plant_banyan(base,code)
 			continue
 		_take(point,gap)
-		_plant_tree(step,base,scheme,code,float(data["dist"]))
+		if step == 2 and code%3 == 1 and _yard_count < (2 if low_graphics else 6):
+			_plant_yard_tree(base,code)
+		else:
+			_plant_tree(step,base,scheme,code,float(data["dist"]))
 	if step == 2:
 		for i in MAX_TREES:
 			if i >= _trees_set:
@@ -509,6 +518,23 @@ func _banyan_fits(point: Vector2, terrain: TerrainGrid) -> bool:
 			if Geometry2D.get_closest_point_to_segment(rim,road.a,road.b).distance_to(rim) < road.half+1.0:
 				return false
 	return true
+
+func _plant_yard_tree(base: Vector3, code: int) -> void:
+	if _yard_count == _yard_models.size():
+		var model := YARD_TREES.instantiate() as Node3D
+		add_child(model)
+		_yard_models.append(model)
+	var tree := _yard_models[_yard_count]
+	tree.position = base
+	tree.rotation.y = float(code%628)*0.01
+	for mesh: MeshInstance3D in tree.find_children("*","MeshInstance3D",true,false):
+		mesh.visible = mesh.name == ("verge_0" if code%2 == 0 else "verge_1")
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tree.show()
+	_yard_count += 1
+	tree_spots.append(base)
+	_place_solid(_trees_set,base)
+	_trees_set += 1
 
 func _plant_banyan(base: Vector3, code: int) -> void:
 	if _banyan_count == _banyans.size():
