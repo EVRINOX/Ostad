@@ -32,6 +32,10 @@ var stations: Array[Dictionary] = []
 var riders: Array[Rider] = []
 # The agreed trip, or null.
 var trip: Rider
+# Fellow passengers still aboard; each has a destination and fare of their own.
+var others: Array[Rider] = []
+# A fellow passenger pays for one seat, not for the whole vehicle.
+const SEAT_SHARE: float = 0.35
 var choice: int = 0
 var _rng := RandomNumberGenerator.new()
 var _rate: float = 1.0
@@ -171,13 +175,53 @@ func ask(rider: Rider, price: int) -> int:
 
 func _agree(rider: Rider, fare: int) -> int:
 	rider.offer = fare
+	others.clear()
 	trip = rider
 	riders.erase(rider)
 	choice = 0
 	return fare
 
+func board_group(first: Rider, seats: int) -> void:
+	# Others waiting at the same stop climb in, never beyond the seats left.
+	var goals := areas.filter(func(area: Dictionary):
+		var away: float = area["at"].distance_to(first.at)
+		return away > 850.0 and away < 3000.0)
+	if goals.is_empty():
+		return
+	for i in mini(seats-1,_rng.randi_range(2,6)):
+		var goal: Dictionary = goals[_rng.randi_range(0,goals.size()-1)]
+		var path := router.between(first.stand,goal["node"])
+		if path.size() < 2:
+			continue
+		var rider := _passenger(goal,CityRouter.length(path))
+		rider.offer = maxi(10,roundi(fair_fare(rider.distance,_rate)*SEAT_SHARE/10.0)*10)
+		rider.model = _rng.randi_range(0,PassengerVisual.MODELS.size()-2)
+		others.append(rider)
+
+func _passenger(area: Dictionary, distance: float) -> Rider:
+	var rider := Rider.new()
+	rider.to_name = area["name"]
+	rider.to_bn = area["bn"]
+	rider.target = area["node"]
+	rider.drop = router.spot(area["node"])
+	rider.distance = distance
+	return rider
+
+func aboard() -> int:
+	return 0 if trip == null else others.size()+1
+
 func finish() -> void:
+	# The nearest remaining destination comes next.
+	var from := trip.drop if trip != null else Vector2.ZERO
 	trip = null
+	for rider in others:
+		if trip == null or rider.drop.distance_to(from) < trip.drop.distance_to(from):
+			trip = rider
+	others.erase(trip)
+
+func clear() -> void:
+	trip = null
+	others.clear()
 
 static func bangla(value: int) -> String:
 	var text := ""
@@ -188,20 +232,34 @@ static func bangla(value: int) -> String:
 func snapshot() -> Dictionary:
 	if trip == null:
 		return {}
-	return {"to":trip.to_name,"fare":trip.offer,"distance":trip.distance,"model":trip.model}
+	var data := _pack(trip)
+	data["others"] = others.map(_pack)
+	return data
 
-func restore(data: Variant) -> bool:
+func _pack(rider: Rider) -> Dictionary:
+	return {"to":rider.to_name,"fare":rider.offer,"distance":rider.distance,"model":rider.model}
+
+func _unpack(data: Variant) -> Rider:
 	if not data is Dictionary or not data.has("to") or int(data.get("fare",0)) <= 0:
-		return false
+		return null
 	for area in areas:
 		if area["name"] == data["to"]:
-			trip = Rider.new()
-			trip.to_name = area["name"]
-			trip.to_bn = area["bn"]
-			trip.target = area["node"]
-			trip.drop = router.spot(area["node"])
-			trip.offer = mini(int(data["fare"]),5000)
-			trip.distance = float(data.get("distance",0.0))
-			trip.model = int(data.get("model",0))
-			return true
-	return false
+			var rider := _passenger(area,float(data.get("distance",0.0)))
+			rider.offer = mini(int(data["fare"]),5000)
+			rider.model = int(data.get("model",0))
+			return rider
+	return null
+
+func restore(data: Variant) -> bool:
+	var first := _unpack(data)
+	if first == null:
+		return false
+	clear()
+	trip = first
+	var more: Variant = data.get("others",[])
+	if more is Array:
+		for raw: Variant in more.slice(0,7):
+			var rider := _unpack(raw)
+			if rider != null:
+				others.append(rider)
+	return true

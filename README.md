@@ -72,3 +72,6 @@ Traffic follows rounded lane lines with a rear-axle steering model: every vehicl
 
 ## 0.12 — wheels, calls, lamps and a dressed rickshaw puller
 Wheels of every vehicle turn with the distance covered and the front ones steer; `tools/split_wheels.py` separates them from the licensed models without remodelling anything. People at the kerb wave at free rickshaws and autos and call out; some drivers pull up and the person climbs in. Riders waiting for the player wave and call "এই অটো!" when a CNG comes near. The voices are synthetic Bangla speech (see credits), not street recordings; replace the clips in `assets/audio/calls` to use real ones. Streets have curved-arm lamp posts about every 25 m, twin-armed on islands, lit after dark. Traffic switches its lamps on driver by driver at dusk and in fog. The player's lamps come on by themselves at dusk and can be switched with the lamp button or L; brake lights always work. Rickshaw pullers wear a checked lungi, gamcha and sandals modelled for this project (`tools/bake_riders.gd`). No physical phone performance has been measured.
+
+## Bus group boarding
+After the fare is agreed, others at the same stop board the bus (8-seat gameplay limit), each paying a seat share to their own destination; nearest drop-off comes first. No mid-route pickups yet.

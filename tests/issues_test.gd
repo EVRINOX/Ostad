@@ -33,5 +33,19 @@ func _run() -> void:
 	assert(not scene.sky.raining)
 	scene._perform_action()
 	assert(scene.player.condition == 100.0 and not scene.needs_repair())
+	# Several passengers on the bus (#11): capacity, separate drop-offs, save and restore.
+	var d: Dispatcher = scene.dispatch
+	var here := Vector2(scene.player.position.x,scene.player.position.z)
+	d.seed_with(3)
+	d.set_vehicle("bus")
+	d.refresh(here,Vector2(0,-1))
+	var first: Dispatcher.Rider = d.riders[0]
+	d.accept(first)
+	d.board_group(first,3)
+	assert(d.aboard() == 3)
+	assert(d.restore(d.snapshot()) and d.aboard() == 3)
+	for left in [2,1,0]:
+		d.finish()
+		assert(d.aboard() == left)
 	print("issues test passed")
 	quit()

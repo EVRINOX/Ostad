@@ -423,6 +423,8 @@ func _drive_city(delta: float) -> void:
 		task = "%s · %s · Tk %d" % ["Deliver" if selected["job"] == "cargo" else "Drop off",dispatch.trip.to_name,dispatch.trip.offer]
 		action = "DROP OFF"
 		enabled = _at(goal)
+		if not dispatch.others.is_empty():
+			task += " · %d aboard, then %s" % [dispatch.aboard(),", ".join(dispatch.others.map(func(r: Dispatcher.Rider): return r.to_name))]
 	elif heading_home or (near_garage and (shift.can_settle() or shift.remaining_charge() < 0.995)) or target == null:
 		task = "Return to garage"
 		action = "RETURN VEHICLE" if shift.can_settle() else ("REPAIR" if needs_repair() else "RECHARGE")
@@ -570,6 +572,8 @@ func _answer_fare(answer: int) -> void:
 		if stream.crowd() != null and selected["job"] != "cargo":
 			stream.crowd().release(_kerb(rider),rider.model)
 		return
+	if int(selected.get("seats",1)) > 1:
+		dispatch.board_group(rider,int(selected["seats"]))
 	passenger_onboard = true
 	var spot := _kerb(rider)
 	_rider.choose(rider.model)
@@ -633,7 +637,6 @@ func _finish_trip() -> void:
 	var trip := dispatch.trip
 	if trip == null or not shift.complete_trip(trip.offer):
 		return
-	passenger_onboard = false
 	_hold_boarding = true
 	_last_stop = Vector2(player.position.x,player.position.z)
 	player.play_effect("fare")
@@ -641,10 +644,13 @@ func _finish_trip() -> void:
 		var kerb := Vector2(player.global_basis.x.x,player.global_basis.x.z)*(player.body_size().x*0.5+0.6)
 		stream.crowd().release(_last_stop-kerb,trip.model)
 	dispatch.finish()
+	passenger_onboard = dispatch.trip != null
 	_nav_goal = -1
 	_refresh_wait = 0.0
 	var line := "Trip complete: +Tk %d. " % trip.offer
-	if _returning:
+	if passenger_onboard:
+		_message = line+"%d still aboard." % dispatch.aboard()
+	elif _returning:
 		_message = line+"Now back to the garage."
 	elif shift.can_settle():
 		_message = line+"Rent is covered: return to the garage or keep earning."
@@ -710,7 +716,7 @@ func _perform_action() -> void:
 			_message = "Riders are waiting in several places. Pull up beside one and settle the fare."
 			if dispatch != null:
 				dispatch.riders.clear()
-				dispatch.finish()
+				dispatch.clear()
 				_to_station = false
 				_refresh_wait = 0.0
 			_save_progress()
@@ -769,7 +775,7 @@ func _end_early() -> void:
 	passenger_onboard = false
 	_returning = false
 	if dispatch != null:
-		dispatch.finish()
+		dispatch.clear()
 		dispatch.riders.clear()
 	player.reset_drive()
 	player.position = garage
