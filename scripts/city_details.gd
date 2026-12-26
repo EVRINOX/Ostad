@@ -3,14 +3,15 @@ extends Node3D
 
 # All visible names come from OSM; human models come from the original artist pack.
 const MAX_SIGNS: int = 10
-const MAX_PEOPLE: int = 28
 const SIGN_FONT := preload("res://assets/fonts/NotoSansBengali-Regular.ttf")
 var driver_position := Vector2.INF
-var low_graphics := false
-var _walks: Array[Dictionary] = []
-var _terrain: TerrainGrid
+var low_graphics := false:
+	set(value):
+		low_graphics = value
+		if crowd != null:
+			crowd.set_low_graphics(value)
+var crowd: PedestrianCrowd
 var signs: Array[Node3D] = []
-var people: Array[PassengerVisual] = []
 
 func _ready() -> void:
 	var plate_material := Geometry.material(Color("#244f41"),0.83)
@@ -28,22 +29,19 @@ func _ready() -> void:
 		sign.add_child(text)
 		sign.hide()
 		signs.append(sign)
-	for i in MAX_PEOPLE:
-		var person := PassengerVisual.new()
-		add_child(person)
-		person.choose(i)
-		person.hide()
-		people.append(person)
+	crowd = PedestrianCrowd.new()
+	add_child(crowd)
 
 func reset() -> void:
-	_walks.clear()
+	crowd.reset()
+	_hide_signs()
+
+func _hide_signs() -> void:
 	for sign in signs:
 		sign.hide()
-	for person in people:
-		person.hide()
 
-func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, scenery: StreetScenery) -> void:
-	reset()
+func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, _scenery: StreetScenery) -> void:
+	_hide_signs()
 	var nearby_roads: Array[Dictionary] = []
 	for road in roads:
 		if not road["bridge"] and Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<110:
@@ -103,75 +101,3 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 		sign.rotation.y = atan2(facing.x,facing.y)
 		sign.show()
 		count += 1
-	_terrain = terrain
-	nearby_roads.sort_custom(func(a: Dictionary,b: Dictionary):
-		return Geometry2D.get_closest_point_to_segment(center,a["a"],a["b"]).distance_to(center)<Geometry2D.get_closest_point_to_segment(center,b["a"],b["b"]).distance_to(center))
-	var accepted: Array[Vector2] = []
-	var person_index: int = 0
-	var budget := 14 if low_graphics else MAX_PEOPLE
-	for road in nearby_roads:
-		if person_index>=budget:
-			break
-		if road["class"] not in ["primary","secondary","tertiary","residential"] or road["a"].distance_to(road["b"])<7:
-			continue
-		var a: Vector2 = road["a"]
-		var b: Vector2 = road["b"]
-		var direction := (b-a).normalized()
-		var edge := direction.orthogonal()
-		for fraction in [.35,.65]:
-			for sign_value in [-1.0,1.0]:
-				if person_index>=budget:
-					break
-				var point: Vector2 = a.lerp(b,fraction)+edge*float(sign_value)*(float(road["width"])*.5+.8)
-				if point.distance_to(center)>95 or terrain.is_water(point) or not scenery._clear(point,nearby_roads,near_buildings,.2):
-					continue
-				var clear := true
-				for other in accepted:
-					if other.distance_to(point)<3.2:
-						clear=false
-						break
-				if not clear:
-					continue
-				var start := point
-				var end := point
-				var max_leg := minf(10.0,a.distance_to(b)*.25)
-				for d in range(1,floori(max_leg)+1):
-					var candidate := point-direction*d
-					if terrain.is_water(candidate) or not scenery._clear(candidate,nearby_roads,near_buildings,.22):
-						break
-					start=candidate
-				for d in range(1,floori(max_leg)+1):
-					var candidate := point+direction*d
-					if terrain.is_water(candidate) or not scenery._clear(candidate,nearby_roads,near_buildings,.22):
-						break
-					end=candidate
-				if start.distance_to(end)<2.0:
-					continue
-				accepted.append(point)
-				var person := people[person_index]
-				person.position=Vector3(point.x,terrain.height_at(point)+.26,point.y)
-				person.rotation.y=atan2(direction.x,direction.y)
-				person.show()
-				person.set_motion(true,1.0)
-				_walks.append({"person":person,"a":start,"b":end,"toward_b":person_index%2==0,"pace":1.05+float(person_index%4)*.12})
-				person_index+=1
-
-func _process(delta: float) -> void:
-	if _terrain == null:
-		return
-	for walk in _walks:
-		var person: PassengerVisual = walk["person"]
-		var point := Vector2(person.position.x,person.position.z)
-		var destination: Vector2 = walk["b"] if walk["toward_b"] else walk["a"]
-		var pace: float = walk["pace"]
-		if point.distance_to(driver_position)<2.5:
-			person.set_motion(false)
-			continue
-		if point.distance_to(destination)<.1:
-			walk["toward_b"]=not walk["toward_b"]
-			continue
-		var direction := point.direction_to(destination)
-		point=point.move_toward(destination,pace*delta)
-		person.position=Vector3(point.x,_terrain.height_at(point)+.26,point.y)
-		person.rotation.y=lerp_angle(person.rotation.y,atan2(direction.x,direction.y),minf(1.0,delta*8))
-		person.set_motion(true,pace/1.2)

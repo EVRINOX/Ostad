@@ -23,4 +23,10 @@ godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd
 godot --headless --path . --script res://tests/street_life_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/city_test.gd
+godot --headless --fixed-fps 60 --path . --script res://tests/street_layout_test.gd
+godot --headless --fixed-fps 60 --path . --script res://tests/shift_flow_test.gd
+godot --headless --fixed-fps 60 --path . --script res://tests/street_motion_test.gd
+timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/flyover_test.gd
+timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/vehicle_motion_test.gd
+timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/hailing_test.gd
 bash tools/check_export.sh

@@ -2,6 +2,20 @@ class_name DriverVehicle
 extends CharacterBody3D
 
 signal impact(severity: float, collider: Object)
+signal jolted(speed: float)
+signal lights_changed(on: bool)
+# Lamps come on by themselves at dusk and go off at sunrise; the switch overrides until the next change.
+var lights_on: bool = false
+var _dark: float = 0.0
+var _headlamp: SpotLight3D
+var _lenses: Array[MeshInstance3D] = []
+var _bump_lift: float = 0.0
+var _heave: float = 0.0
+var _heave_rate: float = 0.0
+var bump_height: Callable
+var _cab: Node3D
+var _wheels: WheelRig
+var _rolled: float = 0.0
 var condition: float = 100.0
 var _impact_cooldown: float = 0.0
 var _impact_shake: float = 0.0
@@ -25,6 +39,11 @@ var _camera_yaw: float = 0.0
 const MAX_LATERAL_ACCEL: float = 4.5
 var _contact_shadow: MeshInstance3D
 var power_available: bool = true
+# Flat battery: the vehicle can still creep to the kerb or a charger.
+var limp: bool = false
+const LIMP_SPEED: float = 3.5
+var _turn_query := PhysicsShapeQueryParameters3D.new()
+var _turn_box := BoxShape3D.new()
 var distance_m: float = 0.0
 var ground_height: Callable
 var drive_allowed: Callable
@@ -35,6 +54,7 @@ func _ready() -> void:
 	$SpringArm3D.add_excluded_object(get_rid())
 	_contact_shadow = MeshInstance3D.new()
 	add_child(_contact_shadow)
+	_build_lamps()
 	configure_vehicle(vehicle_id)
 	audio = VehicleAudio.new()
 	add_child(audio)
@@ -52,11 +72,15 @@ func _physics_process(delta: float) -> void:
 			audio.effect("horn")
 		if brake and not _braking and absf(speed_mps)>4.0 and not input_locked:
 			audio.effect("brake")
-	_braking = brake
+	if Input.is_action_just_pressed("lights") and not input_locked:
+		set_lights(not lights_on)
+	if brake != _braking:
+		_braking = brake
+		_show_lamps()
 	if brake:
 		speed_mps = move_toward(speed_mps, 0.0, braking_mps2 * delta)
 	elif forward:
-		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else max_speed_mps*lerpf(.48,1.0,condition/100.0),
+		speed_mps = move_toward(speed_mps, 0.0 if speed_mps < 0.0 else _top_speed(),
 			(braking_mps2 if speed_mps < 0.0 else acceleration_mps2) * delta)
 	elif reverse:
 		speed_mps = move_toward(speed_mps, 0.0 if speed_mps > 0.0 else -4.0,
@@ -72,7 +96,7 @@ func _physics_process(delta: float) -> void:
 		yaw_rate = clampf(yaw_rate, -grip_limit, grip_limit)
 	else:
 		yaw_rate = 0.0
-	rotate_y(-yaw_rate * delta)
+	_turn(-yaw_rate * delta)
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	var incoming := velocity
@@ -100,17 +124,49 @@ func _physics_process(delta: float) -> void:
 		var ground: float = float(ground_height.call(xz))
 		# Reject an abrupt deck/terrain discontinuity instead of teleporting up/down.
 		var prior_ground: float = float(ground_height.call(Vector2(previous.x,previous.z)))
-		if absf(ground-prior_ground) > 0.9:
+		if absf(ground-prior_ground) > 1.3:
 			global_position = previous
 			reset_drive()
 			ground = prior_ground
 		global_position.y = ROOT_HEIGHT + ground
 		_update_suspension(xz,delta,yaw_rate)
+		_ride_bumps(xz,delta)
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
 	if is_on_wall():
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
+	_rolled = fposmod(_rolled+traveled*signf(speed_mps),1000.0)
+	if _wheels != null:
+		_wheels.turn(_rolled,-_steering)
 	_update_camera_motion(delta,yaw_rate)
+
+func _top_speed() -> float:
+	return LIMP_SPEED if limp else max_speed_mps*lerpf(.48,1.0,condition/100.0)
+
+func body_size() -> Vector3:
+	return ($CollisionShape3D.shape as BoxShape3D).size
+
+func _overlaps() -> bool:
+	_turn_query.transform = Transform3D(global_basis,global_position+Vector3.UP*($CollisionShape3D.position.y+0.12))
+	return not get_world_3d().direct_space_state.intersect_shape(_turn_query,1).is_empty()
+
+func _turn(angle: float) -> void:
+	# Sliding stops the body from driving into things, but a long vehicle could still swing its
+	# tail through a wall. Refuse the part of a turn that would push it into something solid.
+	if absf(angle) < 0.00001:
+		return
+	var was_inside := _overlaps()
+	rotate_y(angle)
+	if was_inside or not _overlaps():
+		return
+	# Give the tail room by easing the body off the obstacle, as a real driver's arc would.
+	var origin := global_position
+	for shift: float in [0.05,-0.05,0.12,-0.12]:
+		global_position = origin+global_basis.x*shift
+		if not _overlaps():
+			return
+	global_position = origin
+	rotate_y(-angle)
 
 func _update_suspension(xz: Vector2, delta: float, yaw_rate: float) -> void:
 	var fwd := Vector2(-global_basis.z.x,-global_basis.z.z)*_wheelbase*0.5
@@ -121,6 +177,22 @@ func _update_suspension(xz: Vector2, delta: float, yaw_rate: float) -> void:
 	$Model.rotation = $Model.rotation.lerp(target,1.0-exp(-8.0*delta))
 	_contact_shadow.rotation = Vector3($Model.rotation.x,0,$Model.rotation.z)
 
+func _ride_bumps(xz: Vector2, delta: float) -> void:
+	# The body floats on its springs over speed breakers; taking one fast hurts.
+	var lift: float = float(bump_height.call(xz)) if bump_height.is_valid() else 0.0
+	if lift > 0.01 and _bump_lift <= 0.01:
+		var speed := absf(speed_mps)
+		_heave_rate += clampf(speed*0.16,0.0,1.7)
+		if speed > 6.0:
+			condition = maxf(0.0,condition-(speed-6.0)*0.45)
+			_impact_shake = maxf(_impact_shake,clampf((speed-5.0)*0.018,0.05,0.2))
+			speed_mps *= 0.82
+			jolted.emit(speed)
+	_bump_lift = lift
+	_heave_rate += (-_heave*95.0-_heave_rate*9.0)*delta
+	_heave += _heave_rate*delta
+	$Model.position.y = -ROOT_HEIGHT+clampf(_heave,-0.06,0.16)
+
 func _update_camera_motion(delta: float, yaw_rate: float) -> void:
 	var arm: SpringArm3D = $SpringArm3D
 	_camera_yaw = lerpf(_camera_yaw,clampf(yaw_rate*0.25,-0.16,0.16) if _camera_mode != 2 else 0.0,1.0-exp(-6.0*delta))
@@ -128,6 +200,11 @@ func _update_camera_motion(delta: float, yaw_rate: float) -> void:
 	arm.rotation.y = _camera_yaw+sin(_impact_clock*44.0)*_impact_shake*.32
 	arm.rotation.z = sin(_impact_clock*38.0)*_impact_shake*.22
 	var camera: Camera3D = $SpringArm3D/Camera3D
+	if _camera_mode == 2:
+		# From the seat: look into the turn and feel the springs.
+		arm.rotation.y = lerpf(arm.rotation.y,-_steering*0.55,1.0-exp(-5.0*delta))
+		arm.position.y = float(arm.get_meta("eye",arm.position.y))+clampf(_heave,-0.06,0.16)*0.8
+		arm.rotation.x = deg_to_rad(-5.0)+$Model.rotation.x*0.8
 	camera.fov = lerpf(camera.fov,(63.0 if _camera_mode == 0 else 68.0)+minf(absf(speed_mps)*0.2,4.0),1.0-exp(-3.0*delta))
 
 func reset_drive() -> void:
@@ -149,10 +226,12 @@ func configure_vehicle(id: String) -> bool:
 		$Model.remove_child(child)
 		child.queue_free()
 	$Model.add_child(instance)
+	_wheels = WheelRig.of(instance)
 	$Model.position.y = -ROOT_HEIGHT
 	var size: Vector3 = profile["size"]
 	_wheelbase = size.z*0.65
 	_track = size.x*0.8
+	_place_lamps(profile)
 	$Model.rotation = Vector3.ZERO
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size.x*1.7,size.z*1.25)
@@ -167,6 +246,11 @@ func configure_vehicle(id: String) -> bool:
 	_contact_shadow.position.y = -ROOT_HEIGHT+0.025
 	var bounds := BoxShape3D.new()
 	bounds.size = size
+	# Slightly inside the real body so scraping along a kerb still allows steering.
+	_turn_box.size = Vector3(size.x-0.14,maxf(0.4,size.y-0.4),size.z-0.14)
+	_turn_query.shape = _turn_box
+	_turn_query.collision_mask = collision_mask
+	_turn_query.exclude = [get_rid()]
 	$CollisionShape3D.shape = bounds
 	$CollisionShape3D.position.y = size.y / 2.0 - ROOT_HEIGHT
 	$SpringArm3D.position = Vector3(0,size.y+0.9-ROOT_HEIGHT,size.z*0.15)
@@ -182,6 +266,65 @@ func configure_vehicle(id: String) -> bool:
 	reset_drive()
 	return true
 
+
+func _build_lamps() -> void:
+	_headlamp = SpotLight3D.new()
+	_headlamp.spot_range = 48.0
+	_headlamp.spot_angle = 30.0
+	_headlamp.spot_attenuation = 0.55
+	_headlamp.light_color = Color("#ffedc8")
+	_headlamp.rotation_degrees.x = -4.5
+	$Model.add_sibling(_headlamp)
+	for i in 4:
+		# Two lenses in front, two behind.
+		var lens := MeshInstance3D.new()
+		var disc := QuadMesh.new()
+		disc.size = Vector2(0.46,0.46) if i < 2 else Vector2(0.34,0.34)
+		lens.mesh = disc
+		var shine := ShaderMaterial.new()
+		shine.shader = preload("res://assets/glow.gdshader")
+		shine.set_shader_parameter("least",0.55)
+		lens.material_override = shine
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		$Model.add_sibling(lens)
+		_lenses.append(lens)
+
+func _place_lamps(profile: Dictionary) -> void:
+	for i in 4:
+		var at: Vector3 = profile["front"] if i < 2 else profile["rear"]
+		_lenses[i].position = Vector3(at.x*(1.0 if i%2 == 0 else -1.0),at.y-ROOT_HEIGHT,at.z+(-0.03 if i < 2 else 0.03))
+		_lenses[i].rotation.y = PI if i < 2 else 0.0
+	var front: Vector3 = profile["front"]
+	_headlamp.position = Vector3(0,front.y-ROOT_HEIGHT+0.25,front.z-0.55)
+	_show_lamps()
+
+func set_dark(value: float) -> void:
+	var was := _dark > 0.16
+	_dark = value
+	if was != (value > 0.16):
+		set_lights(value > 0.16)
+	else:
+		_show_lamps()
+
+func set_lights(on: bool) -> void:
+	var changed := on != lights_on
+	lights_on = on
+	_show_lamps()
+	if changed:
+		lights_changed.emit(on)
+
+func _show_lamps() -> void:
+	if _headlamp == null:
+		return
+	_headlamp.visible = lights_on
+	_headlamp.light_energy = lerpf(1.2,13.0,_dark)
+	for i in 4:
+		var lens := _lenses[i]
+		var stop: bool = i >= 2 and _braking and power_available
+		lens.visible = lights_on or stop
+		var shine := lens.material_override as ShaderMaterial
+		shine.set_shader_parameter("strength",1.7 if i < 2 else (1.9 if stop else 0.8))
+		shine.set_shader_parameter("tone",Color("#ffe6b8") if i < 2 else Color(0.95,0.05,0.02))
 
 func toggle_camera() -> void:
 	_camera_mode = (_camera_mode+1)%3
@@ -200,11 +343,46 @@ func _apply_camera() -> void:
 		arm.position = Vector3(0,size.y+1.8-ROOT_HEIGHT,size.z*0.2)
 		arm.rotation_degrees.x = -23.0
 		arm.spring_length = 7.0+size.z*0.7
-	elif _camera_mode == 2:
-		arm.position = Vector3(0,size.y*0.78-ROOT_HEIGHT,-size.z*0.35)
-		arm.rotation_degrees.x = -3.0
+	var camera: Camera3D = $SpringArm3D/Camera3D
+	camera.near = 0.05 if _camera_mode == 2 else 0.15
+	if is_instance_valid(_cab):
+		_cab.queue_free()
+		_cab = null
+	if _camera_mode == 2:
+		# Driver's seat inside the artist's own cab where it has one.
+		var eye: Vector3 = profile["eye"]
+		arm.position = eye-Vector3.UP*ROOT_HEIGHT
+		arm.set_meta("eye",arm.position.y)
+		arm.rotation_degrees = Vector3(-5.0,0.0,0.0)
 		arm.spring_length = 0.0
-		$Model.hide()
+		if not profile["cab"]:
+			$Model.hide()
+			_cab = _plain_cab()
+			arm.get_parent().add_child(_cab)
+			_cab.position = arm.position
+
+func _plain_cab() -> Node3D:
+	# The bus model is a closed shell, so its view gets a simple dashboard, pillars and wheel.
+	var cab := Node3D.new()
+	var dark := Geometry.material(Color("#1f2224"),0.9)
+	var red := Geometry.material(Color("#8e2a24"),0.6)
+	Geometry.box(cab,Vector3(-0.55,-0.72,-0.95),Vector3(2.4,0.34,0.5),dark)
+	Geometry.box(cab,Vector3(-0.55,-0.95,-1.25),Vector3(2.44,0.5,0.12),red)
+	Geometry.box(cab,Vector3(0.62,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
+	Geometry.box(cab,Vector3(-1.72,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
+	Geometry.box(cab,Vector3(-0.55,0.78,-1.12),Vector3(2.44,0.34,0.2),dark)
+	var wheel := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.21
+	ring.outer_radius = 0.245
+	ring.rings = 28
+	ring.ring_segments = 8
+	wheel.mesh = ring
+	wheel.material_override = dark
+	wheel.position = Vector3(0,-0.52,-0.62)
+	wheel.rotation_degrees.x = 32.0
+	cab.add_child(wheel)
+	return cab
 
 func play_effect(id: String) -> void:
 	if audio != null:

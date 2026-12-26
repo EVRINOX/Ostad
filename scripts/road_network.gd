@@ -1,0 +1,306 @@
+class_name RoadNetwork
+extends RefCounted
+
+# Spatial index of nearby mapped road segments. It answers the questions the street
+# geometry needs: what continues this road, what crosses it, where is its twin carriageway.
+const CELL: float = 25.0
+const MAJOR: Array[String] = ["trunk","primary","secondary","tertiary"]
+const LINKS: Array[String] = ["trunk_link","primary_link","secondary_link","tertiary_link"]
+const MAX_ISLAND: float = 14.0
+
+class Road:
+	var a: Vector2
+	var b: Vector2
+	var dir: Vector2
+	var length: float
+	var half: float
+	var kind: String
+	var way: String
+	var lanes: int
+	var bridge: bool
+	var major: bool
+	var arterial: bool
+	# +1 travels a to b, -1 travels b to a, 0 is two-way.
+	var flow: int
+	var phase: float
+	var lift := Vector2.ZERO
+	# Lateral unit vectors at each end, mitred into the continuing road.
+	var side_a: Vector2
+	var side_b: Vector2
+	# Cached: a short U-turn or slip between carriageways, never half of a divided road itself.
+	var slip: int = -1
+
+	func at(along: float, lateral: float) -> Vector2:
+		var t := along/length
+		return a.lerp(b,t)+side_a.lerp(side_b,t)*lateral
+
+var _tiles: Dictionary = {}
+var _cells: Dictionary = {}
+var _nodes: Dictionary = {}
+
+func clear() -> void:
+	_tiles.clear()
+	_cells.clear()
+	_nodes.clear()
+
+func has_tile(tile: Vector2i) -> bool:
+	return _tiles.has(tile)
+
+func tiles() -> Array:
+	return _tiles.keys()
+
+func roads(tile: Vector2i) -> Array:
+	return _tiles.get(tile,[])
+
+static func _node(point: Vector2) -> Vector2i:
+	return Vector2i((point*10.0).round())
+
+func _covered_cells(road: Road) -> Array[Vector2i]:
+	var low := (Vector2(minf(road.a.x,road.b.x),minf(road.a.y,road.b.y))-Vector2.ONE*(road.half+1.0))/CELL
+	var high := (Vector2(maxf(road.a.x,road.b.x),maxf(road.a.y,road.b.y))+Vector2.ONE*(road.half+1.0))/CELL
+	var result: Array[Vector2i] = []
+	for x in range(floori(low.x),floori(high.x)+1):
+		for y in range(floori(low.y),floori(high.y)+1):
+			var middle := (Vector2(x,y)+Vector2.ONE*0.5)*CELL
+			if Geometry2D.get_closest_point_to_segment(middle,road.a,road.b).distance_to(middle) <= road.half+1.0+CELL*0.7072:
+				result.append(Vector2i(x,y))
+	return result
+
+func add_tile(tile: Vector2i, items: Array, origin: Vector2) -> void:
+	var list: Array[Road] = []
+	var previous: Road = null
+	for item in items:
+		if not item is Dictionary or not item.get("a") is Array or not item.get("b") is Array or item["a"].size() != 2 or item["b"].size() != 2:
+			continue
+		var road := Road.new()
+		road.a = Vector2(float(item["a"][0]),float(item["a"][1]))+origin
+		road.b = Vector2(float(item["b"][0]),float(item["b"][1]))+origin
+		if not road.a.is_finite() or not road.b.is_finite() or road.a.distance_to(road.b) < 0.05:
+			continue
+		road.length = road.a.distance_to(road.b)
+		road.dir = (road.b-road.a)/road.length
+		road.half = clampf(float(item.get("width",5.0))*0.5,1.0,15.0)
+		road.kind = String(item.get("class","residential"))
+		road.way = String(item.get("way",""))
+		road.lanes = maxi(int(item.get("lane_count",0)),maxi(1,roundi(road.half*2.0/3.3)))
+		road.bridge = bool(item.get("bridge",false))
+		road.major = road.kind in MAJOR
+		road.arterial = road.major or road.kind in LINKS or road.kind == "motorway"
+		var oneway := String(item.get("oneway","unknown"))
+		road.flow = 1 if oneway in ["yes","1","true"] else (-1 if oneway == "-1" else 0)
+		var deck: Array = item.get("deck_offset",[0.0,0.0])
+		road.lift = Vector2(float(deck[0]),float(deck[1]))
+		if previous != null and previous.way == road.way and previous.b.distance_to(road.a) < 0.1:
+			road.phase = previous.phase+previous.length
+		road.side_a = road.dir.orthogonal()
+		road.side_b = road.side_a
+		previous = road
+		list.append(road)
+		for cell in _covered_cells(road):
+			if not _cells.has(cell):
+				_cells[cell] = []
+			_cells[cell].append(road)
+		for point: Vector2 in [road.a,road.b]:
+			var key := _node(point)
+			if not _nodes.has(key):
+				_nodes[key] = []
+			_nodes[key].append(road)
+	_tiles[tile] = list
+
+func remove_tile(tile: Vector2i) -> void:
+	for road: Road in _tiles.get(tile,[]):
+		for cell in _covered_cells(road):
+			_cells[cell].erase(road)
+			if _cells[cell].is_empty():
+				_cells.erase(cell)
+		for point: Vector2 in [road.a,road.b]:
+			var key := _node(point)
+			if _nodes.has(key):
+				_nodes[key].erase(road)
+				if _nodes[key].is_empty():
+					_nodes.erase(key)
+	_tiles.erase(tile)
+
+func at_node(point: Vector2) -> Array:
+	return _nodes.get(_node(point),[])
+
+func near(point: Vector2) -> Array:
+	return _cells.get(Vector2i((point/CELL).floor()),[])
+
+func _best_partner(road: Road, point: Vector2) -> Road:
+	var heading := road.dir if road.b.distance_to(point) < 0.1 else -road.dir
+	var best: Road = null
+	var score: float = 0.5
+	for other: Road in at_node(point):
+		if other == road:
+			continue
+		var leaving := other.dir if other.a.distance_to(point) < 0.1 else -other.dir
+		var value := heading.dot(leaving)-absf(other.half-road.half)*0.08+(0.1 if other.way == road.way else 0.0)
+		if value > score:
+			score = value
+			best = other
+	return best
+
+func partner(road: Road, point: Vector2) -> Road:
+	var best := _best_partner(road,point)
+	return best if best != null and _best_partner(best,point) == road else null
+
+func miter(tile: Vector2i) -> void:
+	for road: Road in roads(tile):
+		for start: bool in [true,false]:
+			var point := road.a if start else road.b
+			var other := partner(road,point)
+			if other == null:
+				continue
+			# Direction of the other road expressed in this road's sense of travel.
+			var next := other.dir if (other.a.distance_to(point) < 0.1) != start else -other.dir
+			var bisector := (road.dir+next).normalized().orthogonal()
+			var side := bisector/maxf(0.6,bisector.dot(road.dir.orthogonal()))
+			if start:
+				road.side_a = side
+			else:
+				road.side_b = side
+
+func blocked(point: Vector2, road: Road, margin: float, arterial_only: bool = false, skip_parallel: bool = false) -> bool:
+	for other: Road in near(point):
+		if other == road or other.bridge != road.bridge or (arterial_only and not other.arterial):
+			continue
+		if skip_parallel and absf(other.dir.dot(road.dir)) > 0.85:
+			continue
+		if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+margin:
+			return true
+	return false
+
+func is_slip(road: Road) -> bool:
+	if road.slip >= 0:
+		return road.slip == 1
+	var total := road.length
+	var closed: int = 0
+	for start: bool in [true,false]:
+		var current := road
+		var point := road.a if start else road.b
+		while total < 70.0:
+			var next := partner(current,point)
+			if next == null:
+				if at_node(point).size() > 1:
+					closed += 1
+				break
+			total += next.length
+			point = next.b if next.a.distance_to(point) < 0.1 else next.a
+			current = next
+	road.slip = 1 if closed == 2 and total < 70.0 else 0
+	return road.slip == 1
+
+func island_open(point: Vector2, road: Road, narrow: bool) -> bool:
+	# True where any mapped movement crosses the central reserve, including shallow slip roads.
+	for other: Road in near(point):
+		if other == road or other.bridge != road.bridge:
+			continue
+		var twin := other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not is_slip(other)
+		if twin and narrow:
+			continue
+		if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+(-0.05 if twin else 0.9):
+			return true
+	return false
+
+static func level_at(road: Road, point: Vector2) -> float:
+	var along := clampf((point-road.a).dot(road.dir)/road.length,0.0,1.0)
+	return lerpf(road.lift.x,road.lift.y,along)
+
+func deck_shared(point: Vector2, road: Road) -> bool:
+	# Another carriageway at about the same height overlaps here: no parapet may stand between them.
+	var level := level_at(road,point)
+	for other: Road in near(point):
+		if other == road:
+			continue
+		if absf(level_at(other,point)-level) < 1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.35:
+			return true
+	return false
+
+func road_below(point: Vector2, level: float, margin: float) -> bool:
+	for other: Road in near(point):
+		if level_at(other,point) < level-1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+margin:
+			return true
+	return false
+
+func free_spans(road: Road, lateral: float, margin: float, arterial_only: bool = false, skip_parallel: bool = false) -> Array[Vector2]:
+	# Stretches of a line parallel to the road that no other carriageway covers.
+	return spans_where(road,lateral,func(point: Vector2): return blocked(point,road,margin,arterial_only,skip_parallel))
+
+func spans_where(road: Road, lateral: float, is_blocked: Callable) -> Array[Vector2]:
+	var spans: Array[Vector2] = []
+	var count := maxi(2,ceili(road.length/2.0))
+	var open_at: float = -1.0
+	var before: bool = true
+	for i in count+1:
+		var along := road.length*float(i)/count
+		var hit: bool = is_blocked.call(road.at(along,lateral))
+		if hit != before:
+			var edge := along
+			if i > 0:
+				var low := road.length*float(i-1)/count
+				var high := along
+				for step in 4:
+					var middle := (low+high)*0.5
+					if is_blocked.call(road.at(middle,lateral)) == before:
+						low = middle
+					else:
+						high = middle
+				edge = (low+high)*0.5
+			if hit:
+				spans.append(Vector2(open_at,edge))
+				open_at = -1.0
+			else:
+				open_at = edge
+		before = hit
+	if open_at >= 0.0:
+		spans.append(Vector2(open_at,road.length))
+	return spans.filter(func(span: Vector2): return span.y-span.x > 0.4)
+
+func twin_gap(road: Road, along: float) -> float:
+	# Clear distance from this carriageway to the opposing one on the driver's right; INF when there is none.
+	if road.flow == 0 or not road.major or is_slip(road):
+		return INF
+	var center := road.a+road.dir*along
+	var right := -road.dir.orthogonal()*float(road.flow)
+	var best := INF
+	for reach: float in [0.0,CELL*0.8]:
+		for other: Road in near(center+right*reach):
+			if other == road or other.flow == 0 or not other.major or other.bridge != road.bridge:
+				continue
+			if road.dir.dot(other.dir)*float(road.flow*other.flow) > -0.85:
+				continue
+			if is_slip(other):
+				continue
+			var steep := right.cross(other.dir)
+			if absf(steep) < 0.1:
+				continue
+			var to_other := other.a-center
+			var distance := to_other.cross(other.dir)/steep
+			var position := to_other.cross(right)/steep
+			if distance > 0.5 and position >= -0.05 and position <= other.length+0.05:
+				best = minf(best,distance-road.half-other.half)
+	return best
+
+func street_facing(point: Vector2, normal: Vector2, reach: float) -> Road:
+	var best: Road = null
+	var score := INF
+	for ahead: float in [0.0,CELL*0.6]:
+		for road: Road in near(point+normal*ahead):
+			if road.bridge:
+				continue
+			var closest := Geometry2D.get_closest_point_to_segment(point,road.a,road.b)
+			var distance := closest.distance_to(point)
+			if distance-road.half > reach or (closest-point).dot(normal) < distance*0.6:
+				continue
+			var value := distance-road.half-(6.0 if road.major else 0.0)
+			if value < score:
+				score = value
+				best = road
+	return best
+
+func on_carriageway(point: Vector2, margin: float) -> bool:
+	for road: Road in near(point):
+		if Geometry2D.get_closest_point_to_segment(point,road.a,road.b).distance_to(point) < road.half+margin:
+			return true
+	return false

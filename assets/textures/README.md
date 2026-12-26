@@ -7,3 +7,6 @@ Four deterministic, tileable 256×256 RGB maps: asphalt aggregate, concrete roof
 - `paving_albedo.jpg`: Concrete Pavement (Charlotte Baglioni, Poly Haven, CC0), 512px.
 - `facade.png`: original generic window module composited over the CC0 Concrete texture by Rob Tuytel, 256px. Rebuild with `tools/build_facade.py` and the Poly Haven diffuse map. The original 256px procedural asphalt stays for the developer-only synthetic scene.
 All road/pavement textures have mipmaps; the road normal uses OpenGL orientation. Source links in `assets/ATTRIBUTION.txt`. No photographed building or road location is implied by these generic surfaces.
+
+## 0.8 street and facade sheets
+`tools/build_street_materials.py SOURCE_DIR` derives `road_albedo/road_normal` (cracks removed so they no longer repeat), `ground_dust`, `kerb_paint`, `wall_plaster`, `facade_plaster/brick/office`, `shop_bays` and `leaves` from the CC0 Poly Haven photographs listed above. SOURCE_DIR must hold the 0.7 versions of the JPGs, e.g. extracted from commit 58e36fd. Windows, shop interiors, kerb paint and leaves are drawn at real dimensions; shop signs name generic trades only, never real businesses.

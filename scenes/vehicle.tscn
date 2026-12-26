@@ -21,6 +21,7 @@ margin = 0.1
 
 [node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
 current = true
+near = 0.15
 far = 350.0
 fov = 65.0
 

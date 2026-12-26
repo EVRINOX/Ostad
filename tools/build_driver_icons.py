@@ -25,6 +25,13 @@ def icon(name,pressed):
     elif name=='horn':
         polygon([(27,47),(48,47),(75,29),(75,79),(48,61),(27,61)],fg)
         rect((41,61,50,78),3,fg)
+    elif name in ['lights','lights_on']:
+        # Headlamp in section with its beams, as on a real switch.
+        lit=name=='lights_on'; tone=(255,226,130,255) if lit else (176,186,182,255)
+        d.pieslice(tuple(v*S for v in (42,31,92,77)),-90,90,fill=tone); rect((60,31,68,77),1,tone)
+        for y in (37,54,71):
+            d.line([(20*S,(y+5)*S),(50*S,(y-1)*S)],fill=tone,width=5*S)
+        if lit: ellipse((4,4,104,104),None,(255,226,130,230),3)
     im.resize((108,108),Image.Resampling.LANCZOS).save(out/(name+('_pressed' if pressed else '')+'.png'))
-for name in ['left','right','accelerate','brake','reverse','horn']:
+for name in ['left','right','accelerate','brake','reverse','horn','lights','lights_on']:
     for state in [False,True]: icon(name,state)

@@ -19,8 +19,10 @@ class ArtistAssetsTest(unittest.TestCase):
             self.assertEqual(len(data), expected["bytes"])
             length, = struct.unpack_from("<I", data, 12)
             model = json.loads(data[20:20 + length])
+            # wheels_static repeats the turning wheels for distant views; the two are never drawn together,
+            # so everything else must still add up to the artist's own triangle count.
             count = sum(model["accessors"][p["indices"]]["count"] // 3
-                        for m in model["meshes"] for p in m["primitives"])
+                        for m in model["meshes"] if m.get("name") != "wheels_static" for p in m["primitives"])
             self.assertEqual(count, expected["triangles"])
             self.assertLessEqual(count, 20000)
         for old in ("laguna", "pickup", "electric_sedan"):
