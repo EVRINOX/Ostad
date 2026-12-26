@@ -30,13 +30,13 @@ func _run() -> void:
 	var crossed: int = 0
 	var cost: int = 0
 	var car_travel: float = 0.0
-	for place: int in [0,2,3,5]:
-		var path: PackedVector2Array = scene._routes[place]["path"]
+	for place: int in [0,4,6,20]:
+		var path: PackedVector2Array = scene.dispatch.router.between(scene.dispatch.areas[place]["node"],scene.dispatch.areas[(place+1)%8]["node"])
 		var spot := path[path.size()/2]
 		var ahead := (path[path.size()/2+1]-spot).normalized()
 		spot += ahead.orthogonal()*1.0
 		player.reset_drive()
-		player.position = Vector3(spot.x,stream.surface_height(spot)+DriverVehicle.ROOT_HEIGHT,spot.y)
+		player.position = Vector3(spot.x,stream.terrain.height_at(spot)+0.16+DriverVehicle.ROOT_HEIGHT,spot.y)
 		player.rotation.y = atan2(-ahead.x,-ahead.y)
 		for i in 240:
 			await physics_frame
@@ -81,11 +81,11 @@ func _run() -> void:
 					if crowd.walkers[j].live and crowd.walkers[j].at.distance_to(walker.at) < 0.28:
 						in_person += 1
 			if frame%6 == 0:
-				for i in scene.traffic.cars.size():
+				for i in vehicles.size()-1:
 					var a: Dictionary = vehicles[i]
 					car_samples += 1
 					car_travel += float(a["speed"])*0.1
-					for j in range(i+1,scene.traffic.cars.size()):
+					for j in range(i+1,vehicles.size()-1):
 						var b: Dictionary = vehicles[j]
 						for t: float in [-0.8,0.0,0.8]:
 							if _inside(a["at"]+a["forward"]*a["half"].y*t,b,0.15):

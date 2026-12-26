@@ -29,9 +29,12 @@ func _run() -> void:
 	var islands: int = 0
 	var trees: int = 0
 	var slowest: int = 0
-	for index in scene._routes.size():
-		for name in ["path","approach","return_path"]:
-			var path: PackedVector2Array = scene._routes[index][name]
+	var names: Array = scene.dispatch.areas
+	# A tour of the centre plus the big flyovers.
+	var tour := [0,1,4,5,6,7,8,20,21,22,18,13,2,0]
+	for index in tour.size()-1:
+		for name in ["path"]:
+			var path: PackedVector2Array = scene.dispatch.router.between(names[tour[index]]["node"],names[tour[index+1]]["node"])
 			var since := INF
 			var level: float = stream.terrain.height_at(path[0])
 			for i in path.size()-1:
@@ -48,7 +51,7 @@ func _run() -> void:
 						await physics_frame
 						await physics_frame
 						islands = maxi(islands,stream.active_islands().size())
-						trees += stream._scenery._trunks.visible_instance_count
+						trees += stream._scenery.tree_spots.size()
 					# Centre of the mapped carriageway, just above any slope in the surface.
 					var surface: float = stream.surface_near(point,level)
 					if along > 0.0 and absf(surface-level) > 0.9:
@@ -69,7 +72,7 @@ func _run() -> void:
 		return
 
 	# Drive a CNG at an island, then at a tree trunk.
-	stream.update_center(Vector2(scene.garage.x,scene.garage.z))
+	stream.update_center(Vector2(-118,9))
 	await physics_frame
 	player.set_physics_process(true)
 	player.power_available = true
@@ -95,7 +98,7 @@ func _run() -> void:
 		push_error("Vehicle drove through a central island (tried %d)" % tried)
 		quit(1)
 		return
-	var trunk: Vector3 = stream._scenery._trunks.get_instance_transform(0).origin
+	var trunk: Vector3 = stream._scenery.tree_spots[0]
 	var clear := Vector2(trunk.x,trunk.z)
 	await _charge(player,stream,clear-Vector2(3.4,0),Vector2.RIGHT,70)
 	print("tree stop distance ",Vector2(player.position.x,player.position.z).distance_to(clear)," condition ",player.condition)

@@ -1,100 +1,92 @@
 #!/usr/bin/env python3
-"""Create directed, connected gameplay trips on the real city road graph."""
-import argparse, heapq, json, math
+"""Pack the directed main-road graph used for live routing, plus the garage and named areas.
+
+road_graph.bin: uint32 point count, uint32 edge count, then int32 x,z (centimetres) per point,
+uint8 stand flag per point (a rider may wait here), then uint32 a,b per directed edge.
+Only the largest mutually reachable part is kept, so every trip has a legal way there and back.
+"""
+import argparse, json, math, struct, sys
 from collections import defaultdict
 from pathlib import Path
-from import_osm import project
 from city_tiles import load
+from import_osm import project
+
+ROADS = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
+# Approximate neighbourhood centres, snapped to the nearest routable node.
+AREAS = [('Nilkhet', 'নীলক্ষেত', 23.7330, 90.3870), ('Science Lab', 'সায়েন্স ল্যাব', 23.7388, 90.3835), ('Kalabagan', 'কলাবাগান', 23.7480, 90.3800),
+         ('Dhanmondi 27', 'ধানমন্ডি ২৭', 23.7555, 90.3750), ('Farmgate', 'ফার্মগেট', 23.7587, 90.3904), ('Karwan Bazar', 'কারওয়ান বাজার', 23.7510, 90.3930),
+         ('Shahbagh', 'শাহবাগ', 23.7383, 90.3958), ('Paltan', 'পল্টন', 23.7330, 90.4110), ('Motijheel', 'মতিঝিল', 23.7334, 90.4177),
+         ('Dhaka Medical', 'ঢাকা মেডিকেল', 23.7262, 90.3980), ('Gulistan', 'গুলিস্তান', 23.7240, 90.4120), ('Lalbagh', 'লালবাগ', 23.7205, 90.3880),
+         ('Hazaribagh', 'হাজারীবাগ', 23.7330, 90.3700), ('Mohammadpur', 'মোহাম্মদপুর', 23.7630, 90.3620), ('Shyamoli', 'শ্যামলী', 23.7745, 90.3655),
+         ('Agargaon', 'আগারগাঁও', 23.7780, 90.3790), ('Mirpur 1', 'মিরপুর ১', 23.7980, 90.3535), ('Mirpur 10', 'মিরপুর ১০', 23.8068, 90.3687),
+         ('Mohakhali', 'মহাখালী', 23.7780, 90.4050), ('Gulshan 1', 'গুলশান ১', 23.7806, 90.4167), ('Banani', 'বনানী', 23.7940, 90.4043),
+         ('Moghbazar', 'মগবাজার', 23.7485, 90.4035), ('Malibagh', 'মালিবাগ', 23.7500, 90.4130), ('Rampura', 'রামপুরা', 23.7610, 90.4200),
+         ('Badda', 'বাড্ডা', 23.7805, 90.4255), ('Khilgaon', 'খিলগাঁও', 23.7480, 90.4260), ('Sayedabad', 'সায়েদাবাদ', 23.7150, 90.4260),
+         ('Jatrabari', 'যাত্রাবাড়ী', 23.7105, 90.4345), ('Uttara', 'উত্তরা', 23.8725, 90.3975), ('Bashundhara', 'বসুন্ধরা', 23.8130, 90.4240)]
+
+
+def largest_component(points, out):
+    # Iterative Kosaraju.
+    back = defaultdict(list)
+    for a, targets in out.items():
+        for b in targets: back[b].append(a)
+    seen, order = set(), []
+    for start in points:
+        if start in seen: continue
+        seen.add(start); stack = [(start, iter(out.get(start, ())))]
+        while stack:
+            node, it = stack[-1]
+            for nxt in it:
+                if nxt not in seen:
+                    seen.add(nxt); stack.append((nxt, iter(out.get(nxt, ())))); break
+            else:
+                order.append(node); stack.pop()
+    done, best = set(), []
+    for start in reversed(order):
+        if start in done: continue
+        group, stack = [], [start]; done.add(start)
+        while stack:
+            node = stack.pop(); group.append(node)
+            for nxt in back[node]:
+                if nxt not in done: done.add(nxt); stack.append(nxt)
+        if len(group) > len(best): best = group
+    return set(best)
+
 
 def build(region):
-    manifest=json.loads((region/'manifest.json').read_text()); size=manifest['chunk_m']
-    graph=defaultdict(dict); incoming=defaultdict(int); major=set(); stations=[]
-    def node(p,t): return tuple(round(p[i]+t[i]*size,2) for i in range(2))
-    def edge(a,b,c):
-        if a!=b:
-            graph[a][b]=min(graph[a].get(b,math.inf),c); incoming[b]+=1
-    for _name,data in load(region):
-        tile=data['tile']
-        for poi in data.get('pois',[]):
-            if poi['kind']=='station': stations.append((poi['name'],node(poi['p'],tile)))
-        for road in data['roads']:
-            if road['class'] in ('motorway','motorway_link','service'): continue
-            a,b=node(road['a'],tile),node(road['b'],tile); d=math.dist(a,b)
-            if d<.05: continue
-            highway=road['class']
-            if highway in ('primary','secondary','trunk','tertiary') and not road.get('bridge'):
-                major.update((a,b))
-            cost=d*(1.0 if highway in ('primary','trunk','secondary') else 1.15)
-            if road['oneway']!='-1': edge(a,b,cost)
-            if road['oneway'] not in ('yes','1','true'): edge(b,a,cost)
-    # Trips start/end on connected mapped road nodes near known neighborhoods.
-    # Actual station coordinates, when available; fallback anchors are neighborhood locations.
-    def snap(point):
-        return min((p for p in major if p in graph and incoming[p]),key=lambda p:math.dist(p,point))
-    origin=manifest['origin']
-    # A central loop of short hops, so one rental day fits a mobile session.
-    anchors=[('Nilkhet',(-35.0,-2.57)),
-             ('Science Lab',project(23.7388,90.3835,*origin)),
-             ('Kalabagan',project(23.7480,90.3800,*origin)),
-             ('Farmgate',project(23.7587,90.3904,*origin)),
-             ('Karwan Bazar',project(23.7510,90.3930,*origin)),
-             ('Shahbagh',project(23.7383,90.3958,*origin)),
-             ('Paltan',project(23.7330,90.4110,*origin)),
-             ('Dhaka Medical',project(23.7262,90.3980,*origin))]
-    stops=[(name,snap(p)) for name,p in anchors]
-    garage=snap((-175.0,18.94))
-    def path(a,b):
-        queue=[(0,a)]; distances={a:0}; prev={}
-        while queue:
-            g,u=heapq.heappop(queue)
-            if g!=distances[u]: continue
-            if u==b:
-                result=[b]
-                while result[-1]!=a: result.append(prev[result[-1]])
-                return result[::-1]
-            for v,c in graph.get(u,{}).items():
-                nd=g+c
-                if nd<distances.get(v,math.inf):
-                    distances[v]=nd;prev[v]=u;heapq.heappush(queue,(nd,v))
-        raise ValueError(f'No connected route {a} to {b}')
-    # Start upstream of the first stop on the same legal carriageway.
-    # A garage at the nearest point on the opposite carriageway can force a long U-turn.
-    initial=path(garage,stops[0][1])
-    length=0.0
-    for a,b in zip(initial[-2::-1],initial[:0:-1]):
-        length+=math.dist(a,b)
-        if length>=70.0:
-            garage=a
-            break
-    def onward(line,metres):
-        # The next rider waits a short legal drive past the last drop-off, never at the same kerb.
-        travelled=0.0
-        for k,(a,b) in enumerate(zip(line,line[1:])):
-            travelled+=math.dist(a,b)
-            if travelled>=metres and b in major: return b
-        return line[-1]
-    routes=[]; previous=garage
-    for i,(label,p) in enumerate(stops):
-        dest,q=stops[(i+1)%len(stops)]
-        pickup=p if i==0 else onward(path(previous,q),150.0)
-        if i==len(stops)-1: q=stops[0][1]
-        route=path(pickup,q); approach=path(previous,pickup); back=path(previous,garage) if i else [garage]
-        routes.append(dict(pickup_name=label,dropoff_name=dest,pickup=pickup,dropoff=q,path=route,
-                           approach=approach,return_path=back,
-                           distance_m=round(sum(math.dist(a,b) for a,b in zip(route,route[1:])))))
-        previous=q
-    # Second lap: the first rider is reached from the final drop-off.
-    first=onward(path(stops[0][1],stops[1][1]),150.0)
-    again=path(first,stops[1][1])
-    routes.append(dict(pickup_name=stops[0][0],dropoff_name=stops[1][0],pickup=first,dropoff=stops[1][1],path=again,
-                       approach=path(stops[0][1],first),return_path=path(stops[0][1],garage),
-                       distance_m=round(sum(math.dist(a,b) for a,b in zip(again,again[1:])))))
-    approach=routes[0]['approach']; a,b=garage,approach[1]
-    yaw=math.atan2(a[0]-b[0],a[1]-b[1])
-    jobs=dict(description='Fictional pick-up points on the real directed OSM road network. Not actual designated stands.',
-              garage=garage,yaw=yaw,pickup=routes[0]['pickup'],loop_from=1,dropoff=routes[0]['dropoff'],routes=routes)
-    (region/'jobs.json').write_text(json.dumps(jobs,separators=(',',':')))
-    L=lambda q:round(sum(math.dist(a,b) for a,b in zip(q,q[1:])))
-    print(*[(r['pickup_name'],r['dropoff_name'],r['distance_m'],'approach',L(r['approach']),'garage',L(r['return_path'])) for r in routes],sep='\n')
-if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('region',type=Path);build(p.parse_args().region)
+    manifest = json.loads((region/'manifest.json').read_text()); size = manifest['chunk_m']
+    out, stand, raised = defaultdict(set), set(), set()
+    for _name, tile in load(region):
+        def node(p): return tuple(round(p[i]+tile['tile'][i]*size, 2) for i in range(2))
+        for road in tile['roads']:
+            if road['class'] not in ROADS: continue
+            a, b = node(road['a']), node(road['b'])
+            if math.dist(a, b) < .05: continue
+            if road['oneway'] != '-1': out[a].add(b)
+            if road['oneway'] not in ('yes', '1', 'true'): out[b].add(a)
+            if road.get('bridge'): raised.update((a, b))
+            elif not road['class'].endswith('_link'): stand.update((a, b))
+    keep = largest_component(sorted(set(out)|{b for t in out.values() for b in t}), out)
+    points = sorted(keep); number = {p: i for i, p in enumerate(points)}
+    edges = [(number[a], number[b]) for a in points for b in sorted(out.get(a, ())) if b in keep]
+    blob = bytearray(struct.pack('<II', len(points), len(edges)))
+    for p in points: blob += struct.pack('<ii', round(p[0]*100), round(p[1]*100))
+    blob += bytes(1 if p in stand and p not in raised else 0 for p in points)
+    for e in edges: blob += struct.pack('<II', *e)
+    (region/'road_graph.bin').write_bytes(blob)
+    stands = [p for p in points if p in stand and p not in raised]
+    old = json.loads((region/'jobs.json').read_text())
+    garage = min(stands, key=lambda p: math.dist(p, old['garage']))
+    ahead = min((b for b in out[garage] if b in keep), key=lambda b: abs(math.dist(garage, b)-30))
+    areas = []
+    for name, bangla, lat, lon in AREAS:
+        spot = min(stands, key=lambda p: math.dist(p, project(lat, lon, *manifest['origin'])))
+        areas.append({'name': name, 'bn': bangla, 'p': spot})
+    jobs = {'description': 'Garage and approximate area centres on the real directed OSM main-road graph. Riders and fares are fictional.',
+            'garage': garage, 'yaw': math.atan2(garage[0]-ahead[0], garage[1]-ahead[1]), 'areas': areas}
+    (region/'jobs.json').write_text(json.dumps(jobs, ensure_ascii=False, separators=(',', ':')))
+    print('points', len(points), 'edges', len(edges), 'dropped', len(out)-len(keep), 'garage', garage)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(); p.add_argument('region', type=Path); build(p.parse_args().region)

@@ -2,13 +2,15 @@ class_name ShiftLedger
 extends RefCounted
 
 const RENT_BDT: int = 1000
-const RANGE_METERS: float = 100000.0
+# Old auto batteries: a busy day needs a charging stop.
+const RANGE_METERS: float = 20000.0
 const REWARDED_AD_BDT: int = 200
 # Ending a rental away from the garage means the owner sends someone to fetch the vehicle.
 const RECOVERY_BASE_BDT: int = 100
 const RECOVERY_PER_KM_BDT: int = 40
-const ROADSIDE_CHARGE_BDT: int = 150
-const ROADSIDE_CHARGE_SHARE: float = 0.25
+const CHARGE_BDT_PER_PERCENT: float = 2.0
+const CHARGE_PERCENT_PER_SECOND: float = 7.0
+var _charge_due: float = 0.0
 
 var active: bool = false
 var rent_bdt: int = RENT_BDT
@@ -53,12 +55,18 @@ func recharge() -> void:
 	if active:
 		meters_since_charge = 0.0
 
-func roadside_charge() -> bool:
-	# A mobile charger costs money on the spot; charging at the garage stays free.
-	if not active or remaining_charge() > 0.05:
+func charge_at_station(delta: float) -> bool:
+	# Pay for what goes in. Returns true while current is flowing.
+	if not active or remaining_charge() >= 1.0:
 		return false
-	wallet_bdt -= ROADSIDE_CHARGE_BDT
-	meters_since_charge = RANGE_METERS*(1.0-ROADSIDE_CHARGE_SHARE)
+	var percent := minf(CHARGE_PERCENT_PER_SECOND*delta,(1.0-remaining_charge())*100.0)
+	meters_since_charge = maxf(0.0,meters_since_charge-RANGE_METERS*percent/100.0)
+	if meters_since_charge < 1.0:
+		meters_since_charge = 0.0
+	_charge_due += percent*CHARGE_BDT_PER_PERCENT
+	var whole := floori(_charge_due)
+	_charge_due -= whole
+	wallet_bdt -= whole
 	return true
 
 static func recovery_fee(distance_m: float) -> int:
@@ -93,7 +101,7 @@ func restore(data: Dictionary) -> bool:
 	for key in ["rent","day","wallet","fares","meters"]:
 		if not data.has(key) or not (data[key] is float or data[key] is int) or not is_finite(float(data[key])):
 			return false
-	if not data.get("active") is bool or int(data["rent"]) not in [800,900,950,1000] or int(data["day"]) < 0 or int(data["fares"]) < 0 or float(data["meters"]) < 0.0 or float(data["meters"]) > RANGE_METERS:
+	if not data.get("active") is bool or int(data["rent"]) not in [800,900,950,1000] or int(data["day"]) < 0 or int(data["fares"]) < 0 or float(data["meters"]) < 0.0:
 		return false
 	var reward_ids: Variant = data.get("reward_ids",[])
 	if not reward_ids is Array:
@@ -109,5 +117,5 @@ func restore(data: Dictionary) -> bool:
 	day = int(data["day"])
 	wallet_bdt = int(data["wallet"])
 	fares_bdt = int(data["fares"])
-	meters_since_charge = float(data["meters"])
+	meters_since_charge = minf(RANGE_METERS,float(data["meters"]))
 	return true

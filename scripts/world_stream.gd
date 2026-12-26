@@ -37,14 +37,18 @@ var _planting: StandardMaterial3D = Geometry.textured_material(preload("res://as
 var _dust: StandardMaterial3D = _tinted(preload("res://assets/textures/ground_dust.jpg"),0.97)
 var _roof: StandardMaterial3D = _tinted(preload("res://assets/textures/concrete.png"))
 var _plain: StandardMaterial3D = _tinted(preload("res://assets/textures/wall_plaster.jpg"))
-var _plaster: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_plaster.jpg"))
-var _brick: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_brick.jpg"))
-var _office: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_office.jpg"),0.7)
-var _shops: StandardMaterial3D = _tinted(preload("res://assets/textures/shop_bays.jpg"))
-var _apartment: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_apartment.jpg"))
-var _school: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_school.jpg"))
-var _mosque: StandardMaterial3D = _tinted(preload("res://assets/textures/facade_mosque.jpg"))
+var _plaster: ShaderMaterial = _front("facade_plaster")
+var _brick: ShaderMaterial = _front("facade_brick")
+var _office: ShaderMaterial = _front("facade_office")
+var _shops: ShaderMaterial = _front("shop_bays",Vector2(14.0,10.8),Vector2(4,3),0.8)
+var _apartment: ShaderMaterial = _front("facade_apartment")
+var _school: ShaderMaterial = _front("facade_school")
+var _mosque: ShaderMaterial = _front("facade_mosque")
 var _signs: StandardMaterial3D = _tinted(preload("res://assets/textures/landmark_signs.jpg"))
+var _hospital: ShaderMaterial = _front("facade_hospital")
+var _heap: StandardMaterial3D = _tinted(preload("res://assets/textures/litter_heap.jpg"),0.95)
+var _litter: StandardMaterial3D = _tinted(preload("res://assets/textures/litter.png"),0.95)
+var _rail_steel: StandardMaterial3D = _tinted(preload("res://assets/textures/balcony_rail.png"),0.7)
 var _tank: StandardMaterial3D = Geometry.material(Color("#1d1f20"),0.6)
 # Parsed tiles are kept one ring beyond the visible ones so geometry matches across seams.
 var _tile_data: Dictionary = {}
@@ -56,6 +60,12 @@ var _unfinished: Dictionary = {}
 var _solids: Dictionary = {}
 var _walkways: Dictionary = {}
 var _infill: Dictionary = {}
+var _deck_heights: Dictionary = {}
+# Per tile: speed breakers, rubbish skips, charging forecourts and slim posts.
+var _bumps: Dictionary = {}
+var _dumps: Dictionary = {}
+var _stations: Dictionary = {}
+var _slim_posts: Dictionary = {}
 
 static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMaterial3D:
 	var mat := Geometry.textured_material(texture,roughness)
@@ -65,6 +75,24 @@ static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMate
 	mat.metallic_specular = 0.12
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
+
+static func _front(sheet: String, metres := Vector2(6,6), cells := Vector2(2,2), lit: float = 0.42) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/facade.gdshader")
+	mat.set_shader_parameter("albedo_map",load("res://assets/textures/%s.jpg" % sheet))
+	mat.set_shader_parameter("relief_map",load("res://assets/textures/%s_relief.png" % sheet))
+	mat.set_shader_parameter("metres",metres)
+	mat.set_shader_parameter("cells",cells)
+	mat.set_shader_parameter("lit_share",lit)
+	if sheet == "shop_bays":
+		mat.set_shader_parameter("stain",0.1)
+	return mat
+
+func set_daylight(dark: float, season: int) -> void:
+	_signs.emission_energy_multiplier = dark*0.75
+	_planting.albedo_color = Color("#a39a68") if season == DayCycle.WINTER else Color("#7f9c4c")
+	if _scenery != null:
+		_scenery.set_dark(dark)
 
 func _ready() -> void:
 	_scenery = StreetScenery.new()
@@ -85,7 +113,11 @@ func open_region(directory: String) -> bool:
 	_asphalt.normal_scale = 0.48
 	_water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_marking.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_planting.albedo_color = Color("#75875a")
+	_signs.emission_enabled = true
+	_signs.emission_texture = _signs.albedo_texture
+	_signs.emission_energy_multiplier = 0.0
+	_rail_steel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_rail_steel.alpha_scissor_threshold = 0.4
 	_planting.metallic_specular = 0.05
 	_dust.albedo_color = Color("#cfc8bb")
 	_dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -114,6 +146,11 @@ func open_region(directory: String) -> bool:
 	_solids.clear()
 	_walkways.clear()
 	_infill.clear()
+	_deck_heights.clear()
+	for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
+		store.clear()
+	_litter.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_litter.alpha_scissor_threshold = 0.5
 	_packed_index.clear()
 	_clearance_index.clear()
 	controls.open(directory)
@@ -135,6 +172,11 @@ func open_region(directory: String) -> bool:
 			var patches: Variant = JSON.parse_string(FileAccess.get_file_as_string(patch_path))
 			if patches is Dictionary:
 				_clearance_index = patches.get("index",{})
+		var decks_path := directory.path_join("deck_heights.json")
+		if FileAccess.file_exists(decks_path):
+			var decks: Variant = JSON.parse_string(FileAccess.get_file_as_string(decks_path))
+			if decks is Dictionary:
+				_deck_heights = decks.get("tiles",{})
 		var plots_path := directory.path_join("infill_index.json")
 		if FileAccess.file_exists(plots_path):
 			var plots: Variant = JSON.parse_string(FileAccess.get_file_as_string(plots_path))
@@ -190,6 +232,8 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			_solids.erase(tile)
 			_walkways.erase(tile)
 			_unfinished.erase(tile)
+			for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
+				store.erase(tile)
 	for tile: Vector2i in _tile_data.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
 			_tile_data.erase(tile)
@@ -224,6 +268,15 @@ func _finish(tile: Vector2i) -> void:
 	_unfinished.erase(tile)
 	var buildings: Variant = _tile_data.get(tile,{}).get("buildings")
 	_add_buildings(chunk,_clear_buildings(_filename(tile),buildings) if buildings is Array else [])
+	streets.add_heaps(is_open)
+	_dumps[tile] = streets.dumps
+	if not streets.heap.empty():
+		var mesh := ArrayMesh.new()
+		streets.heap.commit(mesh,_heap)
+		var pile := MeshInstance3D.new()
+		pile.name = "RubbishHeaps"
+		pile.mesh = mesh
+		chunk.add_child(pile)
 	_walkways[tile] = streets.walkways(func(point: Vector2): return is_open(point,0.32))
 
 func _process(_delta: float) -> void:
@@ -256,6 +309,11 @@ func _load_data(tile: Vector2i) -> void:
 	var data: Variant = _read_tile(_filename(tile))
 	_tile_data[tile] = data if data is Dictionary else {}
 	var items: Variant = _tile_data[tile].get("roads")
+	if items is Array:
+		# One continuous profile per flyover; see tools/build_deck_heights.py.
+		var heights: Dictionary = _deck_heights.get(_filename(tile),{})
+		for index: String in heights:
+			items[int(index)]["deck_offset"] = heights[index]
 	_network.add_tile(tile,items if items is Array else [],Vector2(tile)*chunk_size)
 
 func refresh_scenery(center: Vector2) -> void:
@@ -272,13 +330,14 @@ func refresh_scenery(center: Vector2) -> void:
 		if Geometry2D.get_closest_point_to_segment(center,road["a"],road["b"]).distance_to(center)<210:
 			roads.append(road)
 	_scenery.refresh(center,roads,footprints,terrain,bounds_m,active_islands())
+	_scenery.place_skips(center,gather("_dumps"),terrain)
 	if _city_mode:
 		var poi: Array = []
 		for points in _pois.values():
 			poi.append_array(points)
 		_city_details.refresh(center,roads,footprints,poi,terrain,_scenery)
 		controls.refresh(center,roads,footprints,terrain,_scenery)
-		_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts())
+		_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts()+_loose_posts())
 
 func loaded_count() -> int:
 	return _loaded.size()
@@ -327,9 +386,6 @@ func _build_chunk(tile: Vector2i) -> Node3D:
 	var data: Dictionary = _tile_data.get(tile,{})
 	if not data.get("roads") is Array:
 		return null
-	var bridge_surface := SurfaceTool.new()
-	bridge_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bridge_count: int = 0
 	var tile_origin := Vector2(tile)*chunk_size
 	_bridges[tile] = []
 	_road_cache[tile] = []
@@ -357,34 +413,6 @@ func _build_chunk(tile: Vector2i) -> Node3D:
 		var bridge: bool = bool(road.get("bridge",false))
 		if bridge:
 			_bridges[tile].append({"a":a+tile_origin,"b":b+tile_origin,"width":side.length(),"offset":offset})
-		var parts: int = maxi(1,ceili(a.distance_to(b)/5.0)) if bridge else 0
-		for part in parts:
-			var t0: float = float(part)/parts
-			var t1: float = float(part+1)/parts
-			var p0 := a.lerp(b,t0)
-			var p1 := a.lerp(b,t1)
-			var h0: float = lerpf(float(offset[0]),float(offset[1]),t0)
-			var h1: float = lerpf(float(offset[0]),float(offset[1]),t1)
-			if bridge:
-				for sign in [-1.0,1.0]:
-					var left := p0+side*float(sign)
-					var right := p1+side*float(sign)
-					var l := Vector3(left.x,terrain.height_at(left+tile_origin)+h0-0.35,left.y)
-					var r := Vector3(right.x,terrain.height_at(right+tile_origin)+h1-0.35,right.y)
-					for vertex: Vector3 in [l,r,l+Vector3.UP*1.25,l+Vector3.UP*1.25,r,r+Vector3.UP*1.25]:
-						bridge_surface.set_normal(Vector3(side.normalized().x,0,side.normalized().y)*float(sign))
-						bridge_surface.set_uv(Vector2(vertex.x,vertex.y)/2.0)
-						bridge_surface.add_vertex(vertex)
-						bridge_count += 1
-		if bridge and absf(b.y-a.y) > 0.01:
-			var low_z: float = minf(a.y,b.y)+tile_origin.y
-			var high_z: float = maxf(a.y,b.y)+tile_origin.y
-			for pier in range(ceili(low_z/100.0),ceili(high_z/100.0)):
-				var t: float = (float(pier)*100.0-tile_origin.y-a.y)/(b.y-a.y)
-				var lift: float = lerpf(float(offset[0]),float(offset[1]),t)
-				if lift > 4.0:
-					var point := a.lerp(b,t)
-					bridge_count += _bridge_pier(bridge_surface,point,terrain.height_at(point+tile_origin),lift)
 	var chunk := Node3D.new()
 	chunk.position = Vector3(tile.x*chunk_size,0,tile.y*chunk_size)
 	if terrain.available():
@@ -406,14 +434,6 @@ func _build_chunk(tile: Vector2i) -> Node3D:
 				water.material_override = _water_material
 				water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				chunk.add_child(water)
-	if bridge_count > 0:
-		var deck := MeshInstance3D.new()
-		deck.name = "BridgeEdges"
-		bridge_surface.index()
-		deck.mesh = bridge_surface.commit()
-		deck.material_override = _roof
-		chunk.add_child(deck)
-		deck.create_trimesh_collision()
 	var streets := _add_streets(chunk,tile,tile_origin)
 	if data.get("water") is Array and not data["water"].is_empty():
 		_add_water(chunk,data["water"],tile_origin)
@@ -458,7 +478,9 @@ func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> Street
 		if point.distance_to(tile_origin+Vector2.ONE*chunk_size*0.5) < chunk_size:
 			streets.signals.append(point)
 	streets.build(tile)
+	_add_piers(streets,tile)
 	_islands[tile] = streets.islands
+	_bumps[tile] = streets.bumps
 	var mesh := ArrayMesh.new()
 	streets.asphalt.commit(mesh,_asphalt,true)
 	streets.paint.commit(mesh,_marking)
@@ -466,6 +488,8 @@ func _add_streets(chunk: Node3D, tile: Vector2i, tile_origin: Vector2) -> Street
 	streets.kerb.commit(mesh,_kerb)
 	streets.planting.commit(mesh,_planting)
 	streets.dust.commit(mesh,_dust)
+	streets.deck.commit(mesh,_plain)
+	streets.litter.commit(mesh,_litter)
 	if mesh.get_surface_count() == 0:
 		return streets
 	var node := MeshInstance3D.new()
@@ -503,7 +527,9 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	for polygon in blocks.footprints+blocks.walls:
 		solids.add(polygon)
 	_solids[tile] = solids
-	if blocks.footprints.is_empty():
+	_stations[tile] = blocks.stations
+	_slim_posts[tile] = blocks.posts
+	if blocks.footprints.is_empty() and blocks.stations.is_empty():
 		return
 	var mesh := ArrayMesh.new()
 	blocks.plaster.commit(mesh,_plaster)
@@ -515,12 +541,30 @@ func _add_buildings(chunk: Node3D, buildings: Array) -> void:
 	blocks.school.commit(mesh,_school)
 	blocks.mosque.commit(mesh,_mosque)
 	blocks.signs.commit(mesh,_signs)
+	blocks.hospital.commit(mesh,_hospital)
+	blocks.paving.commit(mesh,_paving)
 	blocks.dark.commit(mesh,_tank)
+	blocks.rail.commit(mesh,_rail_steel)
 	blocks.roofs.commit(mesh,_roof)
 	var node := MeshInstance3D.new()
 	node.name = "Buildings"
 	node.mesh = mesh
 	chunk.add_child(node)
+	for key: Vector2i in blocks.fine:
+		var pieces: Array = blocks.fine[key]
+		var small := ArrayMesh.new()
+		pieces[0].commit(small,_plain)
+		pieces[1].commit(small,_rail_steel)
+		pieces[2].commit(small,_tank)
+		if small.get_surface_count() == 0:
+			continue
+		var block := MeshInstance3D.new()
+		block.name = "StreetFront"
+		block.mesh = small
+		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		block.visibility_range_end = 120.0
+		block.visibility_range_end_margin = 8.0
+		chunk.add_child(block)
 	_add_barrier(chunk,"BuildingBarrier",blocks.barrier)
 
 func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
@@ -555,6 +599,16 @@ func walkways() -> Array:
 		result.append_array(items)
 	return result
 
+func _loose_posts() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for post: Vector3 in gather("_slim_posts"):
+		result.append(post)
+	for dump: Dictionary in gather("_dumps"):
+		for step: float in [-0.5,0.5,1.7]:
+			var spot: Vector2 = dump["at"]+dump["along"]*step
+			result.append(Vector3(spot.x,spot.y,1.1 if step > 1.0 else 0.75))
+	return result
+
 func crowd() -> PedestrianCrowd:
 	return _city_details.crowd if _city_mode else null
 
@@ -582,12 +636,17 @@ func keep_in_region(vehicle: DriverVehicle) -> bool:
 	return true
 
 func render_budget() -> Dictionary:
-	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0,"vertices":0}
+	var stats: Dictionary = {"tiles":_loaded.size(),"world_meshes":0,"triangles":0,"vertices":0,"near_only":0}
 	for chunk: Node3D in _loaded.values():
 		for child in chunk.get_children():
 			if child is MeshInstance3D and child.mesh is ArrayMesh:
-				stats["world_meshes"] += 1
 				var mesh: ArrayMesh = child.mesh
+				if child.visibility_range_end > 0.0:
+					# Culled beyond its range, so it is counted apart from what is always there.
+					for i in mesh.get_surface_count():
+						stats["near_only"] += mesh.surface_get_array_index_len(i)/3
+					continue
+				stats["world_meshes"] += 1
 				for i in mesh.get_surface_count():
 					var indices: int = mesh.surface_get_array_index_len(i)
 					stats["vertices"] += mesh.surface_get_array_len(i)
@@ -621,7 +680,16 @@ func surface_height(xz: Vector2) -> float:
 
 
 func surface_near(xz: Vector2, level: float) -> float:
-	# Roads can pass over each other: pick the deck or ground closest to where the vehicle already is.
+	# Roads can pass over each other. Take the highest surface a wheel could roll onto from the current
+	# level, so ramps are climbed; if none is that close, stay with the nearest one.
+	# Where a ramp peels away from a surface road, the centre line the vehicle is closest to decides.
+	const STEP := 0.9
+	var surface_road: float = INF
+	for road: RoadNetwork.Road in _network.near(xz):
+		if not road.bridge:
+			var away := Geometry2D.get_closest_point_to_segment(xz,road.a,road.b).distance_to(xz)
+			if away < road.half:
+				surface_road = minf(surface_road,away)
 	var ground: float = terrain.height_at(xz)
 	var best: float = ground+0.16 if terrain.available() or not _bridges.get(Vector2i((xz/chunk_size).floor()),[]).is_empty() else ground
 	var cell := Vector2i((xz/chunk_size).floor())
@@ -635,11 +703,33 @@ func surface_near(xz: Vector2, level: float) -> float:
 			if point.distance_to(xz) > float(road["width"])+0.3:
 				continue
 			var deck: float = ground+0.16+lerpf(float(road["offset"][0]),float(road["offset"][1]),a.distance_to(point)/a.distance_to(b))
-			if absf(deck-level) < absf(best-level):
+			var reachable: bool = absf(deck-level) <= STEP
+			if deck-ground < 1.4 and surface_road < point.distance_to(xz)-0.05 and absf(ground+0.16-level) <= 1.3:
+				continue
+			var held: bool = absf(best-level) <= STEP
+			if (reachable and (not held or deck > best)) or (not reachable and not held and absf(deck-level) < absf(best-level)):
 				best = deck
-	return best
+	return best+(bump_at(xz) if best-ground < 1.0 else 0.0)
+
+func bump_at(xz: Vector2) -> float:
+	# Rise of the nearest speed breaker under this spot.
+	for bump: Dictionary in _bumps.get(Vector2i((xz/chunk_size).floor()),[]):
+		var offset: Vector2 = xz-bump["at"]
+		var along := absf(offset.dot(bump["dir"]))
+		if along < StreetMesher.BUMP_HALF and absf(offset.dot(bump["dir"].orthogonal())) < float(bump["half"]):
+			return StreetMesher.BUMP_RISE*cos(along/StreetMesher.BUMP_HALF*PI*0.5)
+	return 0.0
+
+func gather(store: String) -> Array:
+	var result: Array = []
+	for items: Array in (get(store) as Dictionary).values():
+		result.append_array(items)
+	return result
 
 func can_drive_at(xz: Vector2) -> bool:
+	for road: Dictionary in _bridges.get(Vector2i((xz/chunk_size).floor()),[]):
+		if Geometry2D.get_closest_point_to_segment(xz,road["a"],road["b"]).distance_to(xz) <= float(road["width"])+0.3:
+			return true
 	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5
 
 func active_roads() -> Array[Dictionary]:
@@ -649,18 +739,23 @@ func active_roads() -> Array[Dictionary]:
 			result.append(road)
 	return result
 
-func _bridge_pier(surface: SurfaceTool, point: Vector2, base: float, height: float) -> int:
-	var corners: Array[Vector2] = [Vector2(-1.1,-1.1),Vector2(1.1,-1.1),Vector2(1.1,1.1),Vector2(-1.1,1.1)]
-	for i in corners.size():
-		var a := point+corners[i]
-		var b := point+corners[(i+1)%corners.size()]
-		var normal := (b-a).orthogonal().normalized()
-		for v: Vector3 in [Vector3(a.x,base,a.y),Vector3(b.x,base,b.y),Vector3(a.x,base+height,a.y),
-				Vector3(a.x,base+height,a.y),Vector3(b.x,base,b.y),Vector3(b.x,base+height,b.y)]:
-			surface.set_normal(Vector3(normal.x,0.0,normal.y))
-			surface.set_uv(Vector2(v.x,v.y)/3.0)
-			surface.add_vertex(v)
-	return 24
+func _add_piers(streets: StreetMesher, tile: Vector2i) -> void:
+	# Columns every thirty metres of flyover, never in a lane below; the crosshead reaches back under the deck.
+	for road: RoadNetwork.Road in _network.roads(tile):
+		if not road.bridge or maxf(road.lift.x,road.lift.y) < 3.6:
+			continue
+		var next := ceilf(road.phase/30.0)*30.0-road.phase
+		while next < road.length:
+			var point := road.at(next,0.0)
+			var level := RoadNetwork.level_at(road,point)
+			if level > 3.6:
+				for offset: float in [0.0,1.6,-1.6,3.2,-3.2,4.8,-4.8,6.4,-6.4]:
+					var foot := road.at(next,offset)
+					if _network.road_below(foot,level,0.95) or not is_open(foot,0.8):
+						continue
+					streets.pier(road,foot,point,level)
+					break
+			next += 30.0
 
 func active_islands() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []

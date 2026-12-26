@@ -27,6 +27,8 @@ class Road:
 	# Lateral unit vectors at each end, mitred into the continuing road.
 	var side_a: Vector2
 	var side_b: Vector2
+	# Cached: a short U-turn or slip between carriageways, never half of a divided road itself.
+	var slip: int = -1
 
 	func at(along: float, lateral: float) -> Vector2:
 		var t := along/length
@@ -169,27 +171,70 @@ func blocked(point: Vector2, road: Road, margin: float, arterial_only: bool = fa
 			return true
 	return false
 
+func is_slip(road: Road) -> bool:
+	if road.slip >= 0:
+		return road.slip == 1
+	var total := road.length
+	var closed: int = 0
+	for start: bool in [true,false]:
+		var current := road
+		var point := road.a if start else road.b
+		while total < 70.0:
+			var next := partner(current,point)
+			if next == null:
+				if at_node(point).size() > 1:
+					closed += 1
+				break
+			total += next.length
+			point = next.b if next.a.distance_to(point) < 0.1 else next.a
+			current = next
+	road.slip = 1 if closed == 2 and total < 70.0 else 0
+	return road.slip == 1
+
 func island_open(point: Vector2, road: Road, narrow: bool) -> bool:
 	# True where any mapped movement crosses the central reserve, including shallow slip roads.
 	for other: Road in near(point):
 		if other == road or other.bridge != road.bridge:
 			continue
-		var twin := other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85
+		var twin := other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not is_slip(other)
 		if twin and narrow:
 			continue
 		if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+(-0.05 if twin else 0.9):
 			return true
 	return false
 
+static func level_at(road: Road, point: Vector2) -> float:
+	var along := clampf((point-road.a).dot(road.dir)/road.length,0.0,1.0)
+	return lerpf(road.lift.x,road.lift.y,along)
+
+func deck_shared(point: Vector2, road: Road) -> bool:
+	# Another carriageway at about the same height overlaps here: no parapet may stand between them.
+	var level := level_at(road,point)
+	for other: Road in near(point):
+		if other == road:
+			continue
+		if absf(level_at(other,point)-level) < 1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.35:
+			return true
+	return false
+
+func road_below(point: Vector2, level: float, margin: float) -> bool:
+	for other: Road in near(point):
+		if level_at(other,point) < level-1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+margin:
+			return true
+	return false
+
 func free_spans(road: Road, lateral: float, margin: float, arterial_only: bool = false, skip_parallel: bool = false) -> Array[Vector2]:
 	# Stretches of a line parallel to the road that no other carriageway covers.
+	return spans_where(road,lateral,func(point: Vector2): return blocked(point,road,margin,arterial_only,skip_parallel))
+
+func spans_where(road: Road, lateral: float, is_blocked: Callable) -> Array[Vector2]:
 	var spans: Array[Vector2] = []
 	var count := maxi(2,ceili(road.length/2.0))
 	var open_at: float = -1.0
 	var before: bool = true
 	for i in count+1:
 		var along := road.length*float(i)/count
-		var hit := blocked(road.at(along,lateral),road,margin,arterial_only,skip_parallel)
+		var hit: bool = is_blocked.call(road.at(along,lateral))
 		if hit != before:
 			var edge := along
 			if i > 0:
@@ -197,7 +242,7 @@ func free_spans(road: Road, lateral: float, margin: float, arterial_only: bool =
 				var high := along
 				for step in 4:
 					var middle := (low+high)*0.5
-					if blocked(road.at(middle,lateral),road,margin,arterial_only,skip_parallel) == before:
+					if is_blocked.call(road.at(middle,lateral)) == before:
 						low = middle
 					else:
 						high = middle
@@ -214,7 +259,7 @@ func free_spans(road: Road, lateral: float, margin: float, arterial_only: bool =
 
 func twin_gap(road: Road, along: float) -> float:
 	# Clear distance from this carriageway to the opposing one on the driver's right; INF when there is none.
-	if road.flow == 0 or not road.major:
+	if road.flow == 0 or not road.major or is_slip(road):
 		return INF
 	var center := road.a+road.dir*along
 	var right := -road.dir.orthogonal()*float(road.flow)
@@ -224,6 +269,8 @@ func twin_gap(road: Road, along: float) -> float:
 			if other == road or other.flow == 0 or not other.major or other.bridge != road.bridge:
 				continue
 			if road.dir.dot(other.dir)*float(road.flow*other.flow) > -0.85:
+				continue
+			if is_slip(other):
 				continue
 			var steep := right.cross(other.dir)
 			if absf(steep) < 0.1:

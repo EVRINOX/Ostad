@@ -1,4 +1,4 @@
-import json, math, unittest, zlib
+import json, struct, unittest, zlib
 from pathlib import Path
 
 class CityDatasetTest(unittest.TestCase):
@@ -28,15 +28,18 @@ class CityDatasetTest(unittest.TestCase):
         for key,metric in (("roads","road_segments"),("buildings","buildings"),("rails","rail_segments"),("pois","mapped_pois"),("water","water_polygons")):
             self.assertEqual(counts[key],manifest[metric])
         jobs=json.loads((region/"jobs.json").read_text())
-        self.assertEqual(len(jobs["routes"]),9)
-        for route in jobs["routes"]:
-            for key in ("path","approach","return_path"):
-                path=route[key]
-                self.assertTrue(path)
-                for a,b in zip(path,path[1:]):
-                    self.assertIn((tuple(a),tuple(b)),edges)
-            self.assertGreater(route["distance_m"],500)
-            self.assertAlmostEqual(sum(math.dist(a,b) for a,b in zip(route["path"],route["path"][1:])),route["distance_m"],delta=1)
+        self.assertEqual(len(jobs["areas"]),30)
+        blob=(region/"road_graph.bin").read_bytes()
+        points,links=struct.unpack_from("<II",blob)
+        self.assertEqual(len(blob),8+points*9+links*8)
+        spots=[tuple(v/100 for v in struct.unpack_from("<ii",blob,8+i*8)) for i in range(points)]
+        for i in range(links):
+            a,b=struct.unpack_from("<II",blob,8+points*9+i*8)
+            self.assertIn((spots[a],spots[b]),edges)
+        known=set(spots)
+        for area in jobs["areas"]: self.assertIn(tuple(area["p"]),known)
+        decks=json.loads((region/"deck_heights.json").read_text())["tiles"]
+        self.assertGreater(len(decks),50)
 
     def test_infill_overlay_is_separate_and_well_formed(self):
         region=Path(__file__).resolve().parents[1]/"world/regions/dhaka_city"
@@ -44,4 +47,4 @@ class CityDatasetTest(unittest.TestCase):
         blob=(region/"infill.bin").read_bytes()
         self.assertIn("not map data",overlay["source"])
         self.assertEqual(sum(count for _,count in overlay["index"].values())*overlay["record_bytes"],len(blob))
-        self.assertEqual({blob[i+8] for i in range(0,len(blob),10)},set(range(7)))
+        self.assertEqual({blob[i+8] for i in range(0,len(blob),10)},set(range(9)))

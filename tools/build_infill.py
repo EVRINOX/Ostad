@@ -4,7 +4,8 @@
 OpenStreetMap leaves many real blocks empty. This derives a separate overlay of plausible plots that never
 touches mapped roads, buildings, water, elevated rail or the listed open spaces. Original map data is unchanged.
 Record: int16 x,y (decimetres in tile), uint16 heading (1/65536 turn), uint8 width,depth (quarter metres),
-uint8 kind, uint8 storeys. Kinds: 0 plain 1 street house 2 apartment block 3 mosque 4 school 5 college 6 market.
+uint8 kind, uint8 storeys. Kinds: 0 plain 1 street house 2 apartment block 3 mosque 4 school 5 college 6 market
+7 charging station 8 hospital. stations.json lists the charging stations for navigation.
 Needs numpy and opencv at build time only.
 """
 import argparse, json, math, struct
@@ -23,7 +24,7 @@ OPEN = [(23.7380, 90.4005, 330), (23.7332, 90.3985, 300), (23.7625, 90.3786, 430
         (23.8130, 90.3450, 700), (23.8190, 90.3470, 600), (23.7262, 90.4085, 170), (23.7245, 90.4165, 230),
         (23.7284, 90.4128, 170), (23.7305, 90.3925, 170), (23.7180, 90.3885, 150)]
 # kind: (width range, depth range, setback, storeys, minimum spacing)
-LANDMARKS = [(5, (30, 38), (16, 19), 9, (4, 6), 1100), (4, (24, 32), (12, 15), 8, (3, 4), 520),
+LANDMARKS = [(8, (28, 38), (17, 21), 6.3, (5, 8), 1000), (7, (21, 25), (14, 16), 3.2, (1, 1), 650), (5, (30, 38), (16, 19), 9, (4, 6), 1100), (4, (24, 32), (12, 15), 8, (3, 4), 520),
              (3, (13, 18), (15, 20), 3, (2, 2), 330), (6, (22, 34), (16, 22), 3, (3, 4), 480),
              (2, (18, 26), (15, 19), 4, (9, 15), 70)]
 
@@ -102,7 +103,7 @@ def main(region):
         for index in order:
             a, b, half, major, service = roads[index]
             length = math.dist(a, b)
-            if length < 6 or service or (kind in (5, 6) and not major) or urban(a) < 45:
+            if length < 6 or service or (kind in (5, 6, 7, 8) and not major) or urban(a) < 45:
                 continue
             axis = (b-a)/length
             for side in rng.permutation([-1, 1]):
@@ -110,7 +111,7 @@ def main(region):
                 along = rng.uniform(0, length)
                 width, depth = rng.uniform(*widths), rng.uniform(*depths)
                 # Yards are part of the claimed plot.
-                yard = 6.0 if kind in (4, 5) else 0.0
+                yard = 7.0 if kind == 8 else (6.0 if kind in (4, 5) else 0.0)
                 c = a+axis*along+n*(half+back+(depth+yard)/2-(3 if yard else 0))
                 key = (int(c[0]//spacing), int(c[1]//spacing))
                 if any(math.dist(c, q) < spacing for dx in (-1, 0, 1) for dy in (-1, 0, 1) for q in placed.get((key[0]+dx, key[1]+dy), [])):
@@ -159,7 +160,9 @@ def main(region):
         blob += b''.join(records)
     (region/'infill.bin').write_bytes(blob)
     (region/'infill_index.json').write_text(json.dumps({'version': 1, 'source': 'Illustrative plots, not map data', 'record_bytes': 10, 'index': index}, separators=(',', ':')))
-    kinds = np.bincount([l[4] for l in lots], minlength=7)
+    stations = [[round(float(c[0]+west), 1), round(float(c[1]+north), 1), round(heading, 4), round(width, 2), round(depth, 2)] for c, heading, width, depth, kind, _f in lots if kind == 7]
+    (region/'stations.json').write_text(json.dumps({'source': 'Illustrative charging stations, not map data', 'stations': stations}, separators=(',', ':')))
+    kinds = np.bincount([l[4] for l in lots], minlength=9)
     print('plots', len(lots), 'landmarks', big, 'by kind', kinds.tolist(), 'bytes', len(blob))
 
 

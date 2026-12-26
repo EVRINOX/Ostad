@@ -1,20 +1,50 @@
 class_name StreetScenery
 extends Node3D
 
-const MAX_TREES: int = 36
-const MAX_LIGHTS: int = 24
+const MAX_TREES: int = 52
+const MAX_LIGHTS: int = 60
+const LAMP_GAP: float = 19.0
 var _trunks: MultiMesh
 var _leaves: MultiMesh
 var _poles: MultiMesh
 var _heads: MultiMesh
 var _shelter: Node3D
 var _center := Vector2(INF,INF)
-const MAX_BUSHES: int = 90
+const MAX_BUSHES: int = 170
 var stale: bool = false
 var _bushes: MultiMesh
 var _solids: Array[CollisionShape3D] = []
 var _shelter_solid: CollisionShape3D
-var _greens: Array[Color] = [Color("#b3b994"),Color("#97a57f"),Color("#bcb78c"),Color("#879a78")]
+const MAX_SKIPS: int = 6
+var _skips: Array[Node3D] = []
+# Leaf tints brighter than the photo sheet, so crowns stay lively under a hazy sky.
+var _greens: Array[Color] = [Color(0.80,0.88,0.58),Color(0.66,0.82,0.55),Color(0.92,0.93,0.55),Color(0.60,0.76,0.52),Color(0.74,0.90,0.52)]
+# Every stretch of road is planted with one scheme: tree shapes, blossom, and what fills the island.
+enum Shape {BROAD,UMBRELLA,COLUMN,PALM}
+const RED := Color(1.0,0.16,0.05)
+const GOLD := Color(1.0,0.74,0.08)
+const LILAC := Color(0.72,0.40,0.92)
+const PINK := Color(0.98,0.18,0.55)
+const ORANGE := Color(1.0,0.42,0.05)
+const WHITE := Color(1.0,0.97,0.9)
+# Tree: shape, blossom, share in flower in summer and winter. Bush: leaf tint, blossom, summer and winter share.
+const SCHEMES: Array = [
+	{"trees":[[Shape.UMBRELLA,RED,0.62,0.0]],"bushes":[[Color(0.72,0.86,0.52),PINK,0.5,0.7],[Color(1.08,1.02,0.36),GOLD,0.1,0.1]]},
+	{"trees":[[Shape.PALM,GOLD,0.0,0.0]],"bushes":[[Color(0.72,0.86,0.52),RED,0.55,0.3],[Color(1.08,1.02,0.36),GOLD,0.0,0.0],[Color(0.72,0.86,0.52),WHITE,0.4,0.5]]},
+	{"trees":[[Shape.BROAD,LILAC,0.5,0.0],[Shape.UMBRELLA,GOLD,0.55,0.0]],"bushes":[[Color(1.0,0.72,0.42),Color(0.86,0.16,0.18),0.45,0.35],[Color(0.72,0.86,0.52),PINK,0.45,0.75]]},
+	{"trees":[[Shape.COLUMN,GOLD,0.0,0.0],[Shape.BROAD,PINK,0.35,0.0]],"bushes":[[Color(0.76,0.88,0.54),ORANGE,0.55,0.75],[Color(0.76,0.88,0.54),GOLD,0.35,0.8]]},
+	{"trees":[[Shape.BROAD,WHITE,0.0,0.0]],"bushes":[[Color(0.76,0.88,0.54),PINK,0.0,0.3],[Color(0.76,0.88,0.54),WHITE,0.1,0.2]]}]
+var _woods: Array[MultiMesh] = []
+var _crowns: Array[MultiMesh] = []
+var tree_spots: Array[Vector3] = []
+var _pools: MultiMesh
+var _twins: MultiMesh
+var _halos: MultiMesh
+var lamp_spots: Array[Vector3] = []
+var _lamps: Array[SpotLight3D] = []
+var _bulbs: StandardMaterial3D
+var _dark: float = 0.0
+var low_graphics: bool = false
 
 func _ready() -> void:
 	_shelter = preload("res://assets/scenery/bus_shelter.glb").instantiate() as Node3D
@@ -23,9 +53,20 @@ func _ready() -> void:
 	var leaf := ShaderMaterial.new()
 	leaf.shader = preload("res://assets/foliage.gdshader")
 	leaf.set_shader_parameter("leaves",preload("res://assets/textures/leaves.png"))
-	_trunks = _batch(_trunk_mesh(),MAX_TREES,Color("#6d5f50"),false)
-	_leaves = _batch(_foliage_mesh([Vector3(0.9,-0.1,0.4),Vector3(-0.95,0.15,0.5),Vector3(0.05,0.0,-1.05),Vector3(0.1,1.0,0.05),Vector3(-0.2,-0.35,-0.1)],17,Vector3(1.2,0.85,1.2),0.68,7),MAX_TREES,Color.WHITE,true,leaf)
-	_bushes = _batch(_foliage_mesh([Vector3.ZERO],13,Vector3(0.5,0.26,0.5),0.42,19),MAX_BUSHES,Color.WHITE,true,leaf)
+	leaf.set_shader_parameter("blossom",preload("res://assets/textures/blossom.png"))
+	var frond := leaf.duplicate() as ShaderMaterial
+	frond.set_shader_parameter("leaves",preload("res://assets/textures/frond.png"))
+	var crowns: Array = [
+		_foliage_mesh([Vector3(0.9,-0.1,0.4),Vector3(-0.95,0.15,0.5),Vector3(0.05,0.0,-1.05),Vector3(0.1,1.0,0.05),Vector3(-0.2,-0.35,-0.1)],17,Vector3(1.2,0.85,1.2),0.68,7),
+		_foliage_mesh([Vector3(1.5,-0.05,0.5),Vector3(-1.4,0.1,0.8),Vector3(0.1,0.0,-1.6),Vector3(0.0,0.35,0.1),Vector3(-1.2,-0.05,-0.9),Vector3(1.0,0.05,-0.9)],15,Vector3(1.35,0.42,1.35),0.72,11),
+		_foliage_mesh([Vector3(0,-1.9,0),Vector3(0.05,-0.9,0),Vector3(0,0.2,0.05),Vector3(0,1.3,0),Vector3(0,2.3,0)],13,Vector3(0.62,0.72,0.62),0.5,13),
+		_palm_crown()]
+	for shape in 4:
+		_woods.append(_batch(_trunk_mesh(shape),MAX_TREES,Color("#8d8375") if shape == Shape.PALM else Color("#6d5f50"),false))
+		_crowns.append(_batch(crowns[shape],MAX_TREES,Color.WHITE,true,frond if shape == Shape.PALM else leaf))
+	_trunks = _woods[0]
+	_leaves = _crowns[0]
+	_bushes = _batch(_foliage_mesh([Vector3(0,0.05,0),Vector3(0.30,-0.06,0.12),Vector3(-0.22,-0.05,-0.2)],11,Vector3(0.42,0.34,0.42),0.26,19),MAX_BUSHES,Color.WHITE,true,leaf)
 	var solid := StaticBody3D.new()
 	solid.name = "RoadsideSolids"
 	add_child(solid)
@@ -44,16 +85,94 @@ func _ready() -> void:
 	_shelter_solid.shape = bench
 	_shelter_solid.disabled = true
 	solid.add_child(_shelter_solid)
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.04
-	pole.bottom_radius = 0.09
-	pole.height = 5.8
-	pole.radial_segments = 7
-	pole.rings = 1
-	_poles = _batch(pole,MAX_LIGHTS,Color("#666e66"),false)
-	var head := BoxMesh.new()
-	head.size = Vector3(0.7,0.12,0.22)
-	_heads = _batch(head,MAX_LIGHTS,Color("#b6bab1"),false)
+	for i in MAX_SKIPS:
+		var skip := preload("res://assets/traffic/dumpster.glb").instantiate() as Node3D
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.9,1.4,1.2)
+		shape.shape = box
+		shape.position.y = 0.7
+		shape.disabled = true
+		body.add_child(shape)
+		skip.add_child(body)
+		skip.visibility_changed.connect(func(): shape.set_deferred("disabled",not skip.visible))
+		add_child(skip)
+		skip.hide()
+		_skips.append(skip)
+	_poles = _batch(_lamp_post(1),MAX_LIGHTS,Color("#7b837f"),false)
+	_twins = _batch(_lamp_post(2),MAX_LIGHTS,Color("#7b837f"),false)
+	_heads = _batch(_lamp_glass(),MAX_LIGHTS*2,Color("#c9ccc2"),false)
+	_bulbs = (get_child(get_child_count()-1) as MultiMeshInstance3D).material_override as StandardMaterial3D
+	_bulbs.emission_enabled = true
+	_bulbs.emission = Color("#ffd9a0")
+	_bulbs.emission_energy_multiplier = 0.0
+	# Light on the road under every lamp; the nearest few also light people and vehicles.
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(17,17)
+	var shine := ShaderMaterial.new()
+	shine.shader = preload("res://assets/glow.gdshader")
+	shine.set_shader_parameter("strength",0.8)
+	_pools = _batch(disc,MAX_LIGHTS*2,Color.WHITE,true,shine)
+	(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Glare around each lamp, seen from the whole length of the street.
+	var flare := QuadMesh.new()
+	flare.size = Vector2(1.9,1.9)
+	var glare := shine.duplicate() as ShaderMaterial
+	glare.set_shader_parameter("halo",true)
+	glare.set_shader_parameter("strength",0.75)
+	_halos = _batch(flare,MAX_LIGHTS*2,Color.WHITE,true,glare)
+	(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 4:
+		var lamp := SpotLight3D.new()
+		lamp.rotation_degrees.x = -90.0
+		lamp.spot_range = 11.5
+		lamp.spot_angle = 62.0
+		lamp.spot_attenuation = 0.8
+		lamp.light_color = Color("#ffd7a0")
+		lamp.visible = false
+		add_child(lamp)
+		_lamps.append(lamp)
+
+const POST: float = 7.4
+const ARM: float = 1.9
+
+func _lamp_post(arms: int) -> ArrayMesh:
+	# Tapered steel post on a flanged base; each arm curves up and out over the carriageway (+Z).
+	var steel := QuadMesh3D.new()
+	_limb(steel,Vector3(0,-0.4,0),Vector3(0,0.55,0),0.15,0.15)
+	_limb(steel,Vector3(0,0.55,0),Vector3(0,0.68,0),0.15,0.085)
+	_limb(steel,Vector3(0,0.68,0),Vector3(0,POST-0.8,0),0.085,0.055)
+	for arm in arms:
+		var out: float = 1.0 if arm == 0 else -1.0
+		var last := Vector3(0,POST-0.8,0)
+		for k in range(1,5):
+			var t := float(k)/4.0
+			var next := Vector3(0,POST-0.8+0.95*sin(t*PI*0.5),out*ARM*(1.0-cos(t*PI*0.5)))
+			_limb(steel,last,next,0.05,0.045)
+			last = next
+		# Housing of the lamp head.
+		var from := Vector3(0,POST+0.17,out*(ARM-0.12))
+		var to := Vector3(0,POST+0.20,out*(ARM+0.62))
+		var wide := Vector3(0.15,0,0)
+		var up := Vector3(0,0.09,0)
+		steel.quad(from-wide+up,from+wide+up,to-wide*0.7+up*0.6,to+wide*0.7+up*0.6,Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO)
+		for side: float in [-1.0,1.0]:
+			steel.quad(from+wide*side-up*0.6,to+wide*0.7*side-up*0.4,from+wide*side+up,to+wide*0.7*side+up*0.6,Vector3(side,0,0),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO)
+		steel.quad(to-wide*0.7-up*0.4,to+wide*0.7-up*0.4,to-wide*0.7+up*0.6,to+wide*0.7+up*0.6,Vector3(0,0,out),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO)
+	var mesh := ArrayMesh.new()
+	steel.commit(mesh,null)
+	return mesh
+
+func _lamp_glass() -> ArrayMesh:
+	# The lit panel under the head, relative to the foot of the post.
+	var pane := QuadMesh3D.new()
+	var near := ARM-0.06
+	var far := ARM+0.58
+	pane.quad(Vector3(-0.13,POST+0.115,near),Vector3(0.13,POST+0.115,near),Vector3(-0.10,POST+0.15,far),Vector3(0.10,POST+0.15,far),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO)
+	var mesh := ArrayMesh.new()
+	pane.commit(mesh,null)
+	return mesh
 
 func _limb(target: QuadMesh3D, from: Vector3, to: Vector3, wide: float, thin: float) -> void:
 	var axis := (to-from).normalized()
@@ -65,13 +184,55 @@ func _limb(target: QuadMesh3D, from: Vector3, to: Vector3, wide: float, thin: fl
 		var d1 := side*cos(TAU*(i+1)/SIDES)+front*sin(TAU*(i+1)/SIDES)
 		target.quad(from+d0*wide,from+d1*wide,to+d0*thin,to+d1*thin,(d0+d1).normalized(),Vector2(float(i)/SIDES,1),Vector2(float(i+1)/SIDES,1),Vector2(float(i)/SIDES,0),Vector2(float(i+1)/SIDES,0))
 
-func _trunk_mesh() -> ArrayMesh:
+func _trunk_mesh(shape: int) -> ArrayMesh:
 	var wood := QuadMesh3D.new()
-	_limb(wood,Vector3(0,-0.6,0),Vector3(0.08,2.5,0.05),0.21,0.15)
-	for fork: Vector3 in [Vector3(1.0,4.0,0.4),Vector3(-0.8,4.2,0.6),Vector3(0.1,4.4,-0.9)]:
-		_limb(wood,Vector3(0.08,2.35,0.05),fork,0.12,0.04)
+	match shape:
+		Shape.PALM:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(0.10,1.2,0.0),0.24,0.16)
+			_limb(wood,Vector3(0.10,1.2,0.0),Vector3(0.22,4.2,0.05),0.16,0.135)
+			_limb(wood,Vector3(0.22,4.2,0.05),Vector3(0.18,6.4,0.05),0.135,0.11)
+		Shape.COLUMN:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(0.0,5.6,0.0),0.14,0.05)
+		Shape.UMBRELLA:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(0.05,2.3,0.05),0.20,0.15)
+			for fork: Vector3 in [Vector3(1.7,3.95,0.5),Vector3(-1.5,4.05,0.8),Vector3(0.1,4.0,-1.7),Vector3(-1.1,3.9,-1.0)]:
+				_limb(wood,Vector3(0.05,2.2,0.05),fork,0.11,0.035)
+		_:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(0.08,2.5,0.05),0.21,0.15)
+			for fork: Vector3 in [Vector3(1.0,4.0,0.4),Vector3(-0.8,4.2,0.6),Vector3(0.1,4.4,-0.9)]:
+				_limb(wood,Vector3(0.08,2.35,0.05),fork,0.12,0.04)
 	var mesh := ArrayMesh.new()
 	wood.commit(mesh,null)
+	return mesh
+
+func _palm_crown() -> ArrayMesh:
+	# Arching fronds, each three pieces long, in two tiers.
+	var fronds := QuadMesh3D.new()
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
+	for i in 15:
+		var turn := TAU*float(i)*0.381966+random.randf()*0.2
+		var out := Vector3(cos(turn),0,sin(turn))
+		var side := Vector3(-sin(turn),0,cos(turn))
+		var rise := random.randf_range(0.25,1.1) if i%2 == 0 else random.randf_range(-0.25,0.35)
+		var reach := random.randf_range(2.1,2.7)
+		var spine: Array[Vector3] = [Vector3.ZERO]
+		for k in range(1,4):
+			var t := float(k)/3.0
+			spine.append(out*reach*(t-0.12*t*t)+Vector3.UP*(rise*t*1.5-1.75*t*t))
+		for k in 3:
+			var wide0 := side*0.52
+			var normal := (spine[k+1]-spine[k]).cross(side).normalized()
+			if normal.y < 0.0:
+				normal = -normal
+			var light := lerpf(0.82,1.05,random.randf())
+			var sag := Vector3.DOWN*0.16
+			for half: float in [-1.0,1.0]:
+				# Each side of the frond hangs from the spine.
+				fronds.quad(spine[k],spine[k]+wide0*half+sag,spine[k+1],spine[k+1]+wide0*half+sag,(normal+side*half*0.3+Vector3.UP*0.3).normalized(),
+					Vector2(0.5,1.0-k/3.0),Vector2(0.5+half*0.5,1.0-k/3.0),Vector2(0.5,1.0-(k+1)/3.0),Vector2(0.5+half*0.5,1.0-(k+1)/3.0),Color(light,light,light,1.0))
+	var mesh := ArrayMesh.new()
+	fronds.commit(mesh,null)
 	return mesh
 
 func _foliage_mesh(lobes: Array[Vector3], cards: int, radius: Vector3, card_size: float, seed_value: int) -> ArrayMesh:
@@ -91,7 +252,7 @@ func _foliage_mesh(lobes: Array[Vector3], cards: int, radius: Vector3, card_size
 			var u := facing.cross(Vector3.UP if absf(facing.y) < 0.9 else Vector3.RIGHT).normalized().rotated(facing,random.randf()*TAU)*card_size*random.randf_range(0.7,1.15)
 			var v := facing.cross(u.normalized())*u.length()
 			var light := lerpf(0.55,1.0,clampf((center.y+1.0)*0.5,0.0,1.0))
-			spray.quad(center-u-v,center+u-v,center-u+v,center+u+v,(center+outward*0.6+Vector3.UP*0.5).normalized(),Vector2(0,1),Vector2.ONE,Vector2.ZERO,Vector2(1,0),Color(light,light,light*0.94))
+			spray.quad(center-u-v,center+u-v,center-u+v,center+u+v,(center+outward*0.6+Vector3.UP*0.5).normalized(),Vector2(0,1),Vector2.ONE,Vector2.ZERO,Vector2(1,0),Color(light,light,light*0.94,random.randf()*0.98))
 	var mesh := ArrayMesh.new()
 	spray.commit(mesh,null)
 	return mesh
@@ -100,6 +261,7 @@ func _batch(mesh: Mesh, count: int, tint: Color, colors: bool, custom: Material 
 	var instances := MultiMesh.new()
 	instances.transform_format = MultiMesh.TRANSFORM_3D
 	instances.use_colors = colors
+	instances.use_custom_data = colors
 	instances.mesh = mesh
 	instances.instance_count = count
 	instances.visible_instance_count = 0
@@ -118,7 +280,9 @@ func reset() -> void:
 		node.set_deferred("disabled",true)
 	if _shelter_solid != null:
 		_shelter_solid.set_deferred("disabled",true)
-	for mesh in [_trunks,_leaves,_poles,_heads,_bushes]:
+	tree_spots.clear()
+	lamp_spots.clear()
+	for mesh: MultiMesh in _woods+_crowns+[_poles,_twins,_heads,_bushes,_pools,_halos]:
 		if mesh != null:
 			mesh.visible_instance_count = 0
 
@@ -192,49 +356,63 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 	for island in islands:
 		var a: Vector2 = island["a"]
 		var b: Vector2 = island["b"]
-		var middle := (a+b)*0.5
-		if middle.distance_to(center) < 170.0 and float(island["gap"]) > 1.0:
+		if float(island["gap"]) <= 1.0 or ((a+b)*0.5).distance_to(center) > 185.0:
+			continue
+		var pieces := maxi(1,roundi(a.distance_to(b)/2.6))
+		for i in pieces:
+			var middle := a.lerp(b,(float(i)+0.5)/pieces)
 			planting.append({"point":middle,"dist":middle.distance_to(center),"side":(b-a).normalized().orthogonal(),"gap":island["gap"]})
 	planting.sort_custom(func(a: Dictionary,b: Dictionary): return a["dist"] < b["dist"])
 	var accepted: Array[Vector2] = []
 	var trees: int = 0
+	var counts: Array[int] = [0,0,0,0]
+	tree_spots.clear()
 	var lights: int = 0
 	var bushes: int = 0
+	lights = _place_lights(center,roads,buildings,terrain,bounds,islands)
 	for group in [planting,verge]:
 		var island_group: bool = group == planting
 		for data: Dictionary in group:
 			var point: Vector2 = data["point"]
 			var hash_value: int = absi(hash(Vector2i(point.round())))
 			var base := Vector3(point.x,terrain.height_at(point)+(0.36 if island_group else 0.0),point.y)
+			# One planting scheme per 180 m of city, so an avenue reads as designed and the next one differs.
+			var scheme: Dictionary = SCHEMES[absi(hash(Vector2i((point/180.0).floor())))%SCHEMES.size()]
 			if island_group and bushes < MAX_BUSHES and float(data["gap"]) > 1.3:
-				var spread := Basis(Vector3.UP,float(hash_value%62)*0.1).scaled(Vector3.ONE*(0.8+float(hash_value%5)*0.09))
+				var plant: Array = scheme["bushes"][(hash_value/3)%scheme["bushes"].size()]
+				var spread := Basis(Vector3.UP,float(hash_value%62)*0.1).scaled(Vector3(1.0,0.85+float(hash_value%4)*0.12,1.0)*(0.85+float(hash_value%5)*0.09))
 				_bushes.set_instance_transform(bushes,Transform3D(spread,base+Vector3.UP*0.3))
-				_bushes.set_instance_color(bushes,_greens[hash_value%_greens.size()])
+				_bushes.set_instance_color(bushes,plant[0])
+				_bushes.set_instance_custom_data(bushes,_flowering(plant[1],plant[2],plant[3]))
 				bushes += 1
 			var near: bool = _shelter.visible and point.distance_to(Vector2(_shelter.position.x,_shelter.position.z)) < 5.0
 			for other in accepted:
 				if other.distance_to(point) < (12.0 if island_group else 10.0):
 					near = true
 					break
+			for post in lamp_spots:
+				near = near or Vector2(post.x,post.z).distance_to(point) < 4.5
 			if near or not _clear(point,roads,buildings,0.35 if island_group else 0.65):
 				continue
-			var lamp: bool = hash_value%3 == 0 or (island_group and float(data["gap"]) < 2.0)
-			if lamp and lights < MAX_LIGHTS:
+			if trees < MAX_TREES and not _overhangs(point,buildings):
 				accepted.append(point)
-				_poles.set_instance_transform(lights,Transform3D(Basis.IDENTITY,base+Vector3.UP*2.9))
-				var side: Vector2 = data["side"]
-				var angle: float = atan2(side.y,side.x)
-				var shift: float = 0.0 if island_group else 0.35
-				_heads.set_instance_transform(lights,Transform3D(Basis(Vector3.UP,-angle).scaled_local(Vector3(2.6 if island_group else 1.0,1,1)),base+Vector3(-side.x*shift,5.75,-side.y*shift)))
-				_place_solid(MAX_TREES+lights,base)
-				lights += 1
-			elif not lamp and trees < MAX_TREES and not _overhangs(point,buildings):
-				accepted.append(point)
+				var kinds: Array = scheme["trees"]
+				var tree: Array = kinds[(hash_value/7)%kinds.size()]
+				if not island_group and hash_value%3 != 1:
+					# Footpaths keep more of the ordinary shade trees.
+					tree = [Shape.BROAD,LILAC,0.0,0.0]
+				var shape: int = tree[0]
 				var size: float = (0.72 if island_group else 0.85)+float(hash_value%40)/110.0
+				if shape == Shape.PALM or shape == Shape.COLUMN:
+					size = 0.9+float(hash_value%30)/110.0
 				var turn := Basis(Vector3.UP,float(hash_value%628)*0.01).scaled(Vector3(size,size*(0.95+float(hash_value%7)*0.03),size))
-				_trunks.set_instance_transform(trees,Transform3D(turn,base))
-				_leaves.set_instance_transform(trees,Transform3D(turn,base+Vector3.UP*4.35*size))
-				_leaves.set_instance_color(trees,_greens[hash_value%_greens.size()])
+				var slot := counts[shape]
+				_woods[shape].set_instance_transform(slot,Transform3D(turn,base))
+				_crowns[shape].set_instance_transform(slot,Transform3D(turn,base+turn*Vector3([0.0,0.0,0.0,0.18][shape],[4.35,4.2,4.0,6.4][shape],0.0)))
+				_crowns[shape].set_instance_color(slot,_greens[hash_value%_greens.size()])
+				_crowns[shape].set_instance_custom_data(slot,_flowering(tree[1],tree[2]*(0.75+float(hash_value%6)*0.08),tree[3]))
+				counts[shape] += 1
+				tree_spots.append(base)
 				_place_solid(trees,base)
 				trees += 1
 	for i in MAX_TREES:
@@ -243,19 +421,143 @@ func refresh(center: Vector2, roads: Array[Dictionary], buildings: Array, terrai
 	for i in MAX_LIGHTS:
 		if i >= lights:
 			_solids[MAX_TREES+i].set_deferred("disabled",true)
-	_trunks.visible_instance_count = trees
-	_leaves.visible_instance_count = trees
+	for shape in 4:
+		_woods[shape].visible_instance_count = counts[shape]
+		_crowns[shape].visible_instance_count = counts[shape]
 	_bushes.visible_instance_count = bushes
-	_poles.visible_instance_count = lights
-	_heads.visible_instance_count = lights
+	_shine(center)
+
+static func _flowering(tone: Color, summer: float, in_winter: float) -> Color:
+	# The shader reads the fraction in summer and the whole tenths in winter.
+	return Color(tone.r,tone.g,tone.b,minf(summer,1.0)*0.9+floorf(in_winter*10.0))
+
+func set_dark(value: float) -> void:
+	_dark = value
+	if _bulbs == null:
+		return
+	_bulbs.emission_energy_multiplier = 2.6*value
+	for lamp in _lamps:
+		lamp.light_energy = 3.2*value
+		lamp.visible = value > 0.1 and not low_graphics and lamp.get_meta("used",false)
+
+func _shine(center: Vector2) -> void:
+	# Lamps were placed nearest first within each group; light the closest ones.
+	var order: Array = []
+	for i in _pools.visible_instance_count:
+		var at := _halos.get_instance_transform(i).origin
+		order.append([Vector2(at.x,at.z).distance_squared_to(center),at])
+	order.sort_custom(func(a: Array,b: Array): return a[0] < b[0])
+	for i in _lamps.size():
+		_lamps[i].set_meta("used",i < order.size())
+		if i < order.size():
+			_lamps[i].position = order[i][1]-Vector3.UP*0.1
+	set_dark(_dark)
+
+var _shine_wait: float = 0.0
+func follow(center: Vector2, delta: float) -> void:
+	_shine_wait -= delta
+	if _dark > 0.1 and _shine_wait <= 0.0:
+		_shine_wait = 0.5
+		_shine(center)
+
+func _place_lights(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2, islands: Array[Dictionary]) -> int:
+	# A lamp every 25 m or so: twin arms on islands, single arms over the kerb elsewhere.
+	# Candidates compete by a fixed number of their own, so a lamp stays put as the player moves on.
+	var options: Array = []
+	for island in islands:
+		var a: Vector2 = island["a"]
+		var b: Vector2 = island["b"]
+		if float(island["gap"]) < 0.9 or ((a+b)*0.5).distance_to(center) > 180.0:
+			continue
+		for i in maxi(1,roundi(a.distance_to(b)/3.0)):
+			var point := a.lerp(b,(float(i)+0.5)/maxi(1,roundi(a.distance_to(b)/3.0)))
+			options.append([-1.0e9+absi(hash(Vector2i((point*2.0).round())))%100000,point,(b-a).normalized().orthogonal(),true])
+	for road in roads:
+		if road["class"] not in ["trunk","primary","secondary","tertiary","residential","unclassified","living_street"] or road.get("bridge",false):
+			continue
+		var a: Vector2 = road["a"]
+		var b: Vector2 = road["b"]
+		if a.distance_to(b) < 5.0 or Geometry2D.get_closest_point_to_segment(center,a,b).distance_to(center) > 170.0:
+			continue
+		var side := (b-a).normalized().orthogonal()
+		var pieces := maxi(1,roundi(a.distance_to(b)/8.0))
+		for i in pieces:
+			for turn: float in [1.0,-1.0]:
+				var point := a.lerp(b,(float(i)+0.5)/pieces)+side*turn*(float(road["width"])*0.5+0.75)
+				if not bounds.has_area() or bounds.has_point(point):
+					options.append([float(absi(hash(Vector2i((point*2.0).round())))%100000),point,-side*turn,false])
+	options.sort_custom(func(p: Array,q: Array): return p[0] < q[0])
+	var chosen: Array = []
+	var cells: Dictionary = {}
+	for option: Array in options:
+		var point: Vector2 = option[1]
+		if point.distance_to(center) > 170.0:
+			continue
+		var cell := Vector2i((point/LAMP_GAP).floor())
+		var crowded: bool = false
+		for dx in [-1,0,1]:
+			for dy in [-1,0,1]:
+				for other: Vector2 in cells.get(cell+Vector2i(dx,dy),[]):
+					crowded = crowded or other.distance_to(point) < LAMP_GAP
+		if crowded or terrain.is_water(point) or (not option[3] and _on_island(point,islands)) or not _clear(point,roads,buildings,0.35):
+			continue
+		if _shelter.visible and point.distance_to(Vector2(_shelter.position.x,_shelter.position.z)) < 4.0:
+			continue
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(point)
+		chosen.append(option)
+	chosen.sort_custom(func(p: Array,q: Array): return p[1].distance_squared_to(center) < q[1].distance_squared_to(center))
+	lamp_spots.clear()
+	var singles: int = 0
+	var twins: int = 0
+	var heads: int = 0
+	for option: Array in chosen.slice(0,MAX_LIGHTS):
+		var point: Vector2 = option[1]
+		var out: Vector2 = option[2]
+		var base := Vector3(point.x,terrain.height_at(point)+(0.36 if option[3] else 0.05),point.y)
+		var stand := Transform3D(Basis(Vector3.UP,atan2(out.x,out.y)),base)
+		if option[3]:
+			_twins.set_instance_transform(twins,stand)
+			twins += 1
+		else:
+			_poles.set_instance_transform(singles,stand)
+			singles += 1
+		for arm in (2 if option[3] else 1):
+			var faced := stand if arm == 0 else stand*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)
+			_heads.set_instance_transform(heads,faced)
+			var head := faced*Vector3(0,POST+0.08,ARM+0.26)
+			_halos.set_instance_transform(heads,Transform3D(Basis.IDENTITY,head))
+			_halos.set_instance_color(heads,Color("#ffd6a0"))
+			var under := Vector2(head.x,head.z)
+			_pools.set_instance_transform(heads,Transform3D(Basis.IDENTITY,Vector3(under.x,terrain.height_at(under)+0.24,under.y)))
+			_pools.set_instance_color(heads,Color("#ffcf8f"))
+			heads += 1
+		_place_solid(MAX_TREES+lamp_spots.size(),base)
+		lamp_spots.append(base)
+	_poles.visible_instance_count = singles
+	_twins.visible_instance_count = twins
+	_heads.visible_instance_count = heads
+	_pools.visible_instance_count = heads
+	_halos.visible_instance_count = heads
+	return lamp_spots.size()
+
+func place_skips(center: Vector2, dumps: Array, terrain: TerrainGrid) -> void:
+	dumps.sort_custom(func(a: Dictionary,b: Dictionary): return a["at"].distance_to(center) < b["at"].distance_to(center))
+	for i in MAX_SKIPS:
+		_skips[i].visible = i < dumps.size() and dumps[i]["at"].distance_to(center) < 200.0
+		if _skips[i].visible:
+			var at: Vector2 = dumps[i]["at"]
+			_skips[i].position = Vector3(at.x,terrain.height_at(at)+0.02,at.y)
+			_skips[i].rotation.y = float(dumps[i]["yaw"])
 
 func posts() -> Array[Vector3]:
 	# x, z and radius of everything round and solid beside the road.
 	var result: Array[Vector3] = []
-	for i in _trunks.visible_instance_count:
+	for i in tree_spots.size():
 		var spot := _solids[i].position
 		result.append(Vector3(spot.x,spot.z,0.26))
-	for i in _poles.visible_instance_count:
+	for i in lamp_spots.size():
 		var spot := _solids[MAX_TREES+i].position
 		result.append(Vector3(spot.x,spot.z,0.14))
 	if _shelter.visible:

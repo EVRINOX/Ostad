@@ -203,7 +203,6 @@ def facades(src):
         slab(img, y, (188, 194, 197))
         window(img, 256, y, 50 + f, curtain=curtains[f])
         window(img, 768, y, 60 + f, curtain=None if f else curtains[2], width=1.3 if f else 1.55)
-    air_conditioner(img, 512 + 5, 1024 - 20)
     pipe(img, 1000)
     save("facade_plaster.jpg", img, 88)
     save("wall_plaster.jpg", cv2.resize(white, (512, 512), interpolation=cv2.INTER_AREA), 88)
@@ -272,11 +271,12 @@ def landmarks(plaster):
                 rect(img, x0, line, x1, line + 2, (160, 166, 168))
                 for q, tone in enumerate([(150, 110, 80), (190, 196, 198), (84, 84, 160), (112, 150, 176)]):
                     rect(img, x0 + 18 + q * 52, line, x0 + 54 + q * 52, line + 70 + 14 * (q % 3), tone)
-            top = y - 1.08 * s
-            rect(img, x0 - 6, top, x1 + 6, top + 9, (150, 156, 158))
-            for g in np.arange(x0, x1, 13):
-                rect(img, g, top, g + 4, y1, (70, 76, 80))
-            rect(img, x0 - 6, y1 - 6, x1 + 6, y, (176, 182, 184))
+            top = y - 1.05 * s
+            img[int(top):int(y), int(x0 - 8):int(x1 + 8)] = white[int(top):int(y), int(x0 - 8):int(x1 + 8)] * .97
+            rect(img, x0 - 10, top - 4, x1 + 10, top + 9, (176, 182, 184))
+            for g in np.arange(x0 + 20, x1 - 26, 34):
+                rect(img, g, top + 40, g + 12, y - 52, (58, 64, 68))
+                shade(img, g, top + 40, g + 12, top + 60, .5, 1)
             window(img, x + 2.32 * s, y, 160 + f * 2 + k, width=1.05, sill=.95, height=1.3, curtain=[(150, 170, 205), None, (178, 160, 120), (120, 150, 120)][f * 2 + k])
         slab(img, y, (182, 188, 191), .13)
     save("facade_apartment.jpg", img, 88)
@@ -328,8 +328,9 @@ def landmarks(plaster):
     save("facade_mosque.jpg", img, 88)
 
     names = [("জামে মসজিদ", (60, 96, 28)), ("প্রাথমিক বিদ্যালয়", (120, 72, 30)), ("উচ্চ বিদ্যালয়", (40, 44, 122)), ("ডিগ্রি কলেজ", (92, 48, 24)),
-             ("সুপার মার্কেট", (32, 36, 150)), ("কাঁচাবাজার", (40, 96, 40)), ("আবাসিক ভবন", (70, 74, 78)), ("ভাড়া হবে", (36, 110, 190))]
-    sheet = np.zeros((512, 1024, 3), np.float32)
+             ("সুপার মার্কেট", (32, 36, 150)), ("কাঁচাবাজার", (40, 96, 40)), ("আবাসিক ভবন", (70, 74, 78)), ("ভাড়া হবে", (36, 110, 190)),
+             ("চার্জিং স্টেশন", (112, 84, 18)), ("জেনারেল হাসপাতাল", (58, 118, 34)), ("জরুরি বিভাগ", (36, 36, 176)), ("অটো চার্জ", (40, 104, 40))]
+    sheet = np.zeros((768, 1024, 3), np.float32)
     for i, (name, tone) in enumerate(names):
         cell = np.repeat(np.linspace(1.1, .9, 128, dtype=np.float32)[:, None, None], 512, 1) * np.array(tone, np.float32)
         pil = Image.new("L", (512, 128), 0)
@@ -505,6 +506,95 @@ def shops(src, plaster):
     save("shop_bays.jpg", cv2.resize(sheet, (2048, 1024), interpolation=cv2.INTER_AREA), 88)
 
 
+def hospital(plaster):
+    grain = plaster - cv2.GaussianBlur(plaster, (0, 0), 40)
+    img = np.array([204, 214, 210], np.float32) + grain * .9
+    weather(img, 171, .14)
+    s = PX
+    for f, y in enumerate((512, 1024)):
+        for k, x in enumerate((0, 512)):
+            x0, x1 = x + .35 * s, x + 2.65 * s
+            y0, y1 = y - 2.35 * s, y - .85 * s
+            rect(img, x0 - 10, y0 - 10, x1 + 10, y1 + 10, (176, 184, 184))
+            glass(img, x0, y0, x1, y1, 180 + 2 * f + k, [(200, 206, 196), (196, 204, 188), None, (204, 208, 200)][2 * f + k])
+            img[int(y0):int(y1), int(x0):int(x1)] *= np.array([1.25, 1.2, 1.05], np.float32)
+            for q in range(1, 4):
+                rect(img, x0 + (x1 - x0) * q / 4 - 3, y0, x0 + (x1 - x0) * q / 4 + 3, y1, (178, 186, 186))
+            shade(img, x0, y0, x1, y0 + 44, .45, 1)
+        rect(img, 0, y - .62 * s, 1024, y - .34 * s, (126, 142, 70))
+        slab(img, y, (184, 192, 190), .1)
+    save("facade_hospital.jpg", img, 88)
+
+
+def litter():
+    """Street litter on alpha: crushed packets, paper, polythene, cups and leaves, four 1 m patches."""
+    S = 1024
+    rgb = np.full((S, S, 3), (92, 104, 112), np.uint8)
+    a = np.zeros((S, S), np.uint8)
+    r = np.random.default_rng(8)
+    tones = [(206, 212, 214), (190, 196, 200), (150, 170, 184), (60, 60, 150), (150, 90, 40), (60, 120, 70), (50, 140, 190), (70, 84, 98), (40, 48, 54)]
+    for qy in range(2):
+        for qx in range(2):
+            for _ in range(20 + 16 * (qx + 2 * qy)):
+                cx, cy = (qx + r.uniform(.12, .88)) * S / 2, (qy + r.uniform(.12, .88)) * S / 2
+                size = r.uniform(9, 34)
+                n = int(r.integers(5, 10))
+                ang = np.sort(r.uniform(0, 2 * np.pi, n))
+                stretch = r.uniform(.45, 1)
+                spin = r.uniform(0, np.pi)
+                rad = size * r.uniform(.55, 1.05, n)
+                pts = np.stack([np.cos(ang) * rad, np.sin(ang) * rad * stretch], 1) @ np.array([[np.cos(spin), np.sin(spin)], [-np.sin(spin), np.cos(spin)]]) + [cx, cy]
+                tone = np.array(tones[int(r.integers(len(tones)))]) * r.uniform(.75, 1.05)
+                cv2.fillPoly(rgb, [np.int32((pts + 3) * 16)], (44, 48, 50), cv2.LINE_AA, 4)
+                cv2.fillPoly(a, [np.int32((pts + 3) * 16)], 255, cv2.LINE_AA, 4)
+                cv2.fillPoly(rgb, [np.int32(pts * 16)], tuple(float(v) for v in tone), cv2.LINE_AA, 4)
+                cv2.fillPoly(a, [np.int32(pts * 16)], 255, cv2.LINE_AA, 4)
+                for _c in range(3):  # creases
+                    i, j = r.integers(0, n, 2)
+                    cv2.line(rgb, tuple(int(v) for v in pts[i]), tuple(int(v) for v in (pts[j] + [cx, cy]) / 2), tuple(float(v) * float(r.choice([.72, 1.18])) for v in tone), 1, cv2.LINE_AA)
+    # Sun-bleached and dusty: only traces of the print colours survive.
+    worn = rgb.astype(np.float32)
+    worn = worn * .42 + worn.mean(2, keepdims=True) * .3 + np.array([104, 122, 134], np.float32) * .28
+    out = cv2.resize(np.dstack([worn.astype(np.uint8), a]), (512, 512), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(OUT / "litter.png"), out)
+    # Opaque tangle for heaps, from the same pieces.
+    heap = np.full((512, 512, 3), (70, 82, 90), np.float32)
+    for k in range(9):
+        patch = np.roll(out, (int(r.integers(512)), int(r.integers(512))), (0, 1))
+        patch = np.rot90(patch, k % 4)
+        m = patch[..., 3:].astype(np.float32) / 255
+        heap = heap * .93 * (1 - m) + patch[..., :3] * m
+    save("litter_heap.jpg", heap, 86)
+
+
+def bus_boards():
+    """Hand-painted looking route boards for local buses: areas only, no real operators."""
+    routes = [("মিরপুর - ফার্মগেট - মতিঝিল", (30, 60, 190)), ("উত্তরা - মহাখালী - গুলিস্তান", (150, 70, 24)),
+              ("মোহাম্মদপুর - শাহবাগ - সায়েদাবাদ", (44, 110, 40)), ("গাবতলী - নীলক্ষেত - যাত্রাবাড়ী", (36, 130, 200))]
+    sheet = np.zeros((512, 1024, 3), np.float32)
+    for i, (text, tone) in enumerate(routes):
+        cell = np.full((128, 1024, 3), tone, np.float32)
+        pil = Image.new("L", (1024, 128), 0)
+        d = ImageDraw.Draw(pil)
+        size = 78
+        while True:
+            font = ImageFont.truetype(FONT, size, layout_engine=ImageFont.Layout.RAQM)
+            box = d.textbbox((0, 0), text, font=font)
+            if box[2] - box[0] < 960:
+                break
+            size -= 3
+        d.text(((1024 - box[2] - box[0]) / 2, (128 - box[3] - box[1]) / 2), text, font=font, fill=255, stroke_width=2, stroke_fill=255)
+        m = (np.asarray(pil, np.float32) / 255)[..., None]
+        cell = cell * (1 - m) + np.array([200, 232, 240], np.float32) * m
+        rub = cv2.resize(tileable_noise(512, 16, 400 + i), (1024, 1024))[:128]
+        keep = np.clip((rub - .16) * 6, .35, 1)[..., None]
+        cell = cell * keep + np.array([110, 122, 130], np.float32) * (1 - keep)
+        for e in ((0, 0, 1024, 5), (0, 123, 1024, 128)):
+            rect(cell, *e, (190, 200, 206))
+        sheet[i * 128:(i + 1) * 128] = cell
+    save("bus_boards.jpg", sheet, 90)
+
+
 def leaves():
     # A leafy spray on alpha; lit colour comes from the per-card vertex tint.
     S = 1024
@@ -533,6 +623,86 @@ def leaves():
     cv2.imwrite(str(OUT / "leaves.png"), out)
 
 
+def relief_maps():
+    """R: recess depth (1 = 0.9 m), G: glazing, B: rooms that light up at night. Same layout as the facades."""
+    s = PX
+    def sheet(draw, name, size=512):
+        m = np.zeros((1024, 1024, 3), np.float32)
+        draw(m)
+        small = cv2.resize(m, (size, size), interpolation=cv2.INTER_AREA)
+        cv2.imwrite(str(OUT / f"{name}_relief.png"), np.clip(small[..., ::-1] * 255, 0, 255).astype(np.uint8))
+    def fill(m, x0, y0, x1, y1, deep, glass_, lit):
+        m[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = (deep, glass_, lit)
+    def pane(m, cx, floor_y, width=1.55, sill=.9, height=1.35):
+        x0, x1, y0, y1 = cx - width / 2 * s, cx + width / 2 * s, floor_y - (sill + height) * s, floor_y - sill * s
+        fill(m, x0, y0, x1, y1, .24, 1, 1)
+        for x in (x0, (x0 + x1) / 2 - 3, x1 - 6):
+            fill(m, x, y0, x + 6, y1, .18, 0, .3)
+    def plaster_(m):
+        for f, y in enumerate((512, 1024)):
+            pane(m, 256, y); pane(m, 768, y, 1.3 if f else 1.55)
+    def brick_(m):
+        for y in (512, 1024):
+            m[y - 512:y - 46] = (.07, 0, 0)
+            for x in (0, 512):
+                m[y - 512:y, x:x + 44] = 0
+            pane(m, 278, y - 10, 1.45); pane(m, 790, y - 10, 1.45)
+    def office_(m):
+        for y in (512, 1024):
+            fill(m, 0, y - 2.35 * s, 1024, y - .85 * s, .2, 1, 1)
+            for k in range(8):
+                fill(m, k * 128, y - 2.35 * s, k * 128 + 6, y - .85 * s, .1, 0, 0)
+    def apartment_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + .18 * s, y - 2.62 * s, x + 1.62 * s, y - 1.05 * s, 1, 0, .8)
+                fill(m, x + .18 * s + 130, y - 2.2 * s, x + 1.62 * s - 16, y - 1.05 * s, 1, .7, 1)
+                pane(m, x + 2.32 * s, y, 1.05, .95, 1.3)
+    def school_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + 46, y - 2.55 * s, x + 512, y - 1.0 * s, 1, 0, .5)
+    def hospital_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                fill(m, x + .35 * s, y - 2.35 * s, x + 2.65 * s, y - .85 * s, .2, 1, 1)
+    def mosque_(m):
+        for y in (512, 1024):
+            for x in (0, 512):
+                cx, spring, foot = x + 256, y - 1.55 * s, y - .5 * s
+                t = np.linspace(0, 1, 24)
+                left = [(cx - 118 * (1 - u ** 1.7), spring - 150 * u ** .62) for u in t]
+                pts = [(cx - 118, foot)] + left + [(2 * cx - a, b) for a, b in left[::-1]] + [(cx + 118, foot)]
+                cv2.fillPoly(m, [np.int32(pts)], (.35, .6, 1.0))
+    for draw, name in ((plaster_, "facade_plaster"), (brick_, "facade_brick"), (office_, "facade_office"), (apartment_, "facade_apartment"),
+                       (school_, "facade_school"), (hospital_, "facade_hospital"), (mosque_, "facade_mosque")):
+        sheet(draw, name)
+    # Shop atlas: open bays are rooms, signboards glow after dark, shutters stay flat.
+    W, H = 512, 440
+    m = np.zeros((H * 3, W * 4, 3), np.float32)
+    k = W / 3.5
+    for i, (name, _color, kind) in enumerate(TRADES):
+        cy, cx = i // 4 * H, i % 4 * W
+        top = int(.78 * k)
+        if kind == "open":
+            m[cy + top + 20:cy + H - int(.16 * k), cx + int(.2 * k):cx + W - int(.2 * k)] = (.6, 0, 1)
+        elif kind == "shut":
+            m[cy + (top if name else int(.45 * k)):cy + H - int(.16 * k), cx + int(.2 * k):cx + W - int(.2 * k)] = (.12, 0, 0)
+        if name:
+            m[cy + 4:cy + top - 8, cx:cx + W] = (0, 0, .8)
+    cv2.imwrite(str(OUT / "shop_bays_relief.png"), np.clip(cv2.resize(m, (1024, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255, 0, 255).astype(np.uint8))
+    # Balcony railing on alpha: 1 m of turned steel bars, one ring per bay.
+    r = np.zeros((256, 256, 4), np.uint8)
+    steel, lit = (58, 62, 66, 255), (120, 126, 130, 255)
+    for y0, y1 in ((6, 22), (226, 240)):
+        r[y0:y1] = steel; r[y0:y0 + 4] = lit
+    for x in range(8, 256, 32):
+        r[14:236, x:x + 8] = steel; r[14:236, x:x + 3] = lit
+        c = (x + 20, 74)
+        cv2.circle(r, c, 11, steel, 5, cv2.LINE_AA)
+    cv2.imwrite(str(OUT / "balcony_rail.png"), r)
+
+
 if __name__ == "__main__":
     source = Path(sys.argv[1])
     road(source)
@@ -540,4 +710,7 @@ if __name__ == "__main__":
     kerb(plaster)
     shops(source, plaster)
     landmarks(plaster)
+    hospital(plaster)
+    litter()
+    bus_boards()
     leaves()

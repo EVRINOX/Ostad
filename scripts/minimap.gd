@@ -4,6 +4,7 @@ extends Control
 const MAP_SCALE: float = 0.55
 const INSET: float = 8.0
 var _path := PackedVector2Array()
+var others := PackedVector2Array()
 var _roads: Array[Dictionary] = []
 var _center := Vector2.ZERO
 var _heading: float = 0.0
@@ -80,6 +81,9 @@ func _draw() -> void:
 		var mark := _map_point(_target).clamp(bounds.position+Vector2.ONE*5,bounds.end-Vector2.ONE*5)
 		draw_circle(mark,6,Color("#eff5ac"))
 		draw_circle(mark,2.5,Color("#20332b"))
+	for spot in others:
+		var at := _map_point(spot).clamp(bounds.position+Vector2.ONE*5,bounds.end-Vector2.ONE*5)
+		draw_circle(at,4.0,Color("#f4b942"))
 	var pos := size*0.5
 	var points := PackedVector2Array([Vector2(0,-10),Vector2(7,7),Vector2(0,3),Vector2(-7,7)])
 	for i in points.size():
