@@ -788,6 +788,7 @@ func _add_barrier(chunk: Node3D, title: String, faces: PackedVector3Array) -> vo
 # Scene instances are created on the main thread. Workers reserve the same outlines
 # for road traffic, pedestrians, vegetation and the chunk's static collision mesh.
 const CITY_MODELS := {
+	"tea_shop": preload("res://assets/scenery/tea_shop.glb"),
 	"24448328": preload("res://assets/scenery/jatiya_sangsad.glb"),
 	"941979151": preload("res://assets/scenery/shaheed_minar.glb"),
 	"bd_flag": preload("res://assets/scenery/bd_flag.glb"),
@@ -939,7 +940,7 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 		if item is Dictionary and item.get("footprint") is Array and not _hidden.has(String(item.get("way",""))):
 			if not has_landmark or not _landmark(job,item):
 				blocks.add(item)
-	_add_plots(job.tile,blocks)
+	_add_plots(job)
 	for polygon in blocks.footprints+blocks.walls:
 		job.solids.add(polygon)
 	if _city_mode:
@@ -1028,7 +1029,9 @@ func _trim_buildings(spread: bool = false) -> void:
 			return
 	_trimming = null
 
-func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
+func _add_plots(job: TileJob) -> void:
+	var tile := job.tile
+	var blocks := job.blocks
 	# Illustrative buildings on frontage that OpenStreetMap leaves empty; see tools/build_infill.py.
 	if not _infill.has(tile):
 		return
@@ -1038,10 +1041,34 @@ func _add_plots(tile: Vector2i, blocks: BuildingMesher) -> void:
 		return
 	file.seek(int(entry[0]))
 	var data := file.get_buffer(int(entry[1])*10)
+	var shop_placed := false
 	for i in data.size()/10:
 		var at := i*10
 		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
-		blocks.add_plot(center,Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU),data[at+6]*0.25,data[at+7]*0.25,data[at+8],data[at+9])
+		var facing := Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU)
+		var width := data[at+6]*0.25
+		var depth := data[at+7]*0.25
+		# Replace only a small one-storey frontage in the illustrative overlay.
+		if not shop_placed and data[at+8] == 1 and data[at+9] == 1 and width >= 6.0 and depth >= 6.25:
+			var site := center+facing*(depth*0.5-3.05)
+			if _tea_shop(job,site,facing):
+				shop_placed = true
+				continue
+		blocks.add_plot(center,facing,width,depth,data[at+8],data[at+9])
+
+func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> bool:
+	var across := facing.orthogonal()*2.93
+	var front := facing*2.99
+	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
+	var level := terrain.height_at(site)
+	if terrain.is_water(site):
+		return false
+	for corner in ring:
+		if terrain.is_water(corner) or absf(terrain.height_at(corner)-level) > 0.24:
+			return false
+	# Imported counter faces local -Z. Keep the original frontage setback.
+	_place_model(job,"tea_shop",site,atan2(-facing.x,-facing.y),ring,3.57,true)
+	return true
 
 func is_open(point: Vector2, margin: float, job: TileJob = null) -> bool:
 	# False inside or within margin of any building or boundary wall. A tile still being worked out brings its own.

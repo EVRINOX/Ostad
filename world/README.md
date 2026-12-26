@@ -94,3 +94,11 @@ where the verge is clear. Its source is a South Indian vehicle adapted for
 Dhaka. It shares the 72 m cutoff and one-per-type tile limit with the
 other roadside props. The active CNG fleet, rental model and weights are
 unchanged. These additions have not been run in Godot or on a device.
+
+### Roadside tea shops
+
+At most one single-storey frontage per packed Dhaka tile uses the adapted
+Rusty Old Tropical Shop mesh. Only illustrative plots with a clear 6 by
+6.25 m envelope and low terrain variation qualify. Mapped buildings and
+named businesses are unchanged. This mesh replaces the corresponding
+extrusion and has its own solid outline. It is separate from vendor carts.

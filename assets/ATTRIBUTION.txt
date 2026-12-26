@@ -161,3 +161,11 @@ https://sketchfab.com/creativemango
 https://sketchfab.com/models/cbe4a3c117f540e7a72bcf4b7940db55
 Rescaled, reduced mesh and baked vertex colours. Palette from the public domain SVG
 https://commons.wikimedia.org/wiki/File:Flag_of_Bangladesh.svg
+
+Tea shop — Rusty Old Tropical Shop by Pixel_Monster (ar.jethin)
+https://sketchfab.com/3d-models/rusty-old-tropical-shop-e925b04cdd8e4e51841a20b37bc9c056
+https://sketchfab.com/ar.jethin
+CC BY 4.0 as recorded in the archived GLB, https://creativecommons.org/licenses/by/4.0/
+Allen Institute for AI, Objaverse, ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/
+https://huggingface.co/datasets/allenai/objaverse/blob/main/glbs/000-079/e925b04cdd8e4e51841a20b37bc9c056.glb
+Adapted scale, pivot and material for mobile. Diffuse map reduced to 512 px.
