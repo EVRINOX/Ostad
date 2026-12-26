@@ -1,7 +1,82 @@
 class_name CityOverview
 extends Control
 
+signal station_selected(station: Dictionary)
+signal closed
+
+var areas: Array[Dictionary] = []
+var stations: Array[Dictionary] = []
+var zoom := 1.0
+var _pan := Vector2.ZERO
+var _down := Vector2.ZERO
+var _origin := Vector2.ZERO
+var _drag := false
 var map: Texture2D
+
+func _ready() -> void:
+	clip_contents = true
+	var bar := HBoxContainer.new()
+	bar.position = Vector2(12,44)
+	add_child(bar)
+	for label in ["Close","−","+","Me"]:
+		var button := Button.new()
+		button.text = label
+		button.custom_minimum_size = Vector2(56,48)
+		bar.add_child(button)
+		button.pressed.connect(_command.bind(label))
+	visibility_changed.connect(func():
+		_pan = Vector2.ZERO
+		_drag = false)
+
+func _command(label: String) -> void:
+	if label == "Close":
+		closed.emit()
+		return
+	if label == "Me":
+		zoom = 5.0
+		_pan = (extent.get_center()-driver)*_scale()
+	else:
+		var old := zoom
+		zoom = clampf(zoom*(1.6 if label == "+" else 0.625),1.0,12.0)
+		_pan *= zoom/old
+	_bound_pan()
+
+func _bound_pan() -> void:
+	var limit := extent.size*_scale()*0.5
+	_pan = _pan.clamp(-limit,limit)
+	queue_redraw()
+
+func _scale() -> float:
+	return zoom*minf(size.x/maxf(1,extent.size.x),size.y/maxf(1,extent.size.y))
+
+func _pin(at: Vector2) -> Vector2:
+	return size*0.5+_pan+(at-extent.get_center())*_scale()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _drag:
+		_pan = _origin+event.position-_down
+		_bound_pan()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_down = event.position
+			_origin = _pan
+			_drag = true
+			return
+		if not _drag:
+			return
+		_drag = false
+		if _down.distance_to(event.position) > 9.0:
+			return
+		var best := 17.0
+		var selected := {}
+		for station in stations:
+			var d := _pin(station.center).distance_to(event.position)
+			if d < best:
+				selected = station
+				best = d
+		if not selected.is_empty():
+			station_selected.emit(selected)
+
 var extent := Rect2()
 var driver := Vector2.ZERO
 var target := Vector2.ZERO
@@ -27,9 +102,32 @@ func _draw() -> void:
 	if map == null or extent.size.x<=0 or extent.size.y<=0:
 		draw_string(ThemeDB.fallback_font,Vector2(16,35),"City overview not available in this region.",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
 		return
-	var factor: float = minf(size.x/extent.size.x,size.y/extent.size.y)
-	var rect := Rect2((size-extent.size*factor)*0.5,extent.size*factor)
+	var factor := _scale()
+	var rect := Rect2(_pan+(size-extent.size*factor)*0.5,extent.size*factor)
 	draw_texture_rect(map,rect,false)
+	var nearest := ""
+	var distance := INF
+	var used: Array[Rect2] = [Rect2(0,0,268,98),Rect2(0,size.y-40,size.x,40)]
+	for area in areas:
+		var d := driver.distance_to(area.at)
+		if d < distance:
+			nearest = area.name
+			distance = d
+		var pos := _pin(area.at)
+		var width := ThemeDB.fallback_font.get_string_size(area.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+		var box := Rect2(pos-Vector2(4,16),Vector2(width+8,21))
+		if not Rect2(Vector2.ZERO,size).encloses(box) or used.any(func(r: Rect2): return r.intersects(box)):
+			continue
+		used.append(box)
+		draw_rect(box,Color(0.04,0.09,0.1,0.82))
+		draw_string(ThemeDB.fallback_font,pos,area.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+	for station in stations:
+		var pin := _pin(station.center)
+		draw_circle(pin,5.0,Color("#0d4134"))
+		draw_circle(pin,3.4,Color("#63ebb0"))
+	if not nearest.is_empty():
+		draw_rect(Rect2(0,size.y-38,size.x,38),Color("#101a1d"))
+		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-13),"You · %s (%d m)     Green · tap to route to charger (Tk 2/%%)     Gold · target" % [nearest,roundi(distance)],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 	if route.size()>1:
 		var line := PackedVector2Array()
 		for p in route:

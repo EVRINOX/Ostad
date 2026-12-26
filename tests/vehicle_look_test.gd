@@ -22,7 +22,16 @@ func _run() -> void:
 			var seen := body.lit[0].mesh.get_aabb().size
 			# Mirrors stand out at the sides; length must match the space traffic keeps for it.
 			assert(absf(seen.z-size.z) < 0.35 and seen.x < size.x+0.8)
-			assert(body.lit[0].mesh.get_surface_count() == 2)
+			var shell := body.lit[0]
+			assert(shell.mesh.get_surface_count() > 0)
+			var codes := {}
+			for surface in shell.mesh.get_surface_count():
+				assert(shell.get_active_material(surface) != null)
+				var arrays := shell.mesh.surface_get_arrays(surface)
+				if arrays[Mesh.ARRAY_TEX_UV2] != null:
+					for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
+						codes[roundi(uv.x)] = true
+			assert(codes.has_all([3,5,6,7,8]))
 		body.node.free()
 	assert(TrafficAI.COMPANIES.size() == 7)
 	for company in TrafficAI.COMPANIES:

@@ -25,6 +25,7 @@ timeout 30 godot --headless --fixed-fps 60 --path . --script res://tests/queue_t
 timeout 30 godot --headless --fixed-fps 60 --path . --script res://tests/mobile_budget_test.gd
 godot --headless --path . --script res://tests/street_life_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/city_test.gd
+timeout 150 godot --headless --fixed-fps 60 --path . --script res://tests/city_controls_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/street_layout_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/shift_flow_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/street_motion_test.gd

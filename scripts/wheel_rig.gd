@@ -7,6 +7,18 @@ var _rear: Array[Node3D] = []
 var _static: Array[Node3D] = []
 # Bodies from tools/build_vehicles.py: their wheels_static is a complete light vehicle, so the rest hides.
 var _full: Array[Node3D] = []
+var _rest: Array[Transform3D] = []
+
+# Apply body travel about the chassis, leaving both wheel pivots on the road.
+func suspend(offset: Transform3D) -> void:
+	if not _near:
+		return
+	if _rest.is_empty():
+		for part in _full:
+			_rest.append(part.transform)
+	for i in _full.size():
+		_full[i].transform = offset*_rest[i]
+
 var _shade: Array[GeometryInstance3D] = []
 var _near: bool = true
 var _settled: bool = false

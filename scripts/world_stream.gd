@@ -5,6 +5,8 @@ signal tiles_changed
 
 class TileJob:
 	var tile: Vector2i
+	var plots := PackedByteArray()
+	var shops := {}
 	var detail_keys: Array = []
 	var detail_cursor := 0
 	# Neighbours still to be read.
@@ -101,6 +103,45 @@ var _stages: Array[Callable] = []
 var _solids: Dictionary = {}
 var _walkways: Dictionary = {}
 var _infill: Dictionary = {}
+# Synthetic frontage lots (decimetres) near dispatch stops underserved by the original yards.
+const EXTRA_YARDS := [
+	Vector2i(-4179,-1094), # Nilkhet
+	Vector2i(-14937,-26419), # Dhanmondi 27
+	Vector2i(252,-29046), # Farmgate
+	Vector2i(-20509,765), # Hazaribagh
+	Vector2i(-27899,-35450), # Mohammadpur
+	Vector2i(-25176,-44866), # Shyamoli
+	Vector2i(15265,-69149), # Banani
+	Vector2i(26294,-18076), # Malibagh
+	Vector2i(31175,-32361), # Rampura
+	Vector2i(36197,-18429), # Khilgaon
+	Vector2i(35972,19912), # Sayedabad
+	Vector2i(11486,-158313), # Uttara
+]
+var extra_stations: Array[Dictionary] = []
+var _tea_sites: Dictionary = {}
+
+func _index_yards(directory: String) -> void:
+	var file := FileAccess.open(directory.path_join("infill.bin"),FileAccess.READ)
+	if file == null:
+		return
+	for coord: Vector2i in EXTRA_YARDS:
+		var center := Vector2(coord)*0.1
+		var tile := Vector2i((center/chunk_size).floor())
+		if not _infill.has(tile):
+			continue
+		var entry: PackedInt32Array = _infill[tile]
+		file.seek(entry[0])
+		var data := file.get_buffer(entry[1]*10)
+		for at in range(0,data.size(),10):
+			var p := Vector2(tile)*chunk_size+Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1
+			if data[at+8] != 2 or p.distance_squared_to(center) > 0.001:
+				continue
+			var facing := Vector2.from_angle(data.decode_u16(at+4)*TAU/65536.0)
+			var depth := data[at+7]*0.25
+			extra_stations.append({"center":p,"facing":facing,"width":data[at+6]*0.25,"depth":depth,"gate":p+facing*(depth*0.5+4.5)})
+			break
+
 var _deck_heights: Dictionary = {}
 # Mapped buildings that stand between two carriageways; see tools/build_infill.py.
 var _hidden: Dictionary = {}
@@ -207,6 +248,8 @@ func open_region(directory: String) -> bool:
 	_solids.clear()
 	_walkways.clear()
 	_infill.clear()
+	_tea_sites.clear()
+	extra_stations.clear()
 	_deck_heights.clear()
 	_hidden.clear()
 	for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
@@ -253,6 +296,7 @@ func open_region(directory: String) -> bool:
 			var plots: Variant = JSON.parse_string(FileAccess.get_file_as_string(plots_path))
 			if plots is Dictionary and int(plots.get("record_bytes",0)) == 10:
 				_infill = _compact(plots.get("index",{}))
+				_index_yards(directory)
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ground_material.albedo_texture = preload("res://assets/textures/ground_dust.jpg") if _city_mode else preload("res://assets/textures/ground.png")
@@ -476,6 +520,7 @@ func _load_data(tile: Vector2i) -> void:
 		_index_roads(tile,_read_roads(tile))
 
 func _take_data(job: TileJob) -> void:
+	_prepare_plots(job)
 	if _prefetched.has(job.tile):
 		job.data = _prefetched[job.tile]
 		_prefetched.erase(job.tile)
@@ -1039,9 +1084,8 @@ func _trim_buildings(spread: bool = false) -> void:
 			return
 	_trimming = null
 
-func _add_plots(job: TileJob) -> void:
+func _prepare_plots(job: TileJob) -> void:
 	var tile := job.tile
-	var blocks := job.blocks
 	# Illustrative buildings on frontage that OpenStreetMap leaves empty; see tools/build_infill.py.
 	if not _infill.has(tile):
 		return
@@ -1051,25 +1095,40 @@ func _add_plots(job: TileJob) -> void:
 		return
 	file.seek(int(entry[0]))
 	var data := file.get_buffer(int(entry[1])*10)
-	var shop_placed := false
-	var replacements := {}
+	job.plots = data
 	for i in data.size()/10:
 		var at := i*10
 		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
 		var facing := Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU)
 		var width := data[at+6]*0.25
 		var depth := data[at+7]*0.25
-		# Replace only a small one-storey frontage in the illustrative overlay.
-		if not shop_placed and data[at+8] == 1 and data[at+9] == 1 and width >= 6.0 and depth >= 6.25:
+		if data[at+8] == 1 and data[at+9] <= 3 and width >= 6.0 and depth >= 6.25:
 			var site := center+facing*(depth*0.5-3.05)
-			if _tea_shop(job,site,facing):
-				shop_placed = true
-				continue
-		if replacements.size() < 2 and data[at+8] <= 1 and data[at+9] <= 5:
+			if _reserve_tea(site,facing):
+				job.shops[at] = site
+
+func _add_plots(job: TileJob) -> void:
+	var blocks := job.blocks
+	var tile := job.tile
+	var data := job.plots
+	var replacements := 0
+	for i in data.size()/10:
+		var at := i*10
+		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
+		var facing := Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU)
+		var width := data[at+6]*0.25
+		var depth := data[at+7]*0.25
+		if data[at+8] == 2 and Vector2i((center*10.0).round()) in EXTRA_YARDS:
+			blocks.add_plot(center,facing,width,depth,7,1)
+			continue
+		if job.shops.has(at):
+			_tea_shop(job,job.shops[at],facing)
+			continue
+		if replacements < 7 and data[at+8] <= 1 and data[at+9] <= 5:
 			var code := absi(hash(Vector2i((center*10.0).round())))
 			var key := _infill_style(data[at+8] == 1,data[at+9],code)
-			if not key.is_empty() and not replacements.has(key) and _plot_model(job,key,center,facing,width,depth,code):
-				replacements[key] = true
+			if not key.is_empty() and _plot_model(job,key,center,facing,width,depth,code):
+				replacements += 1
 				continue
 		blocks.add_plot(center,facing,width,depth,data[at+8],data[at+9])
 
@@ -1085,13 +1144,13 @@ const PLOT_MODELS := {
 
 func _infill_style(frontage: bool, floors: int, code: int) -> String:
 	if floors == 1:
-		return "utility_brick" if code%3 == 0 else ""
-	if floors in [4,5] and not frontage and code%4 == 0:
+		return "utility_brick" if code%3 != 0 else ""
+	if floors in [3,4,5] and not frontage and code%2 == 0:
 		return "house_block"
 	if floors != 2:
 		return ""
 	if frontage:
-		return "terrace_shop" if code%4 == 0 else ""
+		return "terrace_shop" if code%2 == 0 else ""
 	return "vacant_block" if code%7 == 0 else "courtyard_house"
 
 func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int) -> bool:
@@ -1125,7 +1184,15 @@ func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, wi
 			_place_model(job,prop,foot,yaw,outline,1.0,false)
 	return true
 
-func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> bool:
+func _reserve_tea(site: Vector2, facing: Vector2) -> bool:
+	# Keep the same choice across unloads, including neighbours across tile seams.
+	var cell := Vector2i((site/100.0).floor())
+	for x in range(cell.x-1,cell.x+2):
+		for y in range(cell.y-1,cell.y+2):
+			for other: Vector2 in _tea_sites.get(Vector2i(x,y),[]):
+				var d := other.distance_squared_to(site)
+				if d > 0.001 and d < 10000.0:
+					return false
 	var across := facing.orthogonal()*2.93
 	var front := facing*2.99
 	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
@@ -1135,9 +1202,18 @@ func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> bool:
 	for corner in ring:
 		if terrain.is_water(corner) or absf(terrain.height_at(corner)-level) > 0.24:
 			return false
+	if not _tea_sites.has(cell):
+		_tea_sites[cell] = []
+	if not _tea_sites[cell].has(site):
+		_tea_sites[cell].append(site)
+	return true
+
+func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> void:
+	var across := facing.orthogonal()*2.93
+	var front := facing*2.99
+	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
 	# Imported counter faces local -Z. Keep the original frontage setback.
 	_place_model(job,"tea_shop",site,atan2(-facing.x,-facing.y),ring,3.57,true)
-	return true
 
 func is_open(point: Vector2, margin: float, job: TileJob = null) -> bool:
 	# False inside or within margin of any building or boundary wall. A tile still being worked out brings its own.

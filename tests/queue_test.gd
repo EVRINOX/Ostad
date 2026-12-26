@@ -17,7 +17,7 @@ func _reset(width: float, gap: float) -> void:
 	traffic._add_edge(Vector2i.ZERO,Vector2.ZERO,Vector2(160,0),width,"primary",false,true)
 	road = traffic.edges.values()[0]
 	follower = traffic.make_car("sedan",road,40.0,0)
-	blocker = traffic.make_car("sedan",road,44.45+gap,0)
+	blocker = traffic.make_car("sedan",road,44.95+gap,0)
 	traffic.cars.append(follower)
 	traffic.cars.append(blocker)
 	traffic._all = traffic.cars
@@ -30,7 +30,7 @@ func _drive(ticks: int) -> float:
 		var from: Vector2 = follower["position"]
 		var kept := traffic._advance(follower,1.0/60.0)
 		assert(kept and from.distance_to(follower["position"]) < 0.4)
-		assert(traffic._crowding(follower["position"],traffic._heading(follower),"sedan",blocker) <= 0.001)
+		assert(traffic._overlap(follower["position"],traffic._heading(follower),follower["size"],blocker) <= 0.001)
 		lowest = minf(lowest,follower["position"].x)
 	return lowest
 
@@ -101,7 +101,7 @@ func _run() -> void:
 	# Two noses meet at a right angle. One driver yields and the other
 	# crosses before the yielding driver comes forward again.
 	_reset(3.5,0.0)
-	traffic._add_edge(Vector2i.ZERO,Vector2(42.8,-42.8),Vector2(42.8,120),3.5,"primary",false,true)
+	traffic._add_edge(Vector2i.ZERO,Vector2(43.45,-43.45),Vector2(43.45,120),3.5,"primary",false,true)
 	blocker = traffic.make_car("sedan",traffic.edges.values()[1],40.0,0)
 	traffic.cars[1] = blocker
 	var reversed := {}
@@ -113,7 +113,7 @@ func _run() -> void:
 			assert(kept)
 			if car.has("back_left"):
 				reversed[car["uid"]] = true
-		assert(traffic._crowding(follower["position"],traffic._heading(follower),"sedan",blocker) <= 0.001)
+		assert(traffic._overlap(follower["position"],traffic._heading(follower),follower["size"],blocker) <= 0.001)
 	print("crossing ",follower["position"]," ",blocker["position"]," backed ",reversed)
 	assert(reversed.size() == 1 and follower["position"].x > 48.0 and blocker["position"].y > 6.0)
 	var buses := 0
@@ -126,4 +126,40 @@ func _run() -> void:
 	print("wide road draws: buses ",buses," CNGs ",autos)
 	assert(buses > autos*1.6 and autos > 150)
 	print("PASS: red signal, horn retry, protected reversing, impact recovery and vehicle mix")
+	# Each rental can stop a fast approach, including coasting between AI decisions.
+	for id in ["cng","bus","dump_truck"]:
+		_reset(3.5,1.0)
+		traffic.cars.pop_back()
+		traffic._all = traffic.cars
+		traffic._index_traffic()
+		assert(traffic.player.configure_vehicle(id))
+		traffic.player.rotation.y = -PI*0.5
+		traffic.player.position = Vector3(55,0,0)
+		follower.speed = 12.0
+		var stop: float = 55.0-(traffic.player.body_size().z+follower["size"].z)*0.5
+		for i in 150:
+			traffic._tick += 1
+			traffic._clock += 1.0/60.0
+			if i%3 == 0:
+				traffic._advance(follower,1.0/60.0,3.0/60.0)
+			else:
+				traffic._coast(follower,1.0/60.0)
+			assert(follower.position.x < stop-0.3)
+		assert(follower.speed < 0.1)
+	traffic._clock += 20.0
+	traffic._warn(follower)
+	assert(follower.dip > traffic._clock)
+	var pulse: float = follower.dip
+	traffic._clock += 0.5
+	traffic._warn(follower)
+	assert(follower.dip == pulse)
+	traffic._suspension(follower,0.0,0.0)
+	traffic._clock += 1.0/60.0
+	var rise := traffic._suspension(follower,0.05,0.01)
+	assert(rise.origin.y < 0.0)
+	for i in 90:
+		traffic._clock += 1.0/60.0
+		rise = traffic._suspension(follower,0.0,0.0)
+	assert(absf(rise.origin.y) < 0.001)
+	print("PASS: protected all three rentals, dipped lamps on cooldown and suspension settled")
 	quit()

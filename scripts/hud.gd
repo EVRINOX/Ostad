@@ -17,6 +17,7 @@ signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
 signal station_requested
+signal station_selected(station: Dictionary)
 signal time_requested(part: int, season: int)
 signal fare_answered(answer: int)
 
@@ -72,6 +73,7 @@ var garage_button: Button
 var recovery_fee: int = 0
 var riders_waiting: int = 0
 var station_wanted: bool = false
+var charging := false
 var low_charge: bool = false
 var rider_button: Button
 var station_button: Button
@@ -107,6 +109,13 @@ func _ready() -> void:
 	_minimap.size = Vector2(245,184)
 	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_minimap)
+	var expand := Button.new()
+	expand.name = "ExpandMap"
+	expand.flat = true
+	expand.tooltip_text = "Open city map"
+	expand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_minimap.add_child(expand)
+	expand.pressed.connect(_map_pressed)
 	_route = _panel(0.82)
 	add_child(_route)
 	var route_box := HBoxContainer.new()
@@ -181,7 +190,11 @@ func _ready() -> void:
 	_build_inventory()
 	_build_settings()
 	_overview = CityOverview.new()
-	_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overview.mouse_filter = Control.MOUSE_FILTER_STOP
+	_overview.station_selected.connect(func(station: Dictionary):
+		station_selected.emit(station)
+		_map_pressed())
+	_overview.closed.connect(_map_pressed)
 	add_child(_overview)
 	_overview.hide()
 	# Keep the existing map button above the overview for dismissal.
@@ -514,6 +527,11 @@ func _refresh_hud_visibility() -> void:
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
 
+func set_city(dispatch: Dispatcher) -> void:
+	_overview.areas = dispatch.areas
+	_overview.stations = dispatch.stations
+	_minimap.stations = dispatch.stations
+
 func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float, path := PackedVector2Array(), others := PackedVector2Array()) -> void:
 	_minimap.others = others
 	_minimap.update_map(stream,player,destination,has_target,delta,path)
@@ -527,6 +545,8 @@ func _map_pressed() -> void:
 	_garage.hide()
 	_settings.hide()
 	_overview.visible = _overview_open
+	if _overview_open:
+		_overview.zoom = 1.0
 	_modal_state()
 
 func _explore() -> void:
@@ -589,8 +609,8 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 	var free_view: bool = shift.active and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	rider_button.visible = free_view and riders_waiting > 1 and not onboard and not returning and not station_wanted and not _bargain.visible
 	rider_button.text = "Other rider (%d)" % riders_waiting
-	station_button.visible = free_view and (low_charge or station_wanted)
-	station_button.text = "Skip charging" if station_wanted else "Charge battery"
+	station_button.visible = free_view and not charging and not _bargain.visible and (low_charge or station_wanted or (not _overview.stations.is_empty() and shift.remaining_charge() < 0.999))
+	station_button.text = "Cancel route" if station_wanted else "Charge · Tk 2/%"
 	garage_button.position.x = get_viewport().get_visible_rect().size.x-16-garage_button.size.x
 	garage_button.visible = shift.active and not returning and shift.can_settle() and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_early_button.disabled = not shift.active

@@ -3,6 +3,7 @@ extends Control
 
 const MAP_SCALE: float = 0.55
 const INSET: float = 8.0
+var stations: Array[Dictionary] = []
 var _path := PackedVector2Array()
 var others := PackedVector2Array()
 var _near: Array[Dictionary] = []
@@ -74,6 +75,11 @@ func _draw() -> void:
 			var width: float = clampf(float(road["width"])*MAP_SCALE,1.0,5.0)
 			var tone := Color("#92a49b") if road["class"] in ["primary","secondary","tertiary","motorway","trunk"] else Color("#526b62")
 			draw_line(segment[0],segment[1],tone,width,true)
+	for station in stations:
+		var pin := _map_point(station.gate)
+		if bounds.grow(-9).has_point(pin):
+			draw_circle(pin,8.0,Color("#128559"))
+			draw_string(ThemeDB.fallback_font,pin+Vector2(-4,5),"C",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
 	if _has_target:
 		for i in _path.size()-1:
 			var a := _map_point(_path[i])

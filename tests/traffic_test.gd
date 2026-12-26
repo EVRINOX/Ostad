@@ -29,7 +29,7 @@ func _run() -> void:
 	assert(shown == traffic.cars.size())
 	for car: Dictionary in traffic.cars:
 		var slot: int = car["slot"]
-		assert(traffic._visuals[slot].visible and traffic._visuals[slot].get_child_count() == 1 and traffic._bodies[slot].kind == car["kind"])
+		assert(traffic._visuals[slot].visible and traffic._visuals[slot].get_child_count() == 1 and traffic._bodies[slot].model_key == car["model_key"])
 	var kinds: Dictionary = {}
 	for i in 400:
 		kinds[traffic._pick_kind(12.0)] = true

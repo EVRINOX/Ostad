@@ -50,6 +50,7 @@ var _off_route: float = 0.0
 var _refresh_wait: float = 0.0
 var _to_station: bool = false
 var _charging: bool = false
+var _plug_wallet := 0
 var _station: Dictionary = {}
 var _talking: Dispatcher.Rider
 var _refused: Dispatcher.Rider
@@ -86,6 +87,7 @@ func _ready() -> void:
 			dispatch.select_next()
 			_nav_goal = -1)
 	hud.station_requested.connect(_toggle_station)
+	hud.station_selected.connect(_route_to_station)
 	hud.fare_answered.connect(_answer_fare)
 	player.jolted.connect(func(speed: float):
 		_message = "Speed breaker at %d km/h! Slow down for these." % roundi(speed*3.6))
@@ -175,6 +177,8 @@ func _open_real_region() -> bool:
 		if not dispatch.open(region_path,data):
 			_message = "Could not load the city road graph."
 			return false
+		dispatch.stations.append_array(stream.extra_stations)
+		hud.set_city(dispatch)
 		data["pickup"] = data["garage"]
 		data["dropoff"] = data["garage"]
 	pickup = Vector3(float(data["pickup"][0]),DriverVehicle.ROOT_HEIGHT,float(data["pickup"][1]))
@@ -416,11 +420,11 @@ func _drive_city(delta: float) -> void:
 	if not shift.active:
 		pass
 	elif _charging:
-		task = "Charging · Tk %d per %%" % roundi(ShiftLedger.CHARGE_BDT_PER_PERCENT)
+		task = "Charging %d%% · Tk %d" % [roundi(shift.remaining_charge()*100.0),_plug_wallet-shift.wallet_bdt]
 		enabled = false
 		goal = _ground_point(_station["center"])
 	elif _to_station and not _station.is_empty():
-		task = "Charging station"
+		task = "Park under canopy" if _distance_to(_ground_point(_station.gate)) < 20.0 else "Charging station"
 		enabled = false
 		goal = _ground_point(_station["gate"])
 		node = dispatch.router.nearest_stand(_station["gate"])
@@ -471,6 +475,7 @@ func _drive_city(delta: float) -> void:
 		words = "slow down"
 	hud.riders_waiting = 0 if passenger_onboard or not shift.active else dispatch.riders.size()
 	hud.station_wanted = _to_station
+	hud.charging = _charging
 	hud.low_charge = shift.active and shift.remaining_charge() < 0.45 and not _charging
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action,enabled,_message,distance_m,_region_label,words,stream.attribution,passenger_onboard,_returning,atan2(local.x,-local.z))
 	hud.recovery_fee = _recovery_fee()
@@ -534,7 +539,7 @@ func _show_riders(delta: float) -> void:
 
 func _talk(here: Vector2) -> void:
 	# Pull up beside anyone waiting and the haggling starts; drive off and it ends.
-	if not shift.active or passenger_onboard or _charging:
+	if not shift.active or passenger_onboard or _charging or _to_station or hud._overview_open:
 		if _talking != null:
 			_talking = null
 			hud.close_bargain()
@@ -585,24 +590,37 @@ func _answer_fare(answer: int) -> void:
 	_message = "Agreed: Tk %d to %s." % [result,rider.to_name]
 	_save_progress()
 
-func _toggle_station() -> void:
-	if dispatch == null:
+func _route_to_station(station: Dictionary) -> void:
+	if not shift.active or dispatch == null or _charging or station.is_empty():
 		return
-	_to_station = not _to_station
-	_station = dispatch.nearest_station(Vector2(player.position.x,player.position.z)) if _to_station else {}
+	_station = station
+	_to_station = true
 	_nav_goal = -1
-	_message = "Follow the green route to the charging station." if _to_station else "Back on the job."
+	_message = "Park under the canopy to charge · Tk 2 per 1%"
+
+func _toggle_station() -> void:
+	if dispatch == null or _charging:
+		return
+	if not _to_station:
+		_route_to_station(dispatch.nearest_station(Vector2(player.position.x,player.position.z)))
+		return
+	_to_station = false
+	_station = {}
+	_nav_goal = -1
+	_message = "Back on the job."
 
 func _run_charger(delta: float, here: Vector2) -> void:
 	var was := _charging
 	_charging = false
-	if shift.active and absf(player.speed_mps) < 0.5 and shift.remaining_charge() < (1.0 if was else 0.97):
+	if shift.active and absf(player.speed_mps) < 0.5 and shift.remaining_charge() < (1.0 if was or _to_station else 0.97):
 		var station := dispatch.nearest_station(here)
 		if not station.is_empty():
 			var offset: Vector2 = here-station["center"]
 			var facing: Vector2 = station["facing"]
 			if absf(offset.dot(facing.orthogonal())) < float(station["width"])*0.5 and absf(offset.dot(facing)) < float(station["depth"])*0.5+1.0:
 				_station = station
+				if not was:
+					_plug_wallet = shift.wallet_bdt
 				_charging = shift.charge_at_station(delta)
 	if _charging and not was:
 		_message = "Plugged in. Drive off whenever you have enough."
@@ -610,7 +628,7 @@ func _run_charger(delta: float, here: Vector2) -> void:
 		_to_station = false
 		_nav_goal = -1
 		_warned_charge = shift.remaining_charge()
-		_message = "Battery at %d%%." % roundi(shift.remaining_charge()*100.0)
+		_message = "Battery %d%% · Paid Tk %d" % [roundi(shift.remaining_charge()*100.0),_plug_wallet-shift.wallet_bdt]
 		_save_progress()
 
 func _follow(delta: float, here: Vector2, forward: Vector2, goal: Vector3, node: int) -> void:
