@@ -72,3 +72,15 @@ func turn(metres: float, steer: float) -> void:
 		part.rotation = Vector3(-fposmod(metres/part.position.y,TAU),steer,0.0)
 	for part in _rear:
 		part.rotation.x = -fposmod(metres/part.position.y,TAU)
+
+# Traffic buses use a common rear axle and steer around one instantaneous centre.
+# Build the basis explicitly so rolling through a full turn never tilts the steering axis.
+func turn_bus(metres: float, curvature: float, span: float) -> void:
+	if not _near:
+		return
+	for part in _front:
+		var yaw := -atan2(span*curvature,1.0-part.position.x*curvature)
+		var roll := -fposmod(metres/part.position.y,TAU)
+		part.basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,roll)
+	for part in _rear:
+		part.basis = Basis(Vector3.RIGHT,-fposmod(metres/part.position.y,TAU))

@@ -36,6 +36,10 @@ const GEOMETRY := {
 	"quest":[Vector3(1.87,1.54,4.35),2.59],
 	"town_bus":[Vector3(2.35,2.78,9.0),4.17]
 }
+# Distance from body centre to front axle. The rear overhang is longer on these buses.
+const BUS_FRONT := {
+	"city_bus":2.945, "bus":2.945, "town_bus":2.40, "etalon":2.73, "etalon655":2.74
+}
 const MODELS := {
 	"sonata":preload("res://assets/traffic/sonata.glb"),
 	"camry":preload("res://assets/traffic/camry.glb"),
@@ -504,6 +508,7 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 	car["model_key"] = key
 	car["size"] = GEOMETRY[key][0] if GEOMETRY.has(key) else SIZES[kind]
 	car["wheelbase"] = GEOMETRY[key][1] if GEOMETRY.has(key) else DRIVE[kind][0]
+	car["front_reach"] = BUS_FRONT.get(key,float(car["wheelbase"])*0.5)
 	_plan(car)
 	return car
 
@@ -1203,20 +1208,23 @@ func _render() -> void:
 		var away := point.distance_squared_to(here)
 		var close := away < CLOSE*CLOSE
 		# Both axles follow the ground, so vehicles pitch on ramps and over speed breakers.
-		var reach: float = float(car["wheelbase"])*0.5
+		var span: float = car["wheelbase"]
+		var reach: float = car["front_reach"]
+		var aft_reach := span-reach
 		# Far vehicles ask for the road height less often and glide between answers.
 		var due := (close and (_tick+slot)%2 == 0) or (_tick+slot)%8 == 0
 		if not car.has("front") or (due and (point != car["ground_point"] or car["ground_revision"] != stream.road_revision)):
 			car["ground_point"] = point
 			car["ground_revision"] = stream.road_revision
 			car["fore"] = _ground(car,point+direction*reach)
-			car["aft"] = _ground(car,point-direction*reach)
+			car["aft"] = _ground(car,point-direction*aft_reach)
 		var front: float = lerpf(float(car.get("front",car["fore"])),float(car["fore"]),0.45)
 		var back: float = lerpf(float(car.get("back",car["aft"])),float(car["aft"]),0.45)
 		car["front"] = front
 		car["back"] = back
-		var pitch := clampf((front-back)/(reach*2.0),-0.3,0.3)
-		var pose := Transform3D(Basis.looking_at(Vector3(direction.x,pitch,direction.y).normalized()),Vector3(point.x,(front+back)*0.5,point.y))
+		var pitch := clampf((front-back)/span,-0.3,0.3)
+		var ground_y := lerpf(back,front,aft_reach/span)
+		var pose := Transform3D(Basis.looking_at(Vector3(direction.x,pitch,direction.y).normalized()),Vector3(point.x,ground_y,point.y))
 		_dress(slot,car)
 		_visuals[slot].transform = pose
 		var body := _bodies[slot]
@@ -1225,7 +1233,10 @@ func _render() -> void:
 		if body.rig != null:
 			body.rig.set_near(away < WHEEL_VIEW*WHEEL_VIEW)
 			# Yaw grows clockwise seen from above, wheel angles the other way.
-			body.rig.turn(float(car.get("rolled",0.0)),steer)
+			if BUS_FRONT.has(body.model_key):
+				body.rig.turn_bus(float(car.get("rolled",0.0)),float(car["steer"]),span)
+			else:
+				body.rig.turn(float(car.get("rolled",0.0)),steer)
 		elif away < 6400.0:
 			# A rider leans until the bend's pull runs through the tyres.
 			(body.node as TwoWheeler).roll(float(car.get("rolled",0.0)),-atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81),steer)
