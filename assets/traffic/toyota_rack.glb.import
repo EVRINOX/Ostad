@@ -3,6 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://n3rselm2756c"
 path="res://.godot/imported/toyota_rack.glb-b8cb2379d0cbaef5eb12ed76d8f9b346.scn"
 
 [deps]
@@ -41,5 +42,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

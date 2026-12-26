@@ -24,18 +24,18 @@ SKIN, MATT, FRONT_LENS, REAR_LENS, BEACON = 12, 13, 14, 15, 16
 
 # Forward axis of the source, metres per unit, wheels as (along, radius) after conversion or by node name.
 FLEET = {
-    "police": dict(file="dhaka_metropolitan_police__pickup_car", forward="x", scale=.93, faces=26000, light=10000,
+    "police": dict(file="dhaka_metropolitan_police__pickup_car", forward="x", scale=.93, faces=22000, light=7000,
         wheels=[(-1.395, .352), (1.395, .352)], track=.58, drop="Seat|Dash|Gauge|Interior|Carpet|Floor|Belt|Clear_Lens"),
     "dutro": dict(file="hino_dutro", forward="x", scale=1.25, faces=14000, light=4500,
         wheels=[(-1.36, .352), (1.165, .352)], track=.6, drop=None),
     "selega": dict(file="hino_selega", forward="x", scale=1.23, faces=26000, light=6500,
         wheels=[(-3.31, .50), (2.69, .50)], track=.9, drop=None),
-    "scania": dict(file="scania_touring_2026", forward="z", scale=.93, faces=30000, light=6500,
-        wheels=[(0.0, .485), (6.50, .485), (7.89, .485)], track=.4, drop="Glass_Covers|seat|Seat|Curtain|Ambient", pushes=(3,), crumbs=.45),
-    "hino500": dict(file="hino_500", forward="z", scale=5.8, faces=26000, light=9500,
+    "scania": dict(file="scania_touring_2026", forward="z", scale=.93, faces=36000, light=11000,
+        wheels=[(0.0, .485), (6.50, .485), (7.89, .485)], track=.4, drop="Glass_Covers|seat|Seat|Curtain|Ambient", pushes=(3, 4), crumbs=.3),
+    "hino500": dict(file="hino_500", forward="z", scale=5.8, faces=22000, light=8000,
         wheels=[(-1.878, .488), (1.992, .462)], track=.60, drop=None),
-    "hinobox": dict(file="xe_tai_hino_500", forward="x", scale=.001, faces=46000, light=16000,
-        wheels=[(-6.7317, .4427), (-2.3817, .4427)], track=.52, drop=None, guards=7, pushes=(3, 5), crumbs=.3),
+    "hinobox": dict(file="xe_tai_hino_500", forward="x", scale=.001, faces=38000, light=12000,
+        wheels=[(-6.7317, .4427), (-2.3817, .4427)], track=.52, drop=None, guards=7, pushes=(3, 4, 5), crumbs=.25),
 }
 
 
@@ -110,7 +110,8 @@ def seen(corners, reach):
     source, binary = HERE / "visible_faces.c", Path(tempfile.gettempdir()) / "visible_faces.so"
     subprocess.run(["gcc", "-O3", "-march=native", "-shared", "-fPIC", str(source), "-o", str(binary), "-lm"], check=True)
     views = []
-    for high in (-12, 6, 24, 50, 88):
+    # The camera never goes below the bumpers, so undersides do not count.
+    for high in (1, 8, 24, 50, 88):
         for turn in range(0, 360, 20 if high < 60 else 180):
             a, e = np.radians(turn), np.radians(high)
             out = np.array([np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)])
@@ -140,7 +141,7 @@ def pieces(corners, group=None):
     return connected_components(coo_matrix((np.ones(len(rows), np.int8), (rows, cols)), (size, size)), False)[1][spot[:, 0]]
 
 
-def thin(data, target, smallest=.03, whole=700, pushes=(3, 5, 7)):
+def thin(data, target, smallest=.03, whole=700, pushes=(3, 5, 7), grain=.012):
     """Thin piece by piece, so panels lying close together never mix and simple panels stay whole."""
     label = pieces(data["P"], data["G"])
     order = np.argsort(label, kind="stable")
@@ -152,11 +153,12 @@ def thin(data, target, smallest=.03, whole=700, pushes=(3, 5, 7)):
     area = np.add.reduceat(np.linalg.norm(np.cross(data["P"][:, 1] - data["P"][:, 0], data["P"][:, 2] - data["P"][:, 0]), axis=1)[order], starts[:-1])
     # The roof beacon is what a police car is recognised by.
     reach[np.maximum.reduceat(data["K"][order], starts[:-1]) == BEACON] += .2
+    whole_was = whole
     glass = np.maximum.reduceat((data["K"][order] == GLASS).astype(int), starts[:-1]) > 0
     while True:
         keep = reach > smallest
         # Large panels of few faces are the shape itself.
-        floor = np.where((reach > .25) & (count < np.where(glass, 900, whole)), count, np.minimum(count, 12))
+        floor = np.where((reach > .25) & (count < np.where(glass | (reach > .9) & (whole_was > 500), 1100, whole)), count, np.minimum(count, 12))
         if floor[keep].sum() < target * .8 or smallest > .5:
             break
         if whole > 60:
@@ -176,11 +178,11 @@ def thin(data, target, smallest=.03, whole=700, pushes=(3, 5, 7)):
     for i in np.flatnonzero(keep):
         who = order[starts[i]:starts[i + 1]]
         part = {n: v[who] for n, v in data.items()}
-        sets.append(part if share[i] >= count[i] * .95 else thin_piece(part, share[i], pushes))
+        sets.append(part if share[i] >= count[i] * .95 else thin_piece(part, share[i], pushes, grain))
     return {n: np.concatenate([d[n] for d in sets]) for n in data}
 
 
-def thin_piece(data, target, pushes):
+def thin_piece(data, target, pushes, grain):
     """Fewer faces; each new one takes its finish from the old face it lies on, texture position included."""
     count = len(data["P"])
     if count <= target:
@@ -193,6 +195,17 @@ def thin_piece(data, target, pushes):
         points, faces = fast_simplification.simplify(points, faces, target_count=max(int(target), 4), agg=push)
         if len(faces) <= target * 1.25 or not len(faces):
             break
+    # Studs, seams and doubled sheets stop the simplifier. Merge points closer than anyone can tell apart, then go on.
+    for cell in (grain / 3, grain / 2, grain):
+        if len(faces) <= target * 1.25:
+            break
+        _, kept, spot = np.unique(np.rint(points / cell).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+        faces = spot.ravel()[faces]
+        faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+        _, once = np.unique(np.sort(faces, 1), axis=0, return_index=True)
+        faces, points = faces[np.sort(once)].astype(np.int32), points[kept]
+        if len(faces) > max(target, 8):
+            points, faces = fast_simplification.simplify(points, faces, target_count=max(int(target), 4), agg=3)
     if not len(faces):
         return data
     corners = points[faces].astype(float)
@@ -438,14 +451,16 @@ def write(path, parts, sheet, notes):
     label = "body" if sheet is None else "finish_" + path.stem
     material = {"name": label, "doubleSided": True, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": .8}}
     if sheet is not None:
-        held = io.BytesIO()
-        sheet.save(held, "PNG")
-        doc["images"] = [{"mimeType": "image/png", "bufferView": store(held.getvalue(), None, None)}]
+        # Beside the model, so Godot's ordinary texture importer compresses it for the graphics card.
+        sheet.save(path.with_name(path.stem + "_sheet.png"), optimize=True)
+        doc["images"] = [{"uri": path.stem + "_sheet.png"}]
         doc["textures"] = [{"source": 0}]
         material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
     doc["materials"] = [material]
     for name, place, data in parts:
-        corners = data["P"] - place
+        corners = np.round(data["P"] - place, 4)
+        solid = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) > 1e-7
+        corners, data = corners[solid], {n: v[solid] for n, v in data.items()}
         normals = shade(corners, data["K"]).reshape(-1, 3)
         linear = np.clip(data["C"], 0, 1) ** 2.2
         rows = np.concatenate([np.round(corners.reshape(-1, 3), 4), np.round(normals, 2), np.round(data["S"].reshape(-1, 2), 5),
@@ -526,9 +541,9 @@ def convert(source, name):
         body = goods(body)
     parts = []
     for label, hub, mine in places:
-        part = thin(pick(mine), 1700, .05, pushes=(3,))
+        part = thin(pick(mine), 1400, .05, pushes=(3, 4))
         parts.append((label, hub, part))
-    light = joined([thin(body, plan["light"], plan.get("crumbs", .12), 220)] + [thin(part, 320, .2, 100) for _, _, part in parts])
+    light = joined([thin(body, plan["light"], plan.get("crumbs", .12), 220, grain=.05)] + [thin(part, 320, .2, 100) for _, _, part in parts])
     parts += [("body", np.zeros(3), body), ("wheels_static", np.zeros(3), light)]
     for _, _, part in parts:
         part["S"] = part["U"]

@@ -3,6 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://b5wbh6w7rbec6"
 path="res://.godot/imported/town_bus.glb-fe2541f236c43bc6a71a98af51cc2269.scn"
 
 [deps]
@@ -41,5 +42,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

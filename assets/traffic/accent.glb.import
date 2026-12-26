@@ -3,6 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://8a12nj0o2e62"
 path="res://.godot/imported/accent.glb-473db207b440d134b2f4a3c8cb0a15ee.scn"
 
 [deps]
@@ -41,5 +42,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

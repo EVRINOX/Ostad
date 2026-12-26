@@ -3,6 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://b6qjioe40810s"
 path="res://.godot/imported/kamaz.glb-009943dd0c5f5f607bd35f368fc4f389.scn"
 
 [deps]
@@ -41,5 +42,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

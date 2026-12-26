@@ -3,6 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://ci8w8bjkv0p1m"
 path="res://.godot/imported/steel_barrel.glb-71679b745e6367f192ecec6e4235ebf5.scn"
 
 [deps]
@@ -41,5 +42,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
