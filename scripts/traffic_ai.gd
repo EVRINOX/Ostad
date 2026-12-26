@@ -16,29 +16,41 @@ const VARIANTS := {
 	"microbus":["microbus","commuter","quest","voyager"],
 	"city_bus":["city_bus","town_bus","etalon","etalon655"]
 }
-# Dimensions and axle spacing in metres. On the tandem truck use the rear bogie centre.
+# Collision dimensions in metres.
 const GEOMETRY := {
-	"sedan":[Vector3(1.79,1.43,4.66),2.71],
-	"hatchback":[Vector3(1.66,1.51,3.72),2.41],
-	"microbus":[Vector3(1.76,1.98,4.82),2.64],
-	"sonata":[Vector3(1.83,1.47,4.80),2.80],
-	"camry":[Vector3(1.82,1.46,4.78),2.76],
-	"azera":[Vector3(1.86,1.48,4.91),2.82],
-	"prius":[Vector3(1.76,1.50,4.53),2.71],
-	"accent":[Vector3(1.68,1.44,4.23),2.41],
-	"suv":[Vector3(1.84,2.01,4.93),2.86],
-	"voyager":[Vector3(1.85,1.66,4.52),2.86],
-	"pickup":[Vector3(1.98,2.40,5.10),3.28],
-	"commuter":[Vector3(1.90,2.10,4.93),2.58],
-	"etalon":[Vector3(2.47,3.20,8.54),4.53],
-	"etalon655":[Vector3(2.25,2.89,8.17),4.55],
-	"truck":[Vector3(2.47,2.68,7.50),4.34],
-	"quest":[Vector3(1.87,1.54,4.35),2.59],
-	"town_bus":[Vector3(2.35,2.78,9.0),4.17]
+	"sedan":Vector3(1.79,1.43,4.66),
+	"hatchback":Vector3(1.66,1.51,3.72),
+	"microbus":Vector3(1.76,1.98,4.82),
+	"sonata":Vector3(1.83,1.47,4.80),
+	"camry":Vector3(1.82,1.46,4.78),
+	"azera":Vector3(1.86,1.48,4.91),
+	"prius":Vector3(1.76,1.50,4.53),
+	"accent":Vector3(1.68,1.44,4.23),
+	"suv":Vector3(1.84,2.01,4.93),
+	"voyager":Vector3(1.85,1.66,4.52),
+	"pickup":Vector3(1.98,2.40,5.10),
+	"commuter":Vector3(1.90,2.10,4.93),
+	"etalon":Vector3(2.47,3.20,8.54),
+	"etalon655":Vector3(2.25,2.89,8.17),
+	"truck":Vector3(2.47,2.68,7.50),
+	"quest":Vector3(1.87,1.54,4.35),
+	"town_bus":Vector3(2.35,2.78,9.0)
 }
-# Distance from body centre to front axle. The rear overhang is longer on these buses.
-const BUS_FRONT := {
-	"city_bus":2.945, "bus":2.945, "town_bus":2.40, "etalon":2.73, "etalon655":2.74
+# Front and rear ground contacts measured from the model origin in metres.
+# The truck pivots midway between its two rear axles. Rickshaw includes the frame offset.
+const AXLES := {
+	"sedan":Vector2(1.415,1.297), "hatchback":Vector2(1.132,1.278),
+	"microbus":Vector2(1.319,1.325), "sonata":Vector2(1.485,1.312),
+	"camry":Vector2(1.45,1.31), "azera":Vector2(1.487,1.337),
+	"prius":Vector2(1.34,1.374), "accent":Vector2(1.296,1.117),
+	"suv":Vector2(1.618,1.242), "voyager":Vector2(1.441,1.419),
+	"pickup":Vector2(1.682,1.594), "commuter":Vector2(1.253,1.324),
+	"truck":Vector2(2.582,1.753), "quest":Vector2(1.269,1.319),
+	"ambulance":Vector2(1.52,1.18), "cng":Vector2(1.09,0.905),
+	"motorbike":Vector2(0.66,0.62), "rickshaw":Vector2(0.785,0.665),
+	"city_bus":Vector2(2.945,2.07), "bus":Vector2(2.945,2.07),
+	"town_bus":Vector2(2.40,1.765), "etalon":Vector2(2.73,1.80),
+	"etalon655":Vector2(2.74,1.81)
 }
 const MODELS := {
 	"sonata":preload("res://assets/traffic/sonata.glb"),
@@ -350,7 +362,7 @@ func _refill() -> void:
 		var spawn_length: float = SIZES[kind].z
 		for variant: String in VARIANTS.get(kind,[]):
 			if GEOMETRY.has(variant):
-				spawn_length = maxf(spawn_length,GEOMETRY[variant][0].z)
+				spawn_length = maxf(spawn_length,GEOMETRY[variant].z)
 		var clear: bool = true
 		for car in cars:
 			if point.distance_to(car["position"]) < 4.5+(spawn_length+car["size"].z)*0.5:
@@ -506,9 +518,11 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 		var choices: Array = VARIANTS[kind]
 		key = choices[absi(hash(_serial))%choices.size()]
 	car["model_key"] = key
-	car["size"] = GEOMETRY[key][0] if GEOMETRY.has(key) else SIZES[kind]
-	car["wheelbase"] = GEOMETRY[key][1] if GEOMETRY.has(key) else DRIVE[kind][0]
-	car["front_reach"] = BUS_FRONT.get(key,float(car["wheelbase"])*0.5)
+	car["size"] = GEOMETRY[key] if GEOMETRY.has(key) else SIZES[kind]
+	var axles: Vector2 = AXLES[key]
+	car["wheelbase"] = axles.x+axles.y
+	car["front_reach"] = axles.x
+	car["rear_reach"] = axles.y
 	_plan(car)
 	return car
 
@@ -613,7 +627,7 @@ func _plan(car: Dictionary) -> void:
 	var line := LanePath.build(legs,DRIVE[car["kind"]][2])
 	car["line"] = line
 	car["leg"] = here
-	var rear: Vector2 = car["position"]-_heading(car)*float(car["wheelbase"])*0.5
+	var rear: Vector2 = car["position"]-_heading(car)*float(car["rear_reach"])
 	var guess: float = (line.marks[here-1] if here > 0 else 0.0)+float(car["distance"])-1.0
 	car["s"] = line.progress(rear,guess,14.0)
 
@@ -636,7 +650,7 @@ func _change_lane(car: Dictionary, lane: int, pulling_out: bool = false) -> void
 	if pulling_out:
 		# Turn from the rear axle at walking pace. The steering limit still
 		# comes from the wheelbase and minimum radius of this vehicle.
-		legs[0]["hold"] = maxf(0.0,float(car["distance"])-float(car["wheelbase"])*0.5)
+		legs[0]["hold"] = maxf(0.0,float(car["distance"])-float(car["rear_reach"]))
 		legs[0]["drift"] = 0.65
 		car["pull_from"] = car["position"]
 	car["legs"] = legs
@@ -747,7 +761,7 @@ func _look(car: Dictionary) -> float:
 	var braking: float = float(drive[5])*0.6
 	var here: Vector2 = car["position"]
 	var facing := _heading(car)
-	var middle: float = float(car["s"])+float(car["wheelbase"])*0.5
+	var middle: float = float(car["s"])+float(car["rear_reach"])
 	var target: float = float(edge["speed"])*float(car["temper"])*float(drive[3])
 	if car.has("aside"):
 		# Moved over: ease off and let the player by. Without room to pull over, get a move on instead.
@@ -853,10 +867,10 @@ func _coast(car: Dictionary, delta: float) -> void:
 	var speed: float = car["speed"]
 	if speed < 0.01:
 		return
-	var wheelbase: float = car["wheelbase"]
+	var rear_reach: float = car["rear_reach"]
 	var yaw: float = car["yaw"]
 	var turned := yaw+speed*float(car["steer"])*delta
-	var proposed := Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*wheelbase*0.5
+	var proposed := Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*rear_reach
 	if (int(car["waits"]) != 0 or car.has("contact")) and _would_hit(car,proposed,Vector2.from_angle(turned)):
 		car["speed"] = 0.0
 		car["contact"] = true
@@ -1049,7 +1063,8 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	# Steer the front wheels at a point ahead on the line; the body follows its rear axle.
 	var yaw: float = car["yaw"]
 	var forward := Vector2.from_angle(yaw)
-	var rear := here-forward*wheelbase*0.5
+	var rear_reach: float = car["rear_reach"]
+	var rear := here-forward*rear_reach
 	var s := line.progress(rear,float(car["s"]))
 	var ahead := wheelbase*0.75+0.9+speed*0.28
 	var aim := line.at(s+ahead)-rear
@@ -1061,7 +1076,7 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	var turned := yaw+speed*float(car["steer"])*step_time
 	var middle_way := Vector2.from_angle((yaw+turned)*0.5)
 	rear += middle_way*speed*step_time
-	var step := rear+Vector2.from_angle(turned)*wheelbase*0.5
+	var step := rear+Vector2.from_angle(turned)*rear_reach
 	if speed > 0.0 and _would_hit(car,step,Vector2.from_angle(turned)):
 		car["speed"] = 0.0
 		car["contact"] = true
@@ -1072,7 +1087,7 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	car["s"] = s
 	car["rolled"] = float(car.get("rolled",0.0))+speed*step_time
 	# Which mapped segment is under the vehicle now?
-	var middle := s+wheelbase*0.5
+	var middle := s+rear_reach
 	var leg := int(car["leg"])
 	while leg+1 < line.marks.size() and middle > line.marks[leg]:
 		leg += 1
@@ -1229,15 +1244,12 @@ func _render() -> void:
 		_visuals[slot].transform = pose
 		var body := _bodies[slot]
 		body.set_near(close)
-		var steer := -atan(float(car["steer"])*float(car["wheelbase"]))
 		if body.rig != null:
 			body.rig.set_near(away < WHEEL_VIEW*WHEEL_VIEW)
 			# Yaw grows clockwise seen from above, wheel angles the other way.
-			if BUS_FRONT.has(body.model_key):
-				body.rig.turn_bus(float(car.get("rolled",0.0)),float(car["steer"]),span)
-			else:
-				body.rig.turn(float(car.get("rolled",0.0)),steer)
+			body.rig.turn_traffic(int(car["uid"]),float(car.get("rolled",0.0)),float(car["steer"]),span)
 		elif away < 6400.0:
+			var steer := -atan(float(car["steer"])*span)
 			# A rider leans until the bend's pull runs through the tyres.
 			(body.node as TwoWheeler).roll(float(car.get("rolled",0.0)),-atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81),steer)
 		_touch(slot,close)
@@ -1379,6 +1391,22 @@ static func finish_cng(model: Node3D, crewed: bool = true) -> WheelRig:
 		figure.mesh = TwoWheeler._rider(place[1])
 		figure.position = place[2]
 		crew.add_child(figure)
+	# Only the traffic instance gets corrected pivots. The rental model is shared.
+	for mesh: MeshInstance3D in model.find_children("wheel_*","MeshInstance3D",true,false):
+		var bounds := mesh.get_aabb()
+		var pivot := Node3D.new()
+		var centre := bounds.get_center()
+		var origin := mesh.position+centre
+		origin.y = bounds.size.y*0.5
+		var parent := mesh.get_parent()
+		var label := mesh.name
+		parent.remove_child(mesh)
+		pivot.name = label
+		parent.add_child(pivot)
+		pivot.position = origin
+		mesh.name = "Tyre"
+		pivot.add_child(mesh)
+		mesh.position = -centre
 	var light: Node3D = LIGHT_CNG.instantiate()
 	for part: Node3D in light.find_children("wheel_*","Node3D",true,false):
 		part.hide()

@@ -331,3 +331,8 @@ Traffic bus adaptations (Toyota local and roof rack, Generic Town Bus, both Etal
 Rebuilt tyres and steel hubs with matched axle centres for both distances.
 Adjusted wheel openings and separated end-panel UVs from the side livery.
 The player double-decker retains its original geometry and wheel rig behaviour.
+
+Traffic wheel update
+Owner-supplied cars, vans and KAMAZ use replacement radial tyre and rim meshes
+with model-specific dimensions and matched distant silhouettes. Adaptations
+include axle alignment, wheel arch clearance and separate rear duals on the truck.

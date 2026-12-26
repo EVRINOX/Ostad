@@ -84,9 +84,9 @@ static func _worn(key: String, surface: int, sheet: String, tint: Color) -> Stan
 
 func roll(metres: float, lean: float, steer: float = 0.0) -> void:
 	for wheel in _wheels:
-		wheel.rotation.x = -fposmod(metres/float(WHEEL[kind]),TAU)
-		if wheel.name.begins_with("wheel_front"):
-			wheel.rotation.y = steer*0.6
+		var roll_angle := -fposmod(metres/float(WHEEL[kind]),TAU)
+		var yaw := steer if wheel.name.begins_with("wheel_front") else 0.0
+		wheel.basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,roll_angle)
 	if _cranks != null:
 		var turn := fposmod(metres/2.4,1.0)
 		_cranks.rotation.x = -turn*TAU
