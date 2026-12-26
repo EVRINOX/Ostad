@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - before-dev
-    paths:
-      - '**'
-      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +17,7 @@ jobs:
   build:
     name: Export OSTAD for Android
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout source
@@ -39,8 +36,11 @@ jobs:
         run: |
           sdkmanager --install \
             "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+            "platforms;android-36" \
+            "build-tools;36.1.0" \
+            "cmdline-tools;latest" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
 
       - name: Set up Godot 4.8 and export templates
         uses: chickensoft-games/setup-godot@v2
@@ -50,9 +50,10 @@ jobs:
           include-templates: true
 
       - name: Configure Godot Android paths
+        shell: bash
         run: |
           mkdir -p "$HOME/.config/godot"
-          cat >> "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$ANDROID_HOME"
