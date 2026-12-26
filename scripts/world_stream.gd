@@ -579,7 +579,7 @@ func refresh_scenery(center: Vector2, spread: bool = false) -> void:
 				poi.append_array(points)
 			_city_details.refresh(center,roads,footprints,poi,terrain,_scenery,spread))
 		steps.append(func():
-			controls.refresh(center,roads,footprints,terrain,_scenery)
+			controls.survey(center)
 			_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts()+_loose_posts()))
 	if spread:
 		# One step per frame; together they would be a visible stutter.
@@ -1244,6 +1244,10 @@ func _loose_posts() -> Array[Vector3]:
 			var spot: Vector2 = dump["at"]+dump["along"]*step
 			result.append(Vector3(spot.x,spot.y,1.1 if step > 1.0 else 0.75))
 	return result
+
+func fixtures() -> Array[Vector3]:
+	# Trunks, lamp posts and the like: x, y and radius.
+	return _scenery.posts()
 
 func crowd() -> PedestrianCrowd:
 	return _city_details.crowd if _city_mode else null

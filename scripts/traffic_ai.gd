@@ -195,9 +195,13 @@ var _all: Array[Dictionary] = []
 static var _rows: Dictionary = {}
 var _serial: int = 0
 var _open_ends: Dictionary = {}
+var incoming: Dictionary = {}
+var junctions := Junctions.new()
+var _alive: Dictionary = {}
 
 func _ready() -> void:
 	_rng.seed = 1842026
+	junctions.traffic = self
 	_toot = AudioStreamPlayer3D.new()
 	_toot.max_distance = 44.0
 	_toot.unit_size = 7.0
@@ -260,6 +264,9 @@ func _add_edge(tile: Vector2i, a: Vector2, b: Vector2, width: float, road_class:
 	if not outgoing.has(start):
 		outgoing[start] = []
 	outgoing[start].append(id)
+	if not incoming.has(end):
+		incoming[end] = []
+	incoming[end].append(id)
 
 func _drop_tile(tile: Vector2i) -> void:
 	for id: String in _tile_edges[tile]:
@@ -271,6 +278,9 @@ func _drop_tile(tile: Vector2i) -> void:
 		outgoing[edge["start"]].erase(id)
 		if outgoing[edge["start"]].is_empty():
 			outgoing.erase(edge["start"])
+		incoming[edge["end"]].erase(id)
+		if incoming[edge["end"]].is_empty():
+			incoming.erase(edge["end"])
 	_tile_edges.erase(tile)
 	_tile_roads.erase(tile)
 
@@ -305,6 +315,8 @@ func rebuild() -> void:
 	if stream == null:
 		edges.clear()
 		outgoing.clear()
+		incoming.clear()
+		junctions.forget()
 		_tile_edges.clear()
 		_tile_roads.clear()
 		return
@@ -325,6 +337,14 @@ func rebuild() -> void:
 			if _intact(car) or _rejoin(car):
 				retained.append(car)
 		cars = retained
+		junctions.mapped.clear()
+		if stream.controls != null:
+			for item in stream.controls.mapped:
+				junctions.mapped.append(Vector2(float(item["p"][0]),float(item["p"][1])))
+		junctions.forget()
+	if stream.controls != null and player != null:
+		stream.controls.junctions = junctions
+		stream.controls.survey(_player_xz())
 	_refill()
 	_render()
 
@@ -390,6 +410,10 @@ func _refill() -> void:
 		var point: Vector2 = _spot(edge,distance,side)
 		var gap: float = point.distance_to(_player_xz())
 		if gap < SPAWN_MIN or gap > SPAWN_MAX or not stream.can_drive_at(point) or not _leads_on(edge["id"]):
+			continue
+		# Nobody appears inside a junction or right at its stop line.
+		var ahead := junctions.at(edge["end"])
+		if (ahead != null and (ahead.nodes.has(edge["start"]) or float(edge["length"])-distance < junctions.setback(edge)+SIZES[kind].z)) or (junctions.at(edge["start"]) != null and distance < 8.0+SIZES[kind].z*0.5):
 			continue
 		# Reserve enough room for the longest variant before selecting the actual body.
 		var spawn_length: float = SIZES[kind].z
@@ -498,9 +522,23 @@ func _index_traffic() -> void:
 		_cells[cell].append(car)
 
 func _nearby(car: Dictionary) -> Array:
+	var around := _nearby_point(car["position"])
+	# A flyover and the street under it have nothing to do with each other.
+	var mine := _level(car)
+	for other: Dictionary in around:
+		if absf(_level(other)-mine) > STOREY:
+			return around.filter(func(near: Dictionary): return absf(_level(near)-mine) < STOREY)
+	return around
+
+static func _level(car: Dictionary) -> float:
+	return (float(car.get("fore",0.0))+float(car.get("aft",0.0)))*0.5
+
+const STOREY: float = 3.2
+
+func _nearby_point(point: Vector2) -> Array:
 	if _cells.is_empty():
 		return _all
-	var cell := Vector2i((Vector2(car["position"])/48.0).floor())
+	var cell := Vector2i((point/48.0).floor())
 	if not _neighbours.has(cell):
 		var nearby: Array = []
 		for x in range(cell.x-1,cell.x+2):
@@ -545,7 +583,7 @@ func _would_hit(car: Dictionary, point: Vector2, forward: Vector2) -> bool:
 	for other in _nearby(car):
 		if is_same(other,car) or point.distance_squared_to(other["position"]) > 196.0:
 			continue
-		if _closing(car,point,forward,other.position,_heading(other),_dimensions(other),0.29):
+		if _closing(car,point,forward,other.position,_heading(other),_dimensions(other),float(car.get("tight",0.29))):
 			return true
 	return false
 
@@ -637,6 +675,12 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 	var way := (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
 	var options: Array = []
 	var total: float = 0.0
+	var inside := junctions.at(edge["end"])
+	var been: Dictionary = {}
+	if inside != null:
+		var legs: Array = car.get("legs",[])
+		for i in range(maxi(0,legs.size()-24),legs.size()):
+			been[legs[i]["edge"]["start"]] = true
 	for id: String in outgoing.get(edge["end"],[]):
 		var next: Dictionary = edges[id]
 		if next["end"] == edge["start"] or (long and float(next["width"]) < 6.0):
@@ -653,10 +697,28 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 			weight *= 0.02
 		if edge["busy"] and not next["busy"]:
 			weight *= 0.35
+		# Turn left from the left lanes and right from the right ones; nobody swings across a whole road.
+		var row := lanes(edge)
+		if row > 1 and turn > 0.6:
+			var spot := float(clampi(int(car["lane"]),0,row-1))/(row-1)
+			if (way.angle_to(Vector2(next["b"])-Vector2(next["a"])) < 0.0 and spot > 0.45) or (way.angle_to(Vector2(next["b"])-Vector2(next["a"])) > 0.0 and spot < 0.55):
+				weight *= 0.03
 		if not _leads_on(id):
 			weight *= 0.0005
+		if inside != null:
+			# Straight out of a junction again: no laps round an island and no second pass over the same corner.
+			if been.has(next["end"]):
+				weight *= 0.0005
+			elif not inside.nodes.has(next["end"]):
+				weight *= 3.0
 		total += weight
 		options.append([next,weight])
+	if options.is_empty() and long:
+		# Nothing wide enough: squeeze through rather than stand at the end of the road.
+		for id: String in outgoing.get(edge["end"],[]):
+			if edges[id]["end"] != edge["start"] and float(edges[id]["width"]) > 3.4:
+				options.append([edges[id],1.0])
+				total += 1.0
 	if options.is_empty():
 		return {}
 	var pick := _rng.randf()*total
@@ -666,7 +728,7 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 			return option[0]
 	return options[-1][0]
 
-func _plan(car: Dictionary) -> void:
+func _plan(car: Dictionary, further: float = 0.0) -> void:
 	# Extend the route well past the bonnet, then lay the driving line over it.
 	var legs: Array = car["legs"]
 	var here: int = 0
@@ -676,9 +738,11 @@ func _plan(car: Dictionary) -> void:
 			here = i
 			ahead = -float(car["distance"])
 		ahead += float(legs[i]["edge"]["length"])
-	while ahead < PLAN+16.0 and legs.size() < 40:
+	car["dead_end"] = false
+	while ahead < PLAN+16.0+further and legs.size() < 60:
 		var next := _choose(car,legs[-1]["edge"])
 		if next.is_empty():
+			car["dead_end"] = true
 			break
 		var goal := lane_side(next,int(car["lane"]))
 		legs.append({"edge":next,"side":goal,"goal":goal})
@@ -879,6 +943,8 @@ func _look(car: Dictionary) -> float:
 		if int(car.get("pass_first",-1)) == int(other.get("uid",0)) and _tick < int(car.get("pass_until",0)):
 			# The footprint guard still applies on every physics step.
 			continue
+		if int(car.get("ignore",-9)) == int(other.get("uid",0)) and _tick < int(car.get("ignore_until",0)):
+			continue
 		var its: Vector3 = _dimensions(other)
 		var its_way := _heading(other)
 		var pace := 0.0 if other.has("back_left") else maxf(0.0,its_way.dot(facing))*float(other["speed"])
@@ -886,13 +952,14 @@ func _look(car: Dictionary) -> float:
 			discs.append([Vector2(other["position"])+its_way*a,its.x*0.5,pace,int(other.get("uid",0))])
 	var body := player.body_size()
 	var player_way := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
-	if _player_xz().distance_to(here) < reach+12.0:
+	if _player_xz().distance_to(here) < reach+12.0 and absf(player.position.y-_level(car)) < STOREY+0.5:
 		for a in _discs(body):
 			discs.append([_player_xz()+player_way*a,body.x*0.5,maxf(0.0,player_way.dot(facing)*player.speed_mps),-1])
 	var crowd := stream.crowd()
-	if crowd != null:
+	if crowd != null and (not edge["bridge"] or absf(stream.surface_near(here)-_level(car)) < STOREY):
 		for person: Vector2 in crowd.in_road:
-			if person.distance_to(here) < reach+6.0:
+			# After a long polite wait drivers inch past somebody standing about in the road.
+			if person.distance_to(here) < reach+6.0 and _tick >= int(car.get("inch_until",0)):
 				discs.append([person,0.55,0.0,-2])
 	car["waits"] = 0
 	if not discs.is_empty():
@@ -915,8 +982,6 @@ func _look(car: Dictionary) -> float:
 					found = true
 					break
 			d += 1.1
-	if stream.controls != null:
-		target = stream.controls.limit_speed(here,facing,target,size.z*0.5+2.7)
 	for along: float in edge["bumps"]:
 		var ahead := along-float(car["distance"])
 		if ahead > -1.0 and ahead < 11.0:
@@ -928,32 +993,50 @@ func _look(car: Dictionary) -> float:
 		if gap < 2.4 and speed < 0.25:
 			target = 0.0
 			car["call_ready"] = true
-	# Reserve room beyond the junction before committing to a crossing.
-	# A queue on the exit must leave the cross street open.
-	var idx := int(car.leg)
-	var remaining := float(edge.length)-float(car.distance)
-	if remaining > size.z*0.5+1.0 and remaining < 18.0 and idx+1 < car.legs.size() and outgoing.get(edge.end,[]).size() > 1:
-		var exit_s := float(line.marks[idx])+size.z*0.5+2.0
-		var exit_at := line.at(exit_s)
-		var exit_way := (line.at(exit_s+1.0)-line.at(exit_s-1.0)).normalized()
-		for other in _nearby(car):
-			if is_same(other,car) or float(other.speed) > 0.65 or exit_at.distance_squared_to(other.position) > 144.0:
-				continue
-			if _penetration(Vector2(other.position)-exit_at,exit_way,size,_heading(other),_dimensions(other)) > -0.5:
-				target = minf(target,sqrt(2.0*braking*maxf(0.0,remaining-size.z*0.5-2.6)))
-				car.waits = int(other.get("uid",-3))
-				break
-	# Crossing streams: whoever is nearer the junction takes it.
-	var end: Vector2 = edge["b"]
-	var mine := here.distance_to(end)
-	if mine < 8.0 and outgoing.get(edge["end"],[]).size() > 1:
-		for other in cars:
-			if is_same(other,car):
-				continue
-			var gap := Vector2(other["position"]).distance_to(end)
-			if gap < 6.0 and (gap < mine-0.5 or (absf(gap-mine) <= 0.5 and int(other.uid) < int(car.uid))) and float(other["speed"]) > 0.3 and absf(_heading(other).dot(facing)) < 0.7:
-				target = minf(target,sqrt(2.0*braking*maxf(0.0,mine-size.z*0.5-3.0)))
-	return target
+	if _tick < int(car.get("inch_until",0)):
+		target = minf(target,0.9)
+	return minf(target,_junction_speed(car,middle+size.z*0.5,speed,braking))
+
+func _held_by_signal(car: Dictionary) -> bool:
+	# In a queue before a red light: nobody pulls out to get past the others.
+	var ahead: float = -float(car["distance"])
+	for i in range(int(car["leg"]),car["legs"].size()):
+		var edge: Dictionary = car["legs"][i]["edge"]
+		ahead += float(edge["length"])
+		if ahead > 45.0:
+			return false
+		var junction := junctions.at(edge["end"])
+		if junction != null and not junction.nodes.has(edge["start"]):
+			return junctions.light(junction,edge["id"]) != Junctions.GREEN
+	return false
+
+func _junction_speed(car: Dictionary, nose: float, speed: float, braking: float) -> float:
+	# Stop at the line of the next junction until there is a place in it.
+	var legs: Array = car["legs"]
+	var line: LanePath = car["line"]
+	var stopping := speed*speed/(2.0*braking)+speed*0.4+1.5
+	car.erase("at_line")
+	for i in range(int(car["leg"]),mini(legs.size(),line.marks.size())):
+		if line.marks[i]-nose > stopping+16.0:
+			break
+		var edge: Dictionary = legs[i]["edge"]
+		var junction := junctions.at(edge["end"])
+		if junction == null or junction.nodes.has(edge["start"]):
+			continue
+		var gap: float = line.marks[i]-junctions.setback(edge)-nose
+		if gap > stopping+2.0:
+			break
+		if gap < -1.0:
+			# Already past the line, however it came about.
+			continue
+		if junctions.ask(car,i,gap,stopping-1.5):
+			continue
+		if gap < 3.0:
+			car["at_line"] = true
+			if int(car["waits"]) == 0:
+				car["waits"] = int(car.get("line_blocker",0))
+		return sqrt(2.0*braking*maxf(0.0,gap-0.15))
+	return INF
 
 func _indicate(car: Dictionary) -> void:
 	# -1 left, 1 right, 0 off. Set while turning off, changing lanes or pulling in, and held a moment afterwards.
@@ -1052,10 +1135,14 @@ func _divert(car: Dictionary) -> bool:
 	return false
 
 func _recover(car: Dictionary, elapsed: float) -> void:
+	if float(car.get("locked",0.0)) > 3.0:
+		car.erase("wait_until")
+		return
 	if _tick < int(car.get("pass_until",0)) or _tick < int(car.get("wait_until",0)):
 		return
 	var stopped := float(car["speed"]) < 0.15 and (int(car["waits"]) != 0 or car.has("contact"))
-	if not stopped or car.has("call") or float(car["impact_pause"]) > 0.0 or float(car["halt"]) < 0.0 or int(car["waits"]) == -2:
+	# Waiting one's turn at the line is not being stuck.
+	if not stopped or car.has("at_line") or car.has("call") or float(car["impact_pause"]) > 0.0 or float(car["halt"]) < 0.0 or int(car["waits"]) == -2:
 		car["blocked_time"] = 0.0
 		if float(car["speed"]) > 0.3:
 			car.erase("contact")
@@ -1067,7 +1154,7 @@ func _recover(car: Dictionary, elapsed: float) -> void:
 	var at: Vector2 = car["position"]
 	var way := _heading(car)
 	var size: Vector3 = car["size"]
-	if stream.controls != null and stream.controls.limit_speed(at,way,4.0,size.z*0.5+2.7) < 4.0:
+	if _held_by_signal(car):
 		return
 	if float(car.blocked_time) > 4.0 and not car.has("aside") and _divert(car):
 		return
@@ -1191,6 +1278,18 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 		if car.has("yield_at"):
 			_give_way(car)
 		_recover(car,float(car["unseen"]))
+		_unlock(car,float(car["unseen"]))
+		if int(car["waits"]) == -2 and float(car["speed"]) < 0.3:
+			car["polite"] = float(car.get("polite",0.0))+float(car["unseen"])
+			if float(car["polite"]) > 2.0 and stream.crowd() != null:
+				stream.crowd().warn(here,_heading(car))
+			if float(car["polite"]) > 6.0:
+				car["polite"] = 0.0
+				car["inch_until"] = _tick+240
+		elif int(car["waits"]) != -2:
+			car["polite"] = maxf(0.0,float(car.get("polite",0.0))-float(car["unseen"]))
+		if car.has("gone"):
+			return false
 		if car.has("back_left"):
 			car["unseen"] = 0.0
 			return true
@@ -1225,6 +1324,9 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	# Local buses pull up wherever somebody waves.
 	if kind == "city_bus" and int(car["lane"]) == 0:
 		car["halt"] = float(car["halt"])-delta
+		if float(car["halt"]) < 0.0 and float(car["halt"]) > -0.2 and _near_junction(car):
+			# Never set down inside a junction or across its mouth.
+			car["halt"] = 2.5
 		if float(car["halt"]) < 0.0:
 			target = 0.0
 			if float(car["halt"]) < -5.5:
@@ -1252,10 +1354,24 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	wheel = move_toward(wheel,atan(curve*wheelbase),delta*lock_rate)
 	car["steer"] = tan(wheel)/wheelbase
 	var turned := yaw+speed*float(car["steer"])*step_time
-	var middle_way := Vector2.from_angle((yaw+turned)*0.5)
-	rear += middle_way*speed*step_time
-	var step := rear+Vector2.from_angle(turned)*rear_reach
-	if speed > 0.0 and _would_hit(car,step,Vector2.from_angle(turned)):
+	var step := rear+Vector2.from_angle((yaw+turned)*0.5)*speed*step_time+Vector2.from_angle(turned)*rear_reach
+	var clash: bool = speed > 0.0 and _would_hit(car,step,Vector2.from_angle(turned))
+	if clash:
+		# Slide past instead of stopping dead: straighten up, or edge away, at walking pace.
+		var slow := minf(speed,1.6)
+		var lock := 1.0/float(drive[1])
+		for other: float in [float(car["steer"])*0.4,0.0,-signf(float(car["steer"]))*lock*0.35,-signf(float(car["steer"]))*lock*0.8]:
+			var bent := yaw+slow*other*step_time
+			var place := rear+Vector2.from_angle((yaw+bent)*0.5)*slow*step_time+Vector2.from_angle(bent)*rear_reach
+			if _off_road(car,place) or _would_hit(car,place,Vector2.from_angle(bent)):
+				continue
+			car["steer"] = other
+			speed = slow
+			turned = bent
+			step = place
+			clash = false
+			break
+	if clash:
 		car["speed"] = 0.0
 		car["contact"] = true
 		if speed > 1.5:
@@ -1285,9 +1401,76 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 				return false
 		else:
 			_plan(car)
-			car["ended"] = (car["line"] as LanePath).length-float(car["s"]) < PLAN*0.55
+			car["ended"] = bool(car["dead_end"]) and (car["line"] as LanePath).length-float(car["s"]) < PLAN*0.55
 	yard.consider(car)
 	return step.distance_to(_player_xz()) < DESPAWN_DISTANCE
+
+func _near_junction(car: Dictionary) -> bool:
+	var edge: Dictionary = car["edge"]
+	var half: float = car["size"].z*0.5
+	if junctions.inside(car) != null or (junctions.at(edge["start"]) != null and float(car["distance"]) < 14.0+half):
+		return true
+	var line: LanePath = car["line"]
+	for i in range(int(car["leg"]),mini(car["legs"].size(),line.marks.size())):
+		var end: Dictionary = car["legs"][i]["edge"]
+		var gap: float = line.marks[i]-float(car["s"])-float(car["rear_reach"])-half
+		if gap > 24.0:
+			return false
+		if junctions.at(end["end"]) != null:
+			return true
+	return false
+
+func _deadlocked(car: Dictionary) -> bool:
+	# Everybody here waits for the next one and the chain comes back to this vehicle.
+	var next := int(car["waits"])
+	for step in 9:
+		if next <= 0:
+			return false
+		if next == int(car["uid"]):
+			return true
+		var found: bool = false
+		for other in _nearby(car):
+			if int(other.get("uid",0)) == next:
+				if float(other["speed"]) > 0.3:
+					return false
+				next = int(other.get("waits",0))
+				found = true
+				break
+		if not found:
+			return false
+	return false
+
+func _unlock(car: Dictionary, elapsed: float) -> void:
+	# What no driver could solve by waiting: first squeeze past with hardly any gap, then, where the
+	# player is not looking, leave the scene and make room for somebody else.
+	if float(car["speed"]) > 0.4 or car.has("call") or float(car["impact_pause"]) > 0.0 or int(car["waits"]) == -2 or float(car["halt"]) < 0.0:
+		car["locked"] = maxf(0.0,float(car.get("locked",0.0))-elapsed*0.5)
+	elif car.has("contact") or bool(car.get("ended",false)) and (car["line"] as LanePath).length-float(car["s"]) < 14.0 or _deadlocked(car):
+		car["locked"] = float(car.get("locked",0.0))+elapsed
+	var time: float = car.get("locked",0.0)
+	car["tight"] = 0.29 if time < 3.0 else (0.06 if time < 7.0 else (-0.32 if time < 24.0 else -3.0))
+	if time > 3.0 and int(car["waits"]) > 0 and _tick >= int(car.get("ignore_until",0)):
+		car["ignore"] = car["waits"]
+		car["ignore_until"] = _tick+200
+	if time > 9.0 and not _seen_by_player(car):
+		car["gone"] = true
+
+func _seen_by_player(car: Dictionary) -> bool:
+	var at: Vector2 = car["position"]
+	var away := at.distance_to(_player_xz())
+	if away < 22.0:
+		return true
+	if away > 110.0:
+		return false
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return camera != null and camera.is_position_in_frustum(Vector3(at.x,player.position.y+1.0,at.y))
+
+func _off_road(car: Dictionary, place: Vector2) -> bool:
+	# Leaves the carriageway by more than a hand's breadth further than it already has.
+	var edge: Dictionary = car["edge"]
+	var way := (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
+	var side := absf((place-Vector2(edge["a"])).dot(way.orthogonal()))
+	return side > float(edge["width"])*0.5-car["size"].x*0.5+0.1 and side > absf(float(car["side"]))
 
 func _consider_overtaking(car: Dictionary, delta: float) -> void:
 	# Behind something slow, use the other lane when there is one and it is clear.
@@ -1305,6 +1488,8 @@ func _consider_overtaking(car: Dictionary, delta: float) -> void:
 	var slow: bool = blocked and (held > 0.4 or float(car.get("held_gap",0.0)) > 5.0)
 	car["bored"] = float(car.get("bored",0.0))+delta*(3.0 if held <= 0.4 else 1.0) if slow else maxf(0.0,float(car.get("bored",0.0))-delta*0.5)
 	if float(car["bored"]) < 1.2 or count < 2 or car["kind"] == "city_bus" or (car["kind"] == "rickshaw" and held > 0.4) or float(car["speed"]) < 0.5:
+		return
+	if car.has("at_line"):
 		return
 	if float(edge["length"])-float(car["distance"]) < 8.0 and int(car["leg"])+1 < car["legs"].size():
 		var next: Dictionary = car["legs"][int(car["leg"])+1]
@@ -1324,6 +1509,11 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	_all = cars+yard.cars
 	_grid_age += delta
+	if _tick%6 == 0:
+		_alive.clear()
+		for car in cars:
+			_alive[int(car["uid"])] = true
+		junctions.tick(delta*6.0,_alive)
 	if _stale_grid():
 		_index_traffic()
 	if _toot.playing and player.audio._muted:

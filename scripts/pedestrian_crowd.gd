@@ -115,6 +115,10 @@ func rebuild(stream: WorldStream, center: Vector2, posts: Array[Vector3]) -> voi
 			if not _ends.has(cell):
 				_ends[cell] = []
 			_ends[cell].append([path,forward,end])
+	keep_off(posts)
+
+func keep_off(posts: Array[Vector3]) -> void:
+	# Round obstacles: x, y and radius.
 	for post in posts:
 		var cell := Vector2i((Vector2(post.x,post.y)/4.0).floor())
 		for dx in [-1,0,1]:

@@ -23,6 +23,8 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 - scripts/day_cycle.gd: four parts of the day, two seasons, lamps. assets/facade.gdshader, foliage.gdshader and glow.gdshader read its global parameters.
 - scripts/road_network.gd, scripts/street_mesher.gd, scripts/building_mesher.gd, scripts/quad_mesh.gd: junction/island analysis and tile geometry. Run tests/street_layout_test.gd after any change here.
 - scripts/traffic_ai.gd: budgeted left-hand traffic graph, pooled licensed CNG/bus render instances and collision shapes.
+- scripts/junctions.gd, scripts/street_controls.gd, assets/signal.gdshader: right of way, five and ten second signals and their posts. Run tests/junction_test.gd.
+- tools/refine_traffic.py: repairs a converted traffic model once (normals, arches, lamps); it skips files already marked. Start from the unrefined file when changing the tool.
 - tools/build_android.sh: local signed debug APK; see README for device installation.
 
 ## Engineering rules

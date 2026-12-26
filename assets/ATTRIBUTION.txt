@@ -344,3 +344,11 @@ lens positions. The March and HiAce retain their neutral paint atlases.
 Nissan Quest and KAMAZ use the original 1024px base colour maps at both
 distances. Toyota bus variants use intermediate meshes from the original
 source conversion. The traffic variants use adapted materials and fittings.
+
+Further changes to the converted traffic models (tools/refine_traffic.py)
+Applies to: accent, altima, azera, camry, commuter, cruiser, etalon, etalon655, hiace,
+kamaz, march, master, prius, quest, sonata, town_bus, toyota_local, toyota_rack, voyager
+in assets/traffic. Authors and licences are listed above and are unchanged.
+Changes made for this project: recalculated normals, new surfaces over torn wheel
+arches, lamp and indicator areas marked on the original lenses, window glass moved
+slightly outwards. camry: replacement grille. kamaz: added timber goods body.

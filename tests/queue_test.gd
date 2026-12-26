@@ -13,6 +13,8 @@ func _reset(width: float, gap: float) -> void:
 	traffic.cars.clear()
 	traffic.edges.clear()
 	traffic.outgoing.clear()
+	traffic.incoming.clear()
+	traffic.junctions.forget()
 	traffic._tile_edges[Vector2i.ZERO] = []
 	traffic._add_edge(Vector2i.ZERO,Vector2.ZERO,Vector2(160,0),width,"primary",false,true)
 	road = traffic.edges.values()[0]
@@ -57,14 +59,32 @@ func _run() -> void:
 	print("PASS: waits in lane, checks tail, backs and passes a stopped car")
 	# A red light must hold even when the player keeps asking for space.
 	_reset(7.0,0.5)
-	var controls := traffic.stream.controls
-	controls.active.append({"point":Vector2(44,-1.75),"axis":Vector2.RIGHT,"offset":17.0})
+	traffic.edges.clear()
+	traffic.outgoing.clear()
+	traffic.incoming.clear()
+	traffic._tile_edges[Vector2i.ZERO] = []
+	for street: Array in [[Vector2.ZERO,Vector2(52,0)],[Vector2(52,0),Vector2(160,0)],[Vector2(52,-90),Vector2(52,0)],[Vector2(52,0),Vector2(52,90)],[Vector2(52,90),Vector2(52,0)],[Vector2(52,0),Vector2(52,-90)]]:
+		traffic._add_edge(Vector2i.ZERO,street[0],street[1],7.0,"primary",false,street[0].y == street[1].y)
+	traffic.junctions.forget()
+	traffic.cars.clear()
+	road = traffic.edges.values()[0]
+	follower = traffic.make_car("sedan",road,40.0,0)
+	blocker = traffic.make_car("sedan",road,45.45,0)
+	traffic.cars.append(follower)
+	traffic.cars.append(blocker)
+	traffic._all = traffic.cars
+	traffic._index_traffic()
+	var junction := traffic.junctions.at(road["end"])
+	junction.signalled = true
+	junction.state = Junctions.GREEN
+	junction.phase = 1-int(junction.approach[road["id"]])
+	assert(traffic.junctions.light(junction,road["id"]) == Junctions.RED)
 	traffic.player.rotation.y = -PI/2
 	traffic.player.position = Vector3(30,0,-1.75)
 	traffic._hear_horn()
 	assert(follower.has("yield_at"))
 	assert(_drive(240) == 40.0 and follower["position"].x == 40.0)
-	controls.active.clear()
+	traffic.junctions.forget()
 	# The first attempt is blocked. Open a gap after the horn has sounded.
 	_reset(7.0,0.5)
 	follower = traffic.make_car("sedan",road,40.0,1)

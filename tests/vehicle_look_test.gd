@@ -31,6 +31,9 @@ func _run() -> void:
 				if arrays[Mesh.ARRAY_TEX_UV2] != null:
 					for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
 						codes[roundi(uv.x)] = true
+						if roundi(uv.x) in [5,6] and uv.y > 0.05 and uv.y < 0.86:
+							# The indicator shares the lens; its place there says which side.
+							codes[7 if uv.y < 0.47 else 8] = true
 			assert(codes.has_all([3,5,6,7,8]))
 		body.node.free()
 	assert(TrafficAI.COMPANIES.size() == 7)

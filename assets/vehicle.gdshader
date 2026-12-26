@@ -11,6 +11,8 @@ instance uniform vec4 paint : source_color = vec4(0.8, 0.8, 0.8, 1.0);
 instance uniform vec4 signals = vec4(0.0);
 instance uniform float plate = 0.0;
 varying flat vec2 made_of;
+// Position across a lens, see tools/refine_traffic.py.
+varying float across;
 varying vec3 spot;
 varying vec3 way;
 
@@ -33,6 +35,7 @@ vec3 surroundings(vec3 r, float rough) {
 
 void vertex() {
 	made_of = UV2;
+	across = UV2.y;
 	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	way = mat3(MODEL_MATRIX) * NORMAL;
 }
@@ -91,7 +94,12 @@ void fragment() {
 		base = mix(vec3(0.10, 0.105, 0.11), tone * 0.75, ring * (0.55 + 0.45 * abs(sin(atan(q.y, q.x + 0.00001) * 6.0))));
 		base = mix(base, vec3(0.05), (1.0 - smoothstep(0.46, 0.52, d)) * step(0.9, extra) * 0.75);
 		base = mix(base, tone, bulb);
-		mirror = 0.10 + 0.6 * edge;
+		if (extra < 0.9) {
+			// The artist's own lens: fluted glass over a bright bowl.
+			base = vec3(0.62, 0.64, 0.66) * mix(0.55, 1.0, smoothstep(-0.5, 0.6, n.y));
+			ring = 1.4;
+		}
+		mirror = 0.14 + 0.6 * edge;
 		rough = 0.12;
 		glow = vec3(1.0, 0.95, 0.84) * signals.x * (0.35 + 1.6 * bulb) * step(0.01, extra);
 	} else if (kind == 6) {
@@ -116,6 +124,15 @@ void fragment() {
 		mirror = 0.20 + 0.7 * edge;
 		rough = 0.1;
 		shine = 0.6;
+	}
+	if ((kind == 5 || kind == 6) && extra > 0.05 && extra < 0.9) {
+		bool right = across > 0.475;
+		float place = (across - (right ? 0.5 : 0.1)) / 0.35;
+		float amber = smoothstep(0.735, 0.75, place);
+		float seam = amber * (1.0 - smoothstep(0.76, 0.775, place));
+		vec3 lit_amber = vec3(1.0, 0.42, 0.03) * (right ? signals.w : signals.z) * 1.7;
+		base = mix(base, vec3(0.80, 0.24, 0.015), amber) * (1.0 - seam * 0.7);
+		glow = mix(glow, lit_amber, amber);
 	}
 	ALBEDO = base * (1.0 - mirror);
 	EMISSION = glow + surroundings(r, rough * 0.3) * mirror;
