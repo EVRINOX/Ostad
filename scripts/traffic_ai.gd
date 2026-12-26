@@ -71,26 +71,54 @@ const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
 const LAMPS := {
-	"sedan":[Vector3(0.63,0.67,2.10),Vector3(0.63,0.87,2.15)],
-	"hatchback":[Vector3(0.58,0.76,1.62),Vector3(0.58,1.04,1.63)],
-	"microbus":[Vector3(0.62,0.79,2.25),Vector3(0.62,0.91,2.37)],
-	"sonata":[Vector3(0.64,0.69,2.19),Vector3(0.64,0.88,1.90)],
-	"camry":[Vector3(0.64,0.70,2.11),Vector3(0.64,0.86,2.22)],
-	"azera":[Vector3(0.65,0.70,2.24),Vector3(0.65,0.89,2.27)],
-	"prius":[Vector3(0.62,0.69,2.00),Vector3(0.62,0.99,2.09)],
-	"accent":[Vector3(0.59,0.65,1.85),Vector3(0.59,0.83,1.95)],
-	"suv":[Vector3(0.64,0.97,2.16),Vector3(0.64,0.81,2.27)],
-	"voyager":[Vector3(0.65,0.70,2.08),Vector3(0.65,0.88,2.21)],
-	"pickup":[Vector3(0.69,0.84,2.44),Vector3(0.69,0.70,2.45)],
-	"commuter":[Vector3(0.66,0.87,2.26),Vector3(0.66,0.94,2.38)],
-	"etalon":[Vector3(0.86,0.90,4.14),Vector3(0.86,0.94,4.21)],
-	"etalon655":[Vector3(0.79,0.71,3.98),Vector3(0.79,0.75,4.01)],
-	"truck":[Vector3(0.86,0.91,3.65),Vector3(0.86,0.78,3.75)],
-	"quest":[Vector3(0.65,0.68,1.91),Vector3(0.65,0.89,1.97)],
-	"town_bus":[Vector3(0.85,0.88,4.47),Vector3(0.82,1.12,4.45)],
-	"cng":[Vector3(0.24,0.80,1.05),Vector3(0.52,0.62,1.32)],"motorbike":[Vector3(0,0.86,0.86),Vector3(0,0.74,0.98)],
-	"ambulance":[Vector3(0.62,0.82,2.28),Vector3(0.75,0.93,2.32)],
-	"city_bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)],"bus":[Vector3(0.91,0.95,4.32),Vector3(0.95,1.01,4.46)]}
+	"accent":[Vector3(0.590,0.697,1.918),Vector3(0.643,0.858,1.951)],
+	"sedan":[Vector3(0.626,0.660,2.143),Vector3(0.646,0.885,2.161)],
+	"azera":[Vector3(0.684,0.692,2.261),Vector3(0.647,0.886,2.234)],
+	"camry":[Vector3(0.645,0.716,2.129),Vector3(0.643,0.859,2.154)],
+	"commuter":[Vector3(0.704,0.924,2.365),Vector3(0.842,1.003,2.377)],
+	"suv":[Vector3(0.612,0.977,2.243),Vector3(0.588,0.799,2.359)],
+	"etalon":[Vector3(0.875,0.872,4.197),Vector3(0.991,0.897,4.285)],
+	"etalon655":[Vector3(0.814,0.841,4.060),Vector3(0.934,0.864,4.057)],
+	"microbus":[Vector3(0.605,0.810,2.278),Vector3(0.771,0.906,2.365)],
+	"truck":[Vector3(0.910,0.778,3.722),Vector3(0.880,0.804,3.765)],
+	"hatchback":[Vector3(0.600,0.825,1.664),Vector3(0.696,1.040,1.642)],
+	"pickup":[Vector3(0.682,0.843,2.467),Vector3(0.882,0.687,2.484)],
+	"prius":[Vector3(0.647,0.707,2.022),Vector3(0.680,1.012,2.084)],
+	"quest":[Vector3(0.623,0.713,1.948),Vector3(0.709,0.943,1.968)],
+	"sonata":[Vector3(0.666,0.694,2.225),Vector3(0.664,0.875,2.258)],
+	"town_bus":[Vector3(0.836,0.873,4.382),Vector3(0.791,1.112,4.453)],
+	"city_bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
+	"bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
+	"voyager":[Vector3(0.653,0.696,2.132),Vector3(0.749,0.857,2.115)],
+	"cng":[Vector3(0.240,0.800,1.050),Vector3(0.520,0.620,1.320)],
+	"motorbike":[Vector3(0.000,0.860,0.860),Vector3(0.000,0.740,0.980)],
+	"ambulance":[Vector3(0.620,0.820,2.280),Vector3(0.750,0.930,2.320)],
+}
+# Actual outer indicator centres, including the vertical stacks on vans.
+const INDICATORS := {
+	"accent":[Vector3(0.728,0.697,1.870),Vector3(0.781,0.858,1.909)],
+	"sedan":[Vector3(0.764,0.660,2.112),Vector3(0.784,0.885,2.091)],
+	"azera":[Vector3(0.822,0.692,2.227),Vector3(0.785,0.886,2.247)],
+	"camry":[Vector3(0.783,0.716,2.093),Vector3(0.781,0.859,2.102)],
+	"commuter":[Vector3(0.842,0.924,2.301),Vector3(0.842,1.162,2.373)],
+	"suv":[Vector3(0.750,0.977,2.168),Vector3(0.726,0.799,2.341)],
+	"etalon":[Vector3(1.028,0.872,4.161),Vector3(1.144,0.897,4.260)],
+	"etalon655":[Vector3(0.967,0.841,4.035),Vector3(0.934,1.023,4.073)],
+	"microbus":[Vector3(0.743,0.810,2.227),Vector3(0.771,1.065,2.366)],
+	"truck":[Vector3(1.048,0.778,3.704),Vector3(1.018,0.804,3.747)],
+	"hatchback":[Vector3(0.738,0.825,1.542),Vector3(0.696,1.199,1.629)],
+	"pickup":[Vector3(0.820,0.843,2.449),Vector3(0.882,0.846,2.511)],
+	"prius":[Vector3(0.785,0.707,2.017),Vector3(0.818,1.012,2.066)],
+	"quest":[Vector3(0.761,0.713,1.902),Vector3(0.709,1.102,1.939)],
+	"sonata":[Vector3(0.804,0.694,2.151),Vector3(0.802,0.875,2.179)],
+	"town_bus":[Vector3(0.989,0.873,4.357),Vector3(0.944,1.112,4.428)],
+	"city_bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
+	"bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
+	"voyager":[Vector3(0.791,0.696,2.070),Vector3(0.749,1.016,2.075)],
+	"cng":[Vector3(0.340,0.780,1.050),Vector3(0.620,0.600,1.320)],
+	"motorbike":[Vector3(0.260,0.840,0.860),Vector3(0.260,0.720,0.980)],
+	"ambulance":[Vector3(0.720,0.800,2.280),Vector3(0.850,0.910,2.320)],
+}
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
 const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",4,6.0],["ambulance",1,4.9]]
@@ -141,6 +169,7 @@ class Body:
 	var lit: Array[MeshInstance3D] = []
 	var shown := Vector4(-1,0,0,0)
 	var near: bool = true
+	var detailed: bool = true
 
 	func set_near(on: bool) -> void:
 		if on == near:
@@ -1245,7 +1274,13 @@ func _render() -> void:
 		var body := _bodies[slot]
 		body.set_near(close)
 		if body.rig != null:
-			body.rig.set_near(away < WHEEL_VIEW*WHEEL_VIEW)
+			# Larger bodies occupy more pixels. Leave a gap between the two
+			# switch distances so crawling in a queue never flickers between meshes.
+			var detail_range := WHEEL_VIEW+clampf((float(car["size"].z)-4.0)*2.6,0.0,14.0)
+			if body.detailed:
+				detail_range += 4.0
+			body.detailed = away < detail_range*detail_range
+			body.rig.set_near(body.detailed)
 			# Yaw grows clockwise seen from above, wheel angles the other way.
 			body.rig.turn_traffic(int(car["uid"]),float(car.get("rolled",0.0)),float(car["steer"]),span)
 		elif away < 6400.0:
@@ -1327,13 +1362,20 @@ func _light_up() -> void:
 				VehicleLook.signal_to(body.lit,state)
 		var pose := _visuals[slot].transform
 		var lamp_key := body.model_key
-		if on and LAMPS.has(lamp_key):
+		if on and INDICATORS.has(lamp_key):
 			for end: float in [-1.0,1.0]:
-				var lens: Vector3 = LAMPS[lamp_key][0 if end < 0.0 else 1]
-				var place := Vector3((maxf(lens.x,0.16)+0.10)*side,lens.y-0.02,(lens.z+0.05)*end)
+				var lens: Vector3 = INDICATORS[lamp_key][0 if end < 0.0 else 1]
+				var place := Vector3(lens.x*side,lens.y,(lens.z+0.025)*end)
 				_flashes.set_instance_transform(flash,pose*Transform3D(Basis(Vector3.UP,PI if end < 0.0 else 0.0).scaled(Vector3.ONE*(0.6 if kind == "motorbike" else 0.95)),place))
 				flash += 1
 		if not lamps:
+			# Brake lenses on textured vehicles also need a daytime stop signal.
+			if braking and lamp_key in ["truck","quest","cng","motorbike"]:
+				var stop: Vector3 = LAMPS[lamp_key][1]
+				for hand: float in ([0.0] if kind == "motorbike" else [-1.0,1.0]):
+					_glows.set_instance_transform(glow,pose*Transform3D(Basis.IDENTITY,Vector3(stop.x*hand,stop.y,stop.z+0.03)))
+					_glows.set_instance_color(glow,Color(0.8,0.035,0.015))
+					glow += 1
 			continue
 		if kind == "rickshaw":
 			# A small clip-on lamp and a reflector.
@@ -1370,7 +1412,7 @@ func _borrow(kind: String) -> Body:
 	body.model_key = kind
 	body.node = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
 	if kind != "cng" and not body.node is TwoWheeler:
-		body.lit = VehicleLook.wear(body.node,"brtc" if kind == "bus" else ("truck" if kind == "truck" else ""))
+		body.lit = VehicleLook.wear(body.node,"brtc" if kind == "bus" else "")
 	if kind == "cng":
 		body.rig = finish_cng(body.node)
 	elif not body.node is TwoWheeler:
@@ -1455,6 +1497,9 @@ func _dress(slot: int, car: Dictionary) -> void:
 		var tone: Color = CAR_PAINT[number%CAR_PAINT.size()]
 		if kind == "ambulance":
 			tone = Color("#ecece8")
+		elif model_key in ["microbus","commuter","pickup"] and number%4 != 0:
+			# Local passenger vans and goods carriers are predominantly light coloured.
+			tone = CAR_PAINT[number%3]
 		elif kind == "truck":
 			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
 		# Private cars carry white plates, the rest green ones.

@@ -336,3 +336,11 @@ Traffic wheel update
 Owner-supplied cars, vans and KAMAZ use replacement radial tyre and rim meshes
 with model-specific dimensions and matched distant silhouettes. Adaptations
 include axle alignment, wheel arch clearance and separate rear duals on the truck.
+
+Traffic exterior revision
+Rebuilt exterior and glazing meshes from the supplied vehicles, retaining
+panel boundaries and local fleet liveries. Adjusted wheel clearances and
+lens positions. The March and HiAce retain their neutral paint atlases.
+Nissan Quest and KAMAZ use the original 1024px base colour maps at both
+distances. Toyota bus variants use intermediate meshes from the original
+source conversion. The traffic variants use adapted materials and fittings.

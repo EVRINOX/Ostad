@@ -50,7 +50,13 @@ void fragment() {
 	float rough = 0.6;
 	float shine = 0.3;
 	float mirror = 0.0;
-	if (kind == 0 || kind == 10) {
+	if (kind == 12) {
+		// Original neutral paint texture, including panel shading and door seams.
+		base = texture(art, UV).rgb * paint.rgb;
+		rough = 0.33;
+		shine = 0.5;
+		mirror = 0.055 + 0.66 * edge;
+	} else if (kind == 0 || kind == 10) {
 		base = kind == 0 ? paint.rgb * tone : texture(art, UV).rgb;
 		rough = kind == 0 ? 0.32 : 0.42;
 		shine = 0.5;
@@ -62,6 +68,12 @@ void fragment() {
 		rough = 0.75;
 		shine = 0.25;
 		mirror = 0.02 * edge;
+	} else if (kind == 3 && extra > 0.9) {
+		// Tinted traffic glass stays opaque over simplified cabins on mobile.
+		rough = 0.19;
+		shine = 0.68;
+		base = tone * 0.48;
+		mirror = 0.19 + 0.57 * edge;
 	} else if (kind == 3) {
 		rough = 0.35;
 		shine = 0.6;
@@ -74,17 +86,17 @@ void fragment() {
 		// Clear lens over a stepped reflector.
 		vec2 q = UV * 2.0 - 1.0;
 		float d = length(q);
-		float ring = extra > 0.9 ? smoothstep(1.0, 0.9, d) : 0.6;
-		float bulb = extra > 0.9 ? smoothstep(0.42, 0.30, d) : 0.0;
-		base = mix(vec3(0.10, 0.105, 0.11), tone * 0.75, ring * (0.55 + 0.45 * abs(sin(atan(q.y, q.x) * 6.0))));
-		base = mix(base, vec3(0.05), smoothstep(0.52, 0.46, d) * step(0.9, extra) * 0.75);
+		float ring = extra > 0.9 ? (1.0 - smoothstep(0.9, 1.0, d)) : 0.6;
+		float bulb = extra > 0.9 ? (1.0 - smoothstep(0.30, 0.42, d)) : 0.0;
+		base = mix(vec3(0.10, 0.105, 0.11), tone * 0.75, ring * (0.55 + 0.45 * abs(sin(atan(q.y, q.x + 0.00001) * 6.0))));
+		base = mix(base, vec3(0.05), (1.0 - smoothstep(0.46, 0.52, d)) * step(0.9, extra) * 0.75);
 		base = mix(base, tone, bulb);
 		mirror = 0.10 + 0.6 * edge;
 		rough = 0.12;
 		glow = vec3(1.0, 0.95, 0.84) * signals.x * (0.35 + 1.6 * bulb) * step(0.01, extra);
 	} else if (kind == 6) {
 		vec2 cell = fract(spot.xy * 38.0) - 0.5;
-		base = tone * (0.62 + 0.5 * smoothstep(0.5, 0.1, length(cell)));
+		base = tone * (0.62 + 0.5 * (1.0 - smoothstep(0.1, 0.5, length(cell))));
 		mirror = 0.06 + 0.5 * edge;
 		rough = 0.15;
 		glow = vec3(1.0, 0.03, 0.015) * (signals.x * 0.42 + signals.y * 1.25);
