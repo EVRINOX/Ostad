@@ -18,6 +18,7 @@ signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
 signal station_requested
+signal service_requested(line: int)
 signal weather_requested(mode: int)
 signal time_requested(part: int, season: int)
 signal fare_answered(answer: int)
@@ -50,6 +51,8 @@ var _season_button: Button
 var _time_choice: int = -1
 var _season: int = 0
 var _weather: int = -1
+var _line: int = 0
+var _service_button: Button
 var _weather_button: Button
 var _overview: CityOverview
 var _overview_open: bool = false
@@ -400,6 +403,10 @@ func _build_settings() -> void:
 		_weather_button.text = "Weather: "+["Changes","Clear","Rain"][_weather+1]
 		weather_requested.emit(_weather))
 	column.add_child(_weather_button)
+	_service_button = _button("",Vector2(290,52))
+	_service_button.pressed.connect(func(): service_requested.emit((_line+2)%(BusLines.LINES.size()+1)-1))
+	sync_service(_line)
+	column.add_child(_service_button)
 	_time_button = _button("Time: Runs by itself",Vector2(290,52))
 	_time_button.pressed.connect(func():
 		_time_choice = _time_choice+1 if _time_choice < 3 else -1
@@ -441,6 +448,10 @@ func _label_time() -> void:
 func sync_weather(mode: int) -> void:
 	_weather = mode
 	_weather_button.text = "Weather: "+["Changes","Clear","Rain"][mode+1]
+
+func sync_service(line: int) -> void:
+	_line = line
+	_service_button.text = "Bus: charter (any route)" if line < 0 else "Bus: "+BusLines.LINES[line]["name"]
 
 func show_lights(on: bool) -> void:
 	light_button.texture_normal = _icon("lights_on" if on else "lights")
@@ -517,6 +528,9 @@ func _refresh_hud_visibility() -> void:
 	_instrument.visible = clear
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
+
+func set_places(areas: Array) -> void:
+	_overview.places = areas
 
 func set_destination_name(text: String) -> void:
 	_overview.target_name = text

@@ -44,6 +44,8 @@ var _paints: Dictionary = {}
 var _rigs: Array[Dictionary] = []
 const WHEEL_VIEW: float = 48.0
 var yard: ChargingYard
+var lines: BusLines
+const BUS_KINDS: Array = ["city_bus","bus"]
 var _colliders: Array[AnimatableBody3D] = []
 var _respawn: float = 0.0
 var _tick: int = 0
@@ -208,8 +210,14 @@ func _refill() -> void:
 		for car in cars:
 			if point.distance_to(car["position"]) < 4.5+(SIZES[kind].z+SIZES[car["kind"]].z)*0.5:
 				clear = false
+		var line: int = -1
+		if lines != null and kind in BUS_KINDS:
+			line = lines.pick(point,_rng)
+			clear = clear and line >= 0
 		if clear:
 			var car := make_car(kind,edge,distance,lane)
+			if line >= 0:
+				car["company"] = line
 			car["speed"] = float(edge["speed"])*0.5
 			cars.append(car)
 
@@ -346,6 +354,8 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 	for id: String in outgoing.get(edge["end"],[]):
 		var next: Dictionary = edges[id]
 		if next["end"] == edge["start"] or (long and float(next["width"]) < 6.0):
+			continue
+		if car.has("company") and not lines.near(int(car["company"]),next["b"]):
 			continue
 		var turn := absf(way.angle_to(Vector2(next["b"])-Vector2(next["a"])))
 		var weight: float = 6.0 if turn < 0.5 else (2.0 if turn < 2.0 else (0.4 if turn < 2.6 else 0.02))

@@ -50,6 +50,8 @@ var _rider_labels: Array[Label3D] = []
 var _loads: Array[Node3D] = []
 var sky: DayCycle
 var calls: StreetCalls
+var police: Police
+var _line: int = 0
 var _rider_shout: Array[float] = []
 var _rider_words: Array[float] = []
 var selected := VehicleCatalog.get_vehicle("cng")
@@ -85,6 +87,16 @@ func _ready() -> void:
 	hud.mute_requested.connect(func(off: bool): calls.muted = off)
 	player.impact.connect(func(_severity: float,_collider: Object):
 		_message="Collision · vehicle condition %d%%" % roundi(player.condition))
+	police = Police.new()
+	add_child(police)
+	police.notice.connect(func(text: String): _message = text)
+	police.fined.connect(func(amount: int,_why: String):
+		shift.fine(amount)
+		_save_progress())
+	player.impact.connect(func(_severity: float,collider: Object):
+		if shift.active:
+			police.report(collider))
+	hud.service_requested.connect(_set_service)
 	if use_real_region:
 		_region_loaded = _open_real_region()
 	for i in Dispatcher.MAX_RIDERS:
@@ -391,8 +403,16 @@ func _drive_city(delta: float) -> void:
 	if shift.active and _refresh_wait <= 0.0:
 		_refresh_wait = 1.5
 		dispatch.set_vehicle(selected["id"])
+		dispatch.line = _line if selected["id"] == "bus" else -1
 		dispatch.refresh(here,forward)
 	_run_charger(delta,here)
+	if traffic != null:
+		traffic.lines = dispatch.lines
+	hud.set_places(dispatch.areas)
+	if shift.active:
+		police.tick(delta,player.position-Vector3.UP*DriverVehicle.ROOT_HEIGHT,player.speed_mps)
+	else:
+		police.cancel()
 	if needs_repair() and not passenger_onboard:
 		if not _returning:
 			_message = "Vehicle badly damaged. Returning to the garage for repair."
@@ -427,6 +447,8 @@ func _drive_city(delta: float) -> void:
 			task += " · %d aboard, then %s" % [dispatch.aboard(),", ".join(dispatch.others.map(func(r: Dispatcher.Rider): return r.to_name))]
 	elif heading_home or (near_garage and (shift.can_settle() or shift.remaining_charge() < 0.995)) or target == null:
 		task = "Return to garage"
+		if dispatch.line >= 0 and target == null:
+			task = "No riders nearby on the %s route" % BusLines.LINES[dispatch.line]["name"]
 		action = "RETURN VEHICLE" if shift.can_settle() else ("REPAIR" if needs_repair() else "RECHARGE")
 		enabled = near_garage
 		node = dispatch.router.nearest_stand(Vector2(garage.x,garage.z))
@@ -435,6 +457,8 @@ func _drive_city(delta: float) -> void:
 		node = target.stand
 		task = "%s · %s to %s" % ["Load" if selected["job"] == "cargo" else "Rider",target.from_name,target.to_name]
 		enabled = false
+	if dispatch.line >= 0 and shift.active:
+		task = "%s · %s" % [BusLines.LINES[dispatch.line]["name"],task]
 	dropoff = goal if passenger_onboard else dropoff
 	pickup = goal if target != null and not passenger_onboard else pickup
 	_talk(here)
@@ -658,6 +682,18 @@ func _finish_trip() -> void:
 		_message = line+"Tk %d to go for today's rent." % (shift.rent_bdt-shift.wallet_bdt-shift.fares_bdt)
 	_save_progress()
 
+func _set_service(line: int) -> void:
+	if passenger_onboard:
+		_message = "Finish the current trips before changing route."
+		return
+	_line = line
+	hud.sync_service(line)
+	if dispatch != null:
+		dispatch.line = line if selected["id"] == "bus" else -1
+		dispatch.riders.clear()
+		_refresh_wait = 0.0
+	_save_progress()
+
 func needs_repair() -> bool:
 	return shift.active and player.condition < REPAIR_BELOW
 
@@ -802,7 +838,7 @@ func _save_progress() -> void:
 		return
 	var value := {"version":1,"region":region_path,"ledger":shift.snapshot(),"vehicle":selected["id"],"condition":player.condition,"route":_route_index,
 		"trip":dispatch.snapshot() if dispatch != null else {},
-		"onboard":passenger_onboard,"returning":_returning,"sky":sky.save(),
+		"onboard":passenger_onboard,"line":_line,"returning":_returning,"sky":sky.save(),
 		"x":player.position.x,"z":player.position.z,"yaw":player.rotation.y}
 	var file := FileAccess.open(SAVE_FILE+".tmp",FileAccess.WRITE)
 	if file != null:
@@ -848,6 +884,10 @@ func _restore_state(value: Variant) -> void:
 		hud.sync_time(-1 if sky.running else sky.part,sky.season)
 		hud.sync_weather(sky._weather)
 	selected = profile
+	_line = clampi(int(value.get("line",0)),-1,BusLines.LINES.size()-1)
+	hud.sync_service(_line)
+	if dispatch != null:
+		dispatch.line = _line if selected["id"] == "bus" else -1
 	player.configure_vehicle(String(profile["id"]))
 	player.condition=clampf(float(value.get("condition",100.0)),0,100)
 	_set_route(int(value.get("route",0)))

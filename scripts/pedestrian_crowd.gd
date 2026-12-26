@@ -63,6 +63,7 @@ func _ready() -> void:
 		walker.model = i
 		walker.visual.hide()
 		var body := StaticBody3D.new()
+		body.set_meta("pedestrian",true)
 		walker.solid = CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = BODY

@@ -8,6 +8,7 @@ var target := Vector2.ZERO
 var route := PackedVector2Array()
 var active: bool = false
 var target_name := ""
+var places: Array = []
 const MAX_ZOOM: float = 32.0
 var zoom: float = 8.0
 var _shown: float = 8.0
@@ -68,6 +69,22 @@ func _draw() -> void:
 	if _shown >= 4.0:
 		for road: Dictionary in _roads:
 			draw_line(at.call(road["a"]),at.call(road["b"]),Color("#aebdb6"),clampf(float(road["width"])*factor,1.5,14.0))
+	var font := ThemeDB.fallback_font
+	var named := {}
+	if _shown >= 8.0:
+		for road: Dictionary in _roads:
+			var title: String = road.get("name","")
+			var middle: Vector2 = at.call((road["a"]+road["b"])*0.5)
+			if not title.is_empty() and not named.has(title) and Rect2(Vector2.ZERO,size).has_point(middle):
+				named[title] = true
+				draw_string_outline(font,middle,title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,5,Color("#101a1d"))
+				draw_string(font,middle,title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#e8eeea"))
+	if _shown >= 2.0:
+		for area: Dictionary in places:
+			var spot: Vector2 = at.call(area["at"])
+			draw_circle(spot,4.0,Color("#8fd3ff"))
+			draw_string_outline(font,spot+Vector2(7,-5),area["name"],HORIZONTAL_ALIGNMENT_LEFT,-1,17,6,Color("#101a1d"))
+			draw_string(font,spot+Vector2(7,-5),area["name"],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#8fd3ff"))
 	if active and route.size()>1:
 		var line := PackedVector2Array()
 		for p in route:

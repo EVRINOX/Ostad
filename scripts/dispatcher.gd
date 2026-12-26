@@ -37,6 +37,12 @@ var others: Array[Rider] = []
 # A fellow passenger pays for one seat, not for the whole vehicle.
 const SEAT_SHARE: float = 0.35
 var choice: int = 0
+var lines := BusLines.new()
+# -1 takes work anywhere: other vehicles, or a chartered bus.
+var line: int = -1
+
+func _on_line(name: String) -> bool:
+	return line < 0 or name in BusLines.LINES[line]["stops"]
 var _rng := RandomNumberGenerator.new()
 var _rate: float = 1.0
 
@@ -55,6 +61,7 @@ func open(directory: String, jobs: Dictionary) -> bool:
 			var facing := Vector2.from_angle(float(raw[2]))
 			var center := Vector2(float(raw[0]),float(raw[1]))
 			stations.append({"center":center,"facing":facing,"width":float(raw[3]),"depth":float(raw[4]),"gate":center+facing*(float(raw[4])*0.5+4.5)})
+	lines.build(router,areas)
 	return not areas.is_empty()
 
 func seed_with(value: int) -> void:
@@ -87,6 +94,12 @@ func refresh(point: Vector2, forward: Vector2) -> void:
 	while riders.size() < MAX_RIDERS and attempts < 14:
 		attempts += 1
 		var options := router.stands_near(point+forward*330.0,620.0)
+		if line >= 0:
+			var on_route := func(id: int): return lines.near(line,router.spot(id))
+			var filtered := Array(options).filter(on_route)
+			if filtered.is_empty():
+				filtered = Array(router.stands_near(point,2500.0)).filter(on_route)
+			options = PackedInt32Array(filtered)
 		if options.is_empty():
 			break
 		var rider := _new_rider(options[_rng.randi_range(0,options.size()-1)],point)
@@ -104,7 +117,7 @@ func _new_rider(stand: int, point: Vector2) -> Rider:
 	var goals: Array[Dictionary] = []
 	for area in areas:
 		var away: float = area["at"].distance_to(spot)
-		if away > 850.0 and away < 3000.0:
+		if away > 850.0 and away < 3000.0 and _on_line(area["name"]):
 			goals.append(area)
 	if goals.is_empty():
 		return null
@@ -185,7 +198,7 @@ func board_group(first: Rider, seats: int) -> void:
 	# Others waiting at the same stop climb in, never beyond the seats left.
 	var goals := areas.filter(func(area: Dictionary):
 		var away: float = area["at"].distance_to(first.at)
-		return away > 850.0 and away < 3000.0)
+		return away > 850.0 and away < 3000.0 and _on_line(area["name"]))
 	if goals.is_empty():
 		return
 	for i in mini(seats-1,_rng.randi_range(2,6)):

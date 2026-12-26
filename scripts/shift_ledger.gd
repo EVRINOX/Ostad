@@ -51,6 +51,13 @@ func record_verified_reward(reward_id: String) -> bool:
 	fares_bdt += REWARDED_AD_BDT
 	return true
 
+func fine(amount: int) -> bool:
+	# Comes out of the wallet at once; it may go into debt.
+	if not active or amount <= 0:
+		return false
+	wallet_bdt -= amount
+	return true
+
 func recharge() -> void:
 	if active:
 		meters_since_charge = 0.0

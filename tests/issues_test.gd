@@ -47,5 +47,38 @@ func _run() -> void:
 	for left in [2,1,0]:
 		d.finish()
 		assert(d.aboard() == left)
+	# Company routes (#12): riders and AI buses stay on them.
+	d.clear()
+	assert(d.lines.cells.size() == 3)
+	for cells: Dictionary in d.lines.cells:
+		assert(cells.size() > 100)
+	scene._set_service(1)
+	d.line = 1
+	d.refresh(here,Vector2(0,-1))
+	assert(not d.riders.is_empty())
+	for rider in d.riders:
+		assert(d.lines.near(1,rider.at) and rider.to_name in BusLines.LINES[1]["stops"])
+	for i in 900:
+		await physics_frame
+	for car: Dictionary in scene.traffic.cars:
+		if car.has("company"):
+			assert(d.lines.near(int(car["company"]),car["position"]))
+	# Police (#10): walls are ignored, a vehicle hit is fined once stopped, fleeing doubles it.
+	var police: Police = scene.police
+	police.cancel()
+	var wall := Node.new()
+	police.report(wall)
+	assert(not police.chasing)
+	wall.set_meta("traffic_slot",0)
+	var money: int = scene.shift.wallet_bdt
+	police.tick(0.1,Vector3.ZERO,0.0)
+	police.report(wall)
+	assert(police.chasing)
+	police.tick(0.1,Vector3.ZERO,0.0)
+	assert(not police.chasing and scene.shift.wallet_bdt == money-Police.VEHICLE_FINE)
+	police.report(wall)
+	police.tick(0.1,Vector3(500,0,0),10.0)
+	assert(scene.shift.wallet_bdt == money-Police.VEHICLE_FINE*3)
+	wall.free()
 	print("issues test passed")
 	quit()
