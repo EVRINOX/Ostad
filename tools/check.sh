@@ -35,5 +35,6 @@ timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/hailin
 timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/vehicle_look_test.gd
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/horn_test.gd
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/junction_test.gd
+timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/kerb_test.gd
 timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/performance_test.gd
 bash tools/check_export.sh

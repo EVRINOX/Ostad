@@ -591,4 +591,10 @@ func _slide(from: Vector2, to: Vector2, vehicles: Array) -> Vector2:
 	for option: Vector2 in [Vector2(to.x,from.y),Vector2(from.x,to.y)]:
 		if _stream.is_open(option,BODY):
 			return option
+	if not _stream.is_open(from,0.06):
+		# Squeezed against a wall: step clear of it instead of waiting inside.
+		for i in 8:
+			var free := from+Vector2.from_angle(TAU*i/8.0)*0.3
+			if _stream.is_open(free,0.1):
+				return free
 	return from
