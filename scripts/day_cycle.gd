@@ -28,6 +28,10 @@ var traffic: TrafficAI
 var stream: WorldStream
 var player: DriverVehicle
 var dark: float = 0.0
+var raining: bool = false
+var bloom: bool = true
+var _weather: int = -1
+var _drops: CPUParticles3D
 var _sky: ProceduralSkyMaterial
 var _wait: float = 0.0
 
@@ -38,6 +42,8 @@ func setup(light: DirectionalLight3D, world: WorldEnvironment) -> void:
 	world.environment = environment
 	_sky = environment.sky.sky_material as ProceduralSkyMaterial
 	_sky.sky_cover = _stars()
+	_drops = _rain()
+	add_child(_drops)
 	apply()
 
 static func _stars() -> Texture2D:
@@ -48,6 +54,37 @@ static func _stars() -> Texture2D:
 		var bright := pow(random.randf(),3.0)*0.8+0.12
 		image.set_pixel(random.randi_range(0,1023),random.randi_range(0,300),Color(bright,bright,bright))
 	return ImageTexture.create_from_image(image)
+
+func set_weather(mode: int) -> void:
+	# -1 changes by itself, 0 stays clear, 1 stays raining.
+	_weather = mode
+	raining = mode == 1
+	apply()
+
+static func _rain() -> CPUParticles3D:
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.015,0.5)
+	var paint := StandardMaterial3D.new()
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	paint.albedo_color = Color(0.75,0.8,0.9,0.35)
+	drop.material = paint
+	var rain := CPUParticles3D.new()
+	rain.mesh = drop
+	rain.amount = 700
+	rain.lifetime = 0.7
+	rain.preprocess = 0.7
+	rain.local_coords = false
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(18,1,18)
+	rain.direction = Vector3.DOWN
+	rain.spread = 2.0
+	rain.initial_velocity_min = 16.0
+	rain.initial_velocity_max = 20.0
+	rain.gravity = Vector3.ZERO
+	rain.emitting = false
+	return rain
 
 func set_mode(which: int, which_season: int) -> void:
 	# Negative keeps the clock running from where it is.
@@ -61,10 +98,14 @@ func set_mode(which: int, which_season: int) -> void:
 func _process(delta: float) -> void:
 	if not running or sun == null:
 		return
+	if raining and player != null:
+		_drops.global_position = player.global_position+Vector3.UP*10.0
 	elapsed += delta
 	if elapsed >= PART_SECONDS:
 		elapsed -= PART_SECONDS
 		part = (part+1)%4
+		if _weather < 0:
+			raining = randf() < 0.3
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = 0.4
@@ -112,6 +153,12 @@ func apply() -> void:
 		now["sun"] = (now["sun"] as Color).lerp(Color("#fff0dc"),0.35)
 	else:
 		now["power"] = float(now["power"])*1.06
+	if raining:
+		var grey := Color("#7d858c").darkened(float(now["dark"])*0.85)
+		now["top"] = (now["top"] as Color).lerp(grey,0.8)
+		now["rim"] = (now["rim"] as Color).lerp(grey,0.8)
+		now["power"] = float(now["power"])*0.35
+		now["haze"] = float(now["haze"])+0.006
 	dark = now["dark"]
 	sun.rotation_degrees = Vector3(-float(now["height"]),180.0-float(now["bearing"]),0.0)
 	sun.light_color = now["sun"]
@@ -130,6 +177,10 @@ func apply() -> void:
 	RenderingServer.global_shader_parameter_set("night",dark)
 	RenderingServer.global_shader_parameter_set("winter",float(season))
 	RenderingServer.global_shader_parameter_set("sky_glow",(now["rim"] as Color).lerp(now["top"],0.4))
+	environment.glow_enabled = bloom and dark > 0.3
+	if _drops != null:
+		_drops.emitting = raining
+		_drops.visible = raining
 	var misty: bool = season == WINTER and part == Part.DAWN and t < 0.5
 	if player != null:
 		player.set_dark(maxf(dark,0.3 if misty else 0.0))
@@ -141,7 +192,7 @@ func apply() -> void:
 	changed.emit(label())
 
 func save() -> Dictionary:
-	return {"part":part,"elapsed":elapsed,"season":season,"running":running}
+	return {"part":part,"elapsed":elapsed,"season":season,"running":running,"weather":_weather,"raining":raining}
 
 func restore(value: Variant) -> void:
 	if not value is Dictionary:
@@ -150,4 +201,6 @@ func restore(value: Variant) -> void:
 	elapsed = clampf(float(value.get("elapsed",0.0)),0.0,PART_SECONDS)
 	season = clampi(int(value.get("season",0)),0,1)
 	running = bool(value.get("running",true))
+	_weather = clampi(int(value.get("weather",-1)),-1,1)
+	raining = bool(value.get("raining",false))
 	apply()

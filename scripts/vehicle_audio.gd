@@ -17,11 +17,13 @@ var _vehicle_id := ""
 var _muted: bool = false
 
 func _ready() -> void:
+	AudioMix.setup()
 	_engine = _loop(ENGINES["cng"],-55.0)
 	_road = _loop(preload("res://assets/audio/road_recording.ogg"),-65.0)
 	_ambient = _loop(preload("res://assets/audio/street_traffic.ogg"),-20.0)
 	_effect = AudioStreamPlayer.new()
 	_effect.volume_db = -6.0
+	_effect.bus = "Vehicle"
 	add_child(_effect)
 
 func _stream(source: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
@@ -33,6 +35,7 @@ func _loop(source: AudioStreamOggVorbis, db: float) -> AudioStreamPlayer:
 	var audio := AudioStreamPlayer.new()
 	audio.stream = _stream(source)
 	audio.volume_db = db
+	audio.bus = "Vehicle"
 	add_child(audio)
 	if DisplayServer.get_name() != "headless":
 		audio.play()

@@ -18,6 +18,7 @@ signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
 signal station_requested
+signal weather_requested(mode: int)
 signal time_requested(part: int, season: int)
 signal fare_answered(answer: int)
 
@@ -48,6 +49,8 @@ var _time_button: Button
 var _season_button: Button
 var _time_choice: int = -1
 var _season: int = 0
+var _weather: int = -1
+var _weather_button: Button
 var _overview: CityOverview
 var _overview_open: bool = false
 var _minimap: DrivingMinimap
@@ -377,6 +380,26 @@ func _build_settings() -> void:
 		sound.text = "Sound: Off" if _muted else "Sound: On"
 		mute_requested.emit(_muted))
 	column.add_child(sound)
+	AudioMix.setup()
+	for bus: String in ["Voice","Vehicle"]:
+		var line := HBoxContainer.new()
+		var label := _label(bus,16)
+		label.custom_minimum_size.x = 80
+		line.add_child(label)
+		var slider := HSlider.new()
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.value = AudioMix.volume(bus)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.value_changed.connect(func(value: float): AudioMix.set_volume(bus,value))
+		line.add_child(slider)
+		column.add_child(line)
+	_weather_button = _button("Weather: Changes",Vector2(290,52))
+	_weather_button.pressed.connect(func():
+		_weather = _weather+1 if _weather < 1 else -1
+		_weather_button.text = "Weather: "+["Changes","Clear","Rain"][_weather+1]
+		weather_requested.emit(_weather))
+	column.add_child(_weather_button)
 	_time_button = _button("Time: Runs by itself",Vector2(290,52))
 	_time_button.pressed.connect(func():
 		_time_choice = _time_choice+1 if _time_choice < 3 else -1
@@ -414,6 +437,10 @@ func _build_settings() -> void:
 func _label_time() -> void:
 	_time_button.text = "Time: "+("Runs by itself" if _time_choice < 0 else "Always "+DayCycle.NAMES[_time_choice].to_lower())
 	_season_button.text = "Season: "+("Winter" if _season == 1 else "Summer")
+
+func sync_weather(mode: int) -> void:
+	_weather = mode
+	_weather_button.text = "Weather: "+["Changes","Clear","Rain"][mode+1]
 
 func show_lights(on: bool) -> void:
 	light_button.texture_normal = _icon("lights_on" if on else "lights")
@@ -490,6 +517,9 @@ func _refresh_hud_visibility() -> void:
 	_instrument.visible = clear
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
+
+func set_destination_name(text: String) -> void:
+	_overview.target_name = text
 
 func update_minimap(stream: WorldStream, player: DriverVehicle, destination: Vector3, has_target: bool, delta: float, path := PackedVector2Array(), others := PackedVector2Array()) -> void:
 	_minimap.others = others

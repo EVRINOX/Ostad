@@ -3,6 +3,7 @@ extends Node3D
 const REGION_PATH: String = "res://world/regions/dhaka_city"
 @export var region_path: String = REGION_PATH
 @export var use_real_region: bool = true
+const REPAIR_BELOW: float = 20.0
 var garage := Vector3(-2.4,0.87,25.0)
 var pickup := Vector3(-2.4,0.87,-35.0)
 var dropoff := Vector3(-2.4,0.87,-105.0)
@@ -392,6 +393,11 @@ func _drive_city(delta: float) -> void:
 		dispatch.set_vehicle(selected["id"])
 		dispatch.refresh(here,forward)
 	_run_charger(delta,here)
+	if needs_repair() and not passenger_onboard:
+		if not _returning:
+			_message = "Vehicle badly damaged. Returning to the garage for repair."
+		_returning = true
+		_to_station = false
 	var near_garage := _at(garage)
 	var goal := garage
 	var node: int = -1
@@ -419,7 +425,7 @@ func _drive_city(delta: float) -> void:
 		enabled = _at(goal)
 	elif heading_home or (near_garage and (shift.can_settle() or shift.remaining_charge() < 0.995)) or target == null:
 		task = "Return to garage"
-		action = "RETURN VEHICLE" if shift.can_settle() else "RECHARGE"
+		action = "RETURN VEHICLE" if shift.can_settle() else ("REPAIR" if needs_repair() else "RECHARGE")
 		enabled = near_garage
 		node = dispatch.router.nearest_stand(Vector2(garage.x,garage.z))
 	else:
@@ -461,6 +467,7 @@ func _drive_city(delta: float) -> void:
 	hud.low_charge = shift.active and shift.remaining_charge() < 0.45 and not _charging
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action,enabled,_message,distance_m,_region_label,words,stream.attribution,passenger_onboard,_returning,atan2(local.x,-local.z))
 	hud.recovery_fee = _recovery_fee()
+	hud.set_destination_name("GARAGE" if goal == garage else ("CHARGING" if _to_station or _charging else ("DROP OFF" if passenger_onboard else "PICK UP")))
 	hud.update_minimap(stream,player,goal,shift.active,delta,_nav_path,_rider_spots())
 	_save_timer += delta
 	if _save_timer > 10.0:
@@ -521,7 +528,7 @@ func _show_riders(delta: float) -> void:
 
 func _talk(here: Vector2) -> void:
 	# Pull up beside anyone waiting and the haggling starts; drive off and it ends.
-	if not shift.active or passenger_onboard or _charging:
+	if not shift.active or passenger_onboard or _charging or needs_repair():
 		if _talking != null:
 			_talking = null
 			hud.close_bargain()
@@ -645,6 +652,9 @@ func _finish_trip() -> void:
 		_message = line+"Tk %d to go for today's rent." % (shift.rent_bdt-shift.wallet_bdt-shift.fares_bdt)
 	_save_progress()
 
+func needs_repair() -> bool:
+	return shift.active and player.condition < REPAIR_BELOW
+
 func _toggle_return() -> void:
 	# With a passenger aboard this queues the garage for after the drop-off.
 	_returning = not _returning
@@ -705,8 +715,9 @@ func _perform_action() -> void:
 				_refresh_wait = 0.0
 			_save_progress()
 		return
-	if _at(garage) and not passenger_onboard and (_returning or shift.can_settle() or shift.remaining_charge() < 1.0):
+	if _at(garage) and not passenger_onboard and (_returning or shift.can_settle() or shift.remaining_charge() < 1.0 or needs_repair()):
 		_returning = false
+		player.condition = 100.0
 		var paid: int = shift.rent_bdt
 		if shift.settle():
 			player.reset_drive()
@@ -802,6 +813,7 @@ func _build_sky() -> void:
 	sky.traffic = traffic
 	sky.changed.connect(hud.show_clock)
 	hud.time_requested.connect(sky.set_mode)
+	hud.weather_requested.connect(sky.set_weather)
 	sky.setup($Sun,$WorldEnvironment)
 	if stream != null and stream.crowd() != null:
 		stream.crowd().called.connect(calls.shout)
@@ -828,6 +840,7 @@ func _restore_state(value: Variant) -> void:
 	if sky != null:
 		sky.restore(value.get("sky"))
 		hud.sync_time(-1 if sky.running else sky.part,sky.season)
+		hud.sync_weather(sky._weather)
 	selected = profile
 	player.configure_vehicle(String(profile["id"]))
 	player.condition=clampf(float(value.get("condition",100.0)),0,100)
@@ -852,6 +865,10 @@ func _restore_state(value: Variant) -> void:
 func _apply_graphics_profile(low: bool) -> void:
 	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	$Sun.shadow_enabled = not low
+	$Sun.shadow_blur = 2.0
+	if sky != null:
+		sky.bloom = not low
+		sky.apply()
 	if traffic != null:
 		traffic.set_low_graphics(low)
 	if stream != null:

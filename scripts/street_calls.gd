@@ -17,17 +17,21 @@ var _next: int = 0
 var _quiet: float = 0.0
 
 func _ready() -> void:
+	AudioMix.setup()
 	for i in 3:
 		var voice := AudioStreamPlayer3D.new()
 		voice.unit_size = 7.0
 		voice.max_distance = 70.0
-		voice.max_db = 2.0
+		voice.max_db = 6.0
+		voice.volume_db = 6.0
+		voice.bus = "Voice"
 		voice.attenuation_filter_cutoff_hz = 7000.0
 		add_child(voice)
 		_voices.append(voice)
 
 func _process(delta: float) -> void:
 	_quiet = maxf(0.0,_quiet-delta)
+	AudioMix.duck(_voices.any(func(v: AudioStreamPlayer3D): return v.playing),delta)
 
 func shout(at: Vector3, kind: String, model: int, take: int) -> String:
 	# Returns the words, or nothing when the street is already loud enough.
