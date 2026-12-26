@@ -10,8 +10,9 @@ const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
 	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.78,1.46,4.45),"hatchback":Vector3(1.76,1.53,4.0),"suv":Vector3(1.88,1.76,4.72),"pickup":Vector3(1.86,1.71,5.1),"microbus":Vector3(1.75,1.92,4.75),
 	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.3,2.75,7.4),"ambulance":Vector3(1.75,2.05,4.75)}
-# The two Toyota bodies are traffic only. Player models live in VehicleCatalog.
+# Local bus variants share one traffic class. Player models live in VehicleCatalog.
 const MODELS := {
+	"town_bus":preload("res://assets/traffic/town_bus.glb"),
 	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/sedan.glb"),"hatchback":preload("res://assets/traffic/hatchback.glb"),
 	"suv":preload("res://assets/traffic/suv.glb"),"pickup":preload("res://assets/traffic/pickup.glb"),"microbus":preload("res://assets/traffic/microbus.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
 	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/truck.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
@@ -19,6 +20,7 @@ const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
 const LAMPS := {
+	"town_bus":[Vector3(0.85,0.88,4.47),Vector3(0.82,1.12,4.45)],
 	"cng":[Vector3(0.24,0.80,1.05),Vector3(0.52,0.62,1.32)],"motorbike":[Vector3(0,0.86,0.86),Vector3(0,0.74,0.98)],
 	"sedan":[Vector3(0.60,0.67,2.10),Vector3(0.62,0.86,2.16)],"hatchback":[Vector3(0.60,0.71,1.90),Vector3(0.66,0.99,1.90)],
 	"suv":[Vector3(0.68,0.90,2.24),Vector3(0.78,1.10,2.24)],"pickup":[Vector3(0.68,0.87,2.48),Vector3(0.80,0.90,2.48)],
@@ -66,7 +68,7 @@ const DISTANT: float = 75.0
 const DISTANT_TICKS: int = 5
 
 class Body:
-	var kind: String
+	var model_key: String
 	var node: Node3D
 	var rig: WheelRig
 	var casters: Array[GeometryInstance3D] = []
@@ -434,6 +436,9 @@ func make_car(kind: String, edge: Dictionary, distance: float, lane: int) -> Dic
 	var car := {"uid":_serial,"edge":edge,"distance":distance,"position":_spot(edge,distance,side),"speed":0.0,"impact_pause":0.0,"kind":kind,"lane":lane,"side":side,
 		"paint":_rng.randi_range(0,59),"temper":_rng.randf_range(0.85,1.12),"halt":_rng.randf_range(12.0,45.0),"yaw":(Vector2(edge["b"])-Vector2(edge["a"])).angle(),
 		"steer":0.0,"target":0.0,"waits":0,"fare":_rng.randf() < 0.45,"legs":[{"edge":edge,"side":side,"goal":side}]}
+	# Select once, independently of company paint. Stops and route rules stay city_bus.
+	car["model_key"] = "town_bus" if kind == "city_bus" and _serial%3 == 0 else kind
+	car["wheelbase"] = 4.17 if car["model_key"] == "town_bus" else DRIVE[kind][0]
 	_plan(car)
 	return car
 
@@ -538,7 +543,7 @@ func _plan(car: Dictionary) -> void:
 	var line := LanePath.build(legs,DRIVE[car["kind"]][2])
 	car["line"] = line
 	car["leg"] = here
-	var rear: Vector2 = car["position"]-_heading(car)*float(DRIVE[car["kind"]][0])*0.5
+	var rear: Vector2 = car["position"]-_heading(car)*float(car["wheelbase"])*0.5
 	var guess: float = (line.marks[here-1] if here > 0 else 0.0)+float(car["distance"])-1.0
 	car["s"] = line.progress(rear,guess,14.0)
 
@@ -561,7 +566,7 @@ func _change_lane(car: Dictionary, lane: int, pulling_out: bool = false) -> void
 	if pulling_out:
 		# Turn from the rear axle at walking pace. The steering limit still
 		# comes from the wheelbase and minimum radius of this vehicle.
-		legs[0]["hold"] = maxf(0.0,float(car["distance"])-float(DRIVE[car["kind"]][0])*0.5)
+		legs[0]["hold"] = maxf(0.0,float(car["distance"])-float(car["wheelbase"])*0.5)
 		legs[0]["drift"] = 0.65
 		car["pull_from"] = car["position"]
 	car["legs"] = legs
@@ -671,7 +676,7 @@ func _look(car: Dictionary) -> float:
 	var braking: float = float(drive[5])*0.6
 	var here: Vector2 = car["position"]
 	var facing := _heading(car)
-	var middle: float = float(car["s"])+float(drive[0])*0.5
+	var middle: float = float(car["s"])+float(car["wheelbase"])*0.5
 	var target: float = float(edge["speed"])*float(car["temper"])*float(drive[3])
 	if car.has("aside"):
 		# Moved over: ease off and let the player by. Without room to pull over, get a move on instead.
@@ -777,7 +782,7 @@ func _coast(car: Dictionary, delta: float) -> void:
 	var speed: float = car["speed"]
 	if speed < 0.01:
 		return
-	var wheelbase: float = DRIVE[car["kind"]][0]
+	var wheelbase: float = car["wheelbase"]
 	var yaw: float = car["yaw"]
 	var turned := yaw+speed*float(car["steer"])*delta
 	var proposed := Vector2(car["position"])+Vector2.from_angle((yaw+turned)*0.5)*speed*delta+(Vector2.from_angle(turned)-Vector2.from_angle(yaw))*wheelbase*0.5
@@ -924,7 +929,7 @@ func _advance(car: Dictionary, step_time: float, delta: float = step_time) -> bo
 	# step_time is this tick's movement; delta is the time since the driver last decided anything.
 	var kind: String = car["kind"]
 	var drive: Array = DRIVE[kind]
-	var wheelbase: float = drive[0]
+	var wheelbase: float = car["wheelbase"]
 	var line: LanePath = car["line"]
 	var here: Vector2 = car["position"]
 	if car.has("back_left"):
@@ -1133,7 +1138,7 @@ func _render() -> void:
 		var away := point.distance_squared_to(here)
 		var close := away < CLOSE*CLOSE
 		# Both axles follow the ground, so vehicles pitch on ramps and over speed breakers.
-		var reach: float = float(DRIVE[kind][0])*0.5
+		var reach: float = float(car["wheelbase"])*0.5
 		# Far vehicles ask for the road height less often and glide between answers.
 		var due := (close and (_tick+slot)%2 == 0) or (_tick+slot)%8 == 0
 		if not car.has("front") or (due and (point != car["ground_point"] or car["ground_revision"] != stream.road_revision)):
@@ -1151,7 +1156,7 @@ func _render() -> void:
 		_visuals[slot].transform = pose
 		var body := _bodies[slot]
 		body.set_near(close)
-		var steer := -atan(float(car["steer"])*float(DRIVE[kind][0]))
+		var steer := -atan(float(car["steer"])*float(car["wheelbase"]))
 		if body.rig != null:
 			body.rig.set_near(away < WHEEL_VIEW*WHEEL_VIEW)
 			# Yaw grows clockwise seen from above, wheel angles the other way.
@@ -1161,7 +1166,7 @@ func _render() -> void:
 			(body.node as TwoWheeler).roll(float(car.get("rolled",0.0)),-atan(float(car["speed"])*float(car["speed"])*float(car["steer"])/9.81),steer)
 		_touch(slot,close)
 		if close:
-			_colliders[slot].transform = pose.translated(Vector3.UP*float(SIZES[kind].y)*0.5)
+			_colliders[slot].transform = pose.translated(Vector3.UP*(1.39 if body.model_key == "town_bus" else float(SIZES[kind].y)*0.5))
 	_light_up()
 
 func _build_lamps() -> void:
@@ -1233,9 +1238,10 @@ func _light_up() -> void:
 				body.shown = state
 				VehicleLook.signal_to(body.lit,state)
 		var pose := _visuals[slot].transform
-		if on and LAMPS.has(kind):
+		var lamp_key := body.model_key
+		if on and LAMPS.has(lamp_key):
 			for end: float in [-1.0,1.0]:
-				var lens: Vector3 = LAMPS[kind][0 if end < 0.0 else 1]
+				var lens: Vector3 = LAMPS[lamp_key][0 if end < 0.0 else 1]
 				var place := Vector3((maxf(lens.x,0.16)+0.10)*side,lens.y-0.02,(lens.z+0.05)*end)
 				_flashes.set_instance_transform(flash,pose*Transform3D(Basis(Vector3.UP,PI if end < 0.0 else 0.0).scaled(Vector3.ONE*(0.6 if kind == "motorbike" else 0.95)),place))
 				flash += 1
@@ -1250,8 +1256,8 @@ func _light_up() -> void:
 			glow += 2
 			continue
 		var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck"] else Color("#e9f1ff")
-		var front: Vector3 = LAMPS[kind][0]
-		var rear: Vector3 = LAMPS[kind][1]
+		var front: Vector3 = LAMPS[lamp_key][0]
+		var rear: Vector3 = LAMPS[lamp_key][1]
 		for hand: float in ([0.0] if kind == "motorbike" else [-1.0,1.0]):
 			_glows.set_instance_transform(glow,pose*Transform3D(Basis(Vector3.UP,PI),Vector3(front.x*hand,front.y,-front.z-0.06)))
 			_glows.set_instance_color(glow,warm)
@@ -1273,7 +1279,7 @@ func _borrow(kind: String) -> Body:
 	if not spare.is_empty():
 		return spare.pop_back()
 	var body := Body.new()
-	body.kind = kind
+	body.model_key = kind
 	body.node = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
 	if kind != "cng" and not body.node is TwoWheeler:
 		body.lit = VehicleLook.wear(body.node,"brtc" if kind == "bus" else ("truck" if kind == "truck" else ""))
@@ -1304,10 +1310,10 @@ static func finish_cng(model: Node3D, crewed: bool = true) -> WheelRig:
 
 func _hand_back(body: Body) -> void:
 	body.node.get_parent().remove_child(body.node)
-	if not _spare.has(body.kind):
-		_spare[body.kind] = []
-	if _spare[body.kind].size() < 3:
-		_spare[body.kind].append(body)
+	if not _spare.has(body.model_key):
+		_spare[body.model_key] = []
+	if _spare[body.model_key].size() < 3:
+		_spare[body.model_key].append(body)
 	else:
 		body.node.queue_free()
 
@@ -1323,12 +1329,14 @@ func _dress(slot: int, car: Dictionary) -> void:
 		return
 	_worn_fare[slot] = int(car.get("fare",false))
 	var kind: String = car["kind"]
-	if _bodies[slot] == null or _bodies[slot].kind != kind:
+	var model_key: String = car["model_key"]
+	if _bodies[slot] == null or _bodies[slot].model_key != model_key:
 		if _bodies[slot] != null:
 			_hand_back(_bodies[slot])
-		_bodies[slot] = _borrow(kind)
+		_bodies[slot] = _borrow(model_key)
 		_visuals[slot].add_child(_bodies[slot].node)
-		(_colliders[slot].get_child(0) as CollisionShape3D).shape.set_deferred("size",SIZES[kind])
+		var dimensions: Vector3 = Vector3(2.35,2.78,9.0) if model_key == "town_bus" else SIZES[kind]
+		(_colliders[slot].get_child(0) as CollisionShape3D).shape.set_deferred("size",dimensions)
 	var node := _bodies[slot].node
 	if kind == "cng":
 		node.get_node("Crew/Fare").visible = bool(car.get("fare",false))

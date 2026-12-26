@@ -222,3 +222,11 @@ https://sketchfab.com/3d-models/barrel-02-d6747f23d63e4b938d49845844c22a78
 Free Standard https://sketchfab.com/licenses
 For use in the game only. Do not redistribute the standalone asset.
 
+
+Generic Town Bus by own.guest (https://sketchfab.com/own.guest)
+https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Owner-provided GLB adapted as assets/traffic/town_bus.glb. Reoriented and
+scaled for the local bus fleet. Reduced geometry and interior detail, split
+the axles into rotating wheels, added a distant mesh and remapped surfaces
+for OSTAD company paint, registration plates and vehicle lighting.
