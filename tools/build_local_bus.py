@@ -135,12 +135,12 @@ def model(source):
                     if what == "pane":
                         kind[here] = PANE
                     elif what == "lamp":
-                        kind[here] = fleet.FRONT_LENS if name == "front" else fleet.REAR_LENS
+                        kind[here] = fleet.HEAD if name == "front" else fleet.TAIL
                     else:
                         kind[here] = fleet.PLATE
                         across = (a1 - faces[here][..., 2]) if name == "front" else (faces[here][..., 2] - a0)
                         sheet[here] = np.stack([across / (a1 - a0), (y1 - faces[here][..., 1]) / (y1 - y0)], -1) * 2048
-                add(faces, sheet, (1, 1, 1), 0, (m[:, 2] > 0).astype(float))
+                add(faces, sheet, (1, 1, 1), 0, .3)
                 sets["K"][-1] = kind
     body = {n: np.concatenate(v) for n, v in sets.items()}
     body["G"] = np.zeros(len(body["P"]), int)
@@ -162,7 +162,7 @@ def model(source):
     size = fleet.write(ROOT / "assets/traffic/local_bus.glb", parts, None, {"source": "Japanese bus Nagoya City Bus (Aichi) by VRC-IW, CC BY-NC 4.0"})
     v = body["P"].reshape(-1, 3)
     print("body", len(body["P"]), "far", len(far["P"]), "wheels", [(n, h.round(3).tolist(), len(d["P"])) for n, h, d in parts[:-2]], "KB", size // 1024, "low", v.min(0).round(3), "high", v.max(0).round(3))
-    for kind in (fleet.FRONT_LENS, fleet.REAR_LENS, fleet.PLATE, PANE):
+    for kind in (fleet.HEAD, fleet.TAIL, fleet.PLATE, PANE):
         w = body["P"][body["K"] == kind].reshape(-1, 3)
         print(kind, len(w) // 3, np.abs(w).mean(0).round(3) if len(w) else "")
     return author
@@ -180,8 +180,6 @@ def picture(source):
 # ---------------------------------------------------------------- paint
 HAND, HEAVY = "tools/fonts/Atma-Bengali.ttf", "tools/fonts/BalooDa2-Bengali-ExtraBold.ttf"
 LATIN = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-SKINS = ((92, 60, 42), (112, 74, 52), (76, 50, 36), (128, 88, 62))
-SHIRTS = ((150, 156, 160), (62, 84, 118), (122, 52, 48), (70, 98, 74), (168, 140, 96), (96, 66, 110), (178, 96, 54), (52, 56, 62))
 
 
 class Sheet:
@@ -232,96 +230,51 @@ class Sheet:
         self.im.paste(tile.resize((area[2] - area[0], area[3] - area[1]), Image.LANCZOS), area[:2])
 
 
-def cabin(w, h, r, people, curtain=None, daylight=.5):
-    """What shows through a side window: the far windows, seat backs, and people looking out."""
-    im = Image.new("RGB", (w, h), (19, 23, 24))
-    d = ImageDraw.Draw(im)
-    if curtain:
-        a = np.zeros((h, w, 3), np.float32)
-        x = np.arange(w)
-        fold = .5 + .5 * np.sin(x / h * 34 + 1.6 * np.sin(x / h * 5 + r.random() * 6))
-        a[:] = np.array(curtain) * (.62 + .42 * fold)[None, :, None]
-        a *= np.linspace(.74, 1.02, h)[:, None, None]
-        im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
-        d = ImageDraw.Draw(im)
-        gap = int(w * r.uniform(.42, .58))
-        d.polygon([(gap - h * .05, h), (gap - h * .01, 0), (gap + h * .02, 0), (gap + h * .10, h)], (26, 22, 26))
-        return im.filter(ImageFilter.GaussianBlur(h / 260))
-    # Light from the other side.
-    for k in range(int(w / h / .8) + 2):
-        x = (k * .86 - r.random() * .1) * h
-        c = np.array((104, 122, 120)) * daylight * r.uniform(.7, 1.1)
-        d.rectangle((x, h * .16, x + h * .74, h * .62), tuple(int(v) for v in c))
-    d.rectangle((0, 0, w, h * .13), (30, 33, 32))
-    d.line((0, h * .10, w, h * .10), (120, 122, 118), max(1, h // 70))
-    x = r.uniform(.05, .3) * h
-    while x < w:
-        d.rounded_rectangle((x, h * .60, x + h * .40, h * 1.2), h * .07, (58, 32, 34) if r.random() < .6 else (34, 42, 58))
-        if r.random() < people:
-            c, s, hx = r.choice(SHIRTS), r.choice(SKINS), x + h * r.uniform(.14, .32)
-            top = h * r.uniform(.30, .42)
-            d.ellipse((hx - h * .23, top + h * .23, hx + h * .23, top + h * 1.1), c)
-            d.rectangle((hx - h * .05, top + h * .16, hx + h * .05, top + h * .30), tuple(int(v * .8) for v in s))
-            d.ellipse((hx - h * .10, top, hx + h * .10, top + h * .25), s)
-            veil = r.random() < .25
-            d.pieslice((hx - h * .112, top - h * .025, hx + h * .112, top + h * (.27 if veil else .17)), 150 if veil else 175, 390 if veil else 365, r.choice(SHIRTS) if veil else (18, 16, 16))
-        x += h * r.uniform(.62, .74)
-    # Tinted glass and a dim cabin take most of the colour out.
-    a = np.asarray(im.filter(ImageFilter.GaussianBlur(h / 80)), np.float32)
-    grey = a.mean(2, keepdims=True)
-    return Image.fromarray(((grey + (a - grey) * .62) * (.60, .66, .65)).clip(0, 255).astype(np.uint8))
+def cloth(w, h, r, curtain):
+    """A drawn curtain behind the glass."""
+    x = np.arange(w)
+    fold = .5 + .5 * np.sin(x / h * 34 + 1.6 * np.sin(x / h * 5 + r.random() * 6))
+    a = np.zeros((h, w, 3), np.float32) + np.array(curtain) * (.62 + .42 * fold)[None, :, None]
+    a *= np.linspace(.74, 1.02, h)[:, None, None]
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    # The gap between the two halves lets one look in.
+    gap = int(w * r.uniform(.42, .58))
+    ImageDraw.Draw(im).polygon([(gap - h * .05, h), (gap - h * .01, 0), (gap + h * .02, 0), (gap + h * .10, h)], (0, 0, 0))
+    return im
 
 
-def pane(s, panel, a0, a1, y0, y1, r, people=.6, curtain=None, frame=(22, 23, 25), slide=True, metal=(150, 154, 156), daylight=.5):
+def pane(s, panel, a0, a1, y0, y1, r, curtain=None, frame=(34, 35, 38), slide=True, metal=(150, 154, 156)):
+    """A window: rubber, metal frame, and pure black where assets/vehicle.gdshader shall show the cabin."""
     area = s.box(panel, a0, a1, y0, y1, frame, 7)
     e = 5 * SS
     inner = (area[0] + e, area[1] + e, area[2] - e, area[3] - e)
-    view = cabin(inner[2] - inner[0], inner[3] - inner[1], r, people, curtain, daylight)
-    shine = np.asarray(view, np.float32)
-    h, w = shine.shape[:2]
-    slant = ((np.arange(w)[None, :] + np.arange(h)[:, None] * .7) / h) % 2.6
-    shine = shine * .9 + ((slant > .5) & (slant < .82))[..., None] * 13 + np.linspace(16, 0, h)[:, None, None]
-    s.im.paste(Image.fromarray(shine.clip(0, 255).astype(np.uint8)), inner[:2])
+    s.d.rectangle(inner, (0, 0, 0))
+    if curtain:
+        s.im.paste(cloth(inner[2] - inner[0], inner[3] - inner[1], r, curtain), inner[:2])
     if slide:
         middle = (inner[0] + inner[2]) // 2
         s.d.rectangle((middle - 2 * SS, inner[1], middle + 2 * SS, inner[3]), metal)
         s.d.rectangle(inner, outline=metal, width=2 * SS)
-        # The front half is slid open now and then: that glass is doubled.
     if curtain:
-        s.d.rectangle((inner[0], inner[1] + int(h * .30), inner[2], inner[1] + int(h * .30) + 4 * SS), frame)
+        s.d.rectangle((inner[0], inner[1] + int((inner[3] - inner[1]) * .30), inner[2], inner[1] + int((inner[3] - inner[1]) * .30) + 4 * SS), frame)
 
 
-def windscreen(s, r, board=None, dark=(20, 26, 28)):
-    area = s.box("front", -1.19, 1.19, 1.32, 2.72, (17, 18, 20), 16)
-    e = 7 * SS
-    w, h = area[2] - area[0] - 2 * e, area[3] - area[1] - 2 * e
-    im = Image.new("RGB", (w, h), dark)
-    d = ImageDraw.Draw(im)
-    top = np.linspace(0, 1, h)[:, None, None]
-    im = Image.fromarray((np.asarray(im, np.float32) + (1 - top) * (52, 62, 66) * .75 + np.exp(-((top - .45) / .18) ** 2) * (26, 32, 32)).clip(0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    # Seat rows, the driver on the right-hand side of the bus, dash and wheel.
-    for x in (.18, .34, .62, .80):
-        d.rounded_rectangle((w * x - w * .05, h * .50, w * x + w * .05, h * .8), w * .015, (44, 34, 38))
-        if r.random() < .8:
-            c = r.choice(SHIRTS)
-            d.ellipse((w * x - w * .045, h * .52, w * x + w * .045, h * .86), tuple(int(v * .55) for v in c))
-            d.ellipse((w * x - w * .02, h * .40, w * x + w * .02, h * .55), tuple(int(v * .7) for v in r.choice(SKINS)))
-    x = .23
-    d.ellipse((w * x - w * .085, h * .52, w * x + w * .085, h * 1.1), (120, 126, 134))
-    d.ellipse((w * x - w * .034, h * .31, w * x + w * .034, h * .56), SKINS[1])
-    d.pieslice((w * x - w * .037, h * .29, w * x + w * .037, h * .50), 175, 365, (20, 18, 18))
-    im = Image.fromarray((np.asarray(im.filter(ImageFilter.GaussianBlur(w / 380)), np.float32) * (.66, .72, .72)).astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    d.rectangle((0, h * .88, w, h), (30, 30, 32))
-    d.arc((w * (x - .085), h * .70, w * (x + .085), h * 1.12), 180, 360, (16, 16, 17), 5 * SS)
-    shine = np.asarray(im, np.float32)
-    slant = np.arange(w)[None, :] + np.arange(h)[:, None] * .8
-    shine = shine + (((slant > w * .62) & (slant < w * .80)) * 15 + ((slant > w * .83) & (slant < w * .87)) * 12)[..., None]
-    s.im.paste(Image.fromarray(shine.clip(0, 255).astype(np.uint8)), (area[0] + e, area[1] + e))
-    for side in (-1, 1):
-        s.line("front", [(side * .12, 1.30), (side * .72, 1.86)], (12, 12, 13), 4)
-        s.line("front", [(side * .50, 1.52), (side * .93, 2.12)], (12, 12, 13), 5)
+def windscreen(s, wide=1.19, y0=1.32, y1=2.72, wipers=True):
+    area = s.box("front", -wide, wide, y0, y1, (30, 31, 33), 16)
+    e = 8 * SS
+    s.d.rounded_rectangle((area[0] + e, area[1] + e, area[2] - e, area[3] - int(e * 1.8)), 10 * SS, (0, 0, 0))
+    if wipers:
+        for side in (-1, 1):
+            s.line("front", [(side * .12, y0), (side * .72, y0 + .52)], (32, 32, 34), 4)
+            s.line("front", [(side * .50, y0 + .18), (side * .93, y0 + .76)], (32, 32, 34), 5)
+
+
+def seal(sheet, clean):
+    """After all the dirt: panes exactly black again, everything else safely lighter than that."""
+    pane = np.asarray(clean).max(2) < 14
+    a = np.maximum(np.asarray(sheet), 30)
+    a[pane] = 0
+    return Image.fromarray(a)
 
 
 def lamps(s, surround, tone=(224, 228, 230)):
@@ -339,8 +292,8 @@ def lamps(s, surround, tone=(224, 228, 230)):
             s.d.rounded_rectangle((x - q * .55, y - h * .24, x + q * .55, y + h * .24), q * .3, tuple(int(v * .86) for v in ink))
 
 
-def rear(s, r, body, low, people=.4, curtain=None):
-    pane(s, "rear", -1.04, 1.04, 1.96, 2.64, r, people, curtain, slide=False)
+def rear(s, r, body, low, curtain=None):
+    pane(s, "rear", -1.04, 1.04, 1.96, 2.64, r, curtain, slide=False)
     for side in (-1, 1):
         a = sorted((side * .78, side * 1.19))
         s.box("rear", a[0], a[1], 1.18, 1.46, (36, 36, 38), 6)
@@ -362,13 +315,13 @@ def grille(s, panel, a0, a1, y0, y1, ink=(30, 32, 34), rows=6, back=None):
         s.box(panel, a0, a1, y0 + k * step, y0 + (k + .55) * step, ink, 2)
 
 
-def doors(s, frame, r, people, both=True, leaf=None):
+def doors(s, frame, r, leaf=None):
     """Folding front door, and the sliding door amidships."""
     a = s.box("left", .45, 1.40, .34, 2.52, frame, 4)
     for a0, a1 in ((.50, .89), (.93, 1.33)):
         s.box("left", a0, a1, .42, 2.46, leaf or frame, 3, tuple(int(v * .6) for v in frame), 2)
         for y0, y1 in ((.55, 1.32), (1.42, 2.40)):
-            pane(s, "left", a0 + .05, a1 - .05, y0, y1, r, people, slide=False, daylight=.8)
+            pane(s, "left", a0 + .05, a1 - .05, y0, y1, r, slide=False)
         s.line("left", [(a1 - .10, .85), (a1 - .10, 1.75)], (208, 178, 60), 3)
 
 
@@ -377,22 +330,24 @@ def seams(s, panel, at, y0, y1, ink):
         s.line(panel, [(t, y0), (t, y1)], ink, 1.2)
 
 
-def wear(sheet, r, amount, rust, dust=(150, 132, 104)):
+def wear(sheet, r, amount, rust, dust=(150, 132, 104), levels=None, glass=(1.33, 2.5)):
     """Dust on the skirts, runs under the windows, chipped edges, dented panels."""
     import cv2
     a = np.asarray(sheet, np.float32).copy()
     g = np.random.default_rng(r.randrange(1 << 30))
     field = lambda nx, ny: cv2.resize(g.random((ny, nx), np.float32), (2048, 2048), interpolation=cv2.INTER_CUBIC)
     fine, broad, runs = field(700, 700), field(60, 60), field(620, 26)
-    y = np.full((2048, 2048), 9., np.float32)
-    v = np.arange(2048, dtype=np.float32)
-    y[0:560] = (TOP - v[:560] / SIDE)[:, None]
-    y[562:1122] = (TOP - v[:560] / SIDE)[:, None]
-    y[1130:1845, :1360] = (TOP - v[:715] / (END * .92))[:, None]
+    y = levels
+    if y is None:
+        y = np.full((2048, 2048), 9., np.float32)
+        v = np.arange(2048, dtype=np.float32)
+        y[0:560] = (TOP - v[:560] / SIDE)[:, None]
+        y[562:1122] = (TOP - v[:560] / SIDE)[:, None]
+        y[1130:1845, :1360] = (TOP - v[:715] / (END * .92))[:, None]
     panels = y < 8
-    band = (y > 1.33) & (y < 2.5) & panels
+    band = (y > glass[0]) & (y < glass[1]) & panels
     grime = np.clip((1.05 - y) / .8, 0, 1) ** 1.6 * (.45 + .55 * broad) * panels
-    run = np.clip(runs - .60, 0, 1) * 1.8 * np.clip(1 - np.abs(y - 1.05) / .45, 0, 1) * panels
+    run = np.clip(runs - .60, 0, 1) * 1.8 * np.clip(1 - np.abs(y - glass[0] + .28) / .45, 0, 1) * panels
     dirt = np.clip((grime * .62 + run * .55 + .07 * broad * panels) * amount, 0, .8)[..., None]
     a = a * (1 - dirt) + np.array(dust, np.float32) * .82 * dirt
     # Beaten panels catch the light unevenly.
@@ -401,8 +356,8 @@ def wear(sheet, r, amount, rust, dust=(150, 132, 104)):
     edge = cv2.GaussianBlur((panels & ~band).astype(np.float32), (0, 0), 6)
     a *= 1 + np.clip(slope * .75 * amount * edge, -.07, .07)[..., None]
     if rust:
-        near = np.maximum(np.clip(1 - np.abs(y - .33) / .16, 0, 1), np.clip(1 - np.abs(y - 1.22) / .07, 0, 1) * .55)
-        near = np.maximum(near, np.clip(1 - np.abs(y - 2.62) / .10, 0, 1) * .75)
+        near = np.maximum(np.clip(1 - np.abs(y - .33) / .16, 0, 1), np.clip(1 - np.abs(y - glass[0] + .11) / .07, 0, 1) * .55)
+        near = np.maximum(near, np.clip(1 - np.abs(y - glass[1] - .12) / .10, 0, 1) * .75)
         near = np.maximum(near, .13 * (panels & ~band))
         chip = np.clip((fine * .55 + field(230, 230) * .45 - (.90 - .26 * near * rust)) * 11, 0, 1) * (near > 0.01) * (~band)
         drip = np.clip(cv2.blur(chip, (1, 61)) * 2.2 - .05, 0, .5)
@@ -412,17 +367,17 @@ def wear(sheet, r, amount, rust, dust=(150, 132, 104)):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 
 
-def flank(s, panel, r, people, curtain=None, frame=(22, 23, 25), metal=(150, 154, 156), band=None):
+def flank(s, panel, r, curtain=None, frame=(34, 35, 38), metal=(150, 154, 156), band=None):
     if band:
         s.box(panel, .42 if panel == "right" else 1.44, 10.30, 1.30, 2.50, band, 6)
     if panel == "left":
         edges = [(1.52, 2.74), (2.78, 3.98), (4.02, 5.20), (6.54, 7.74), (7.78, 8.98), (9.02, 10.20)]
-        pane(s, "left", 5.44, 6.28, 1.44, 2.38, r, people, curtain, frame, False, metal)
+        pane(s, "left", 5.44, 6.28, 1.44, 2.38, r, curtain, frame, False, metal)
     else:
         edges = [(1.60 + k * 1.407, 1.60 + k * 1.407 + 1.367) for k in range(6)]
-        pane(s, "right", .52, 1.34, 1.22, 2.42, r, 0, None, frame, True, metal, .8)
+        pane(s, "right", .52, 1.34, 1.22, 2.42, r, None, frame, True, metal)
     for a0, a1 in edges:
-        pane(s, panel, a0, a1, 1.38, 2.42, r, people, curtain, frame, True, metal)
+        pane(s, panel, a0, a1, 1.38, 2.42, r, curtain, frame, True, metal)
 
 
 def common(s, body, r):
@@ -451,8 +406,8 @@ def number6(r):
         s.box(panel, 0, LONG, .92, .985, line)
     common(s, grey, r)
     for panel in ("left", "right"):
-        flank(s, panel, r, .68, band=(34, 35, 37), metal=(92, 96, 98))
-    doors(s, (92, 128, 160), r, .3, leaf=(84, 118, 150))
+        flank(s, panel, r, band=(34, 35, 37), metal=(92, 96, 98))
+    doors(s, (92, 128, 160), r, leaf=(84, 118, 150))
     s.box("left", 5.27, 6.45, .30, 2.50, None, 4, (120, 124, 124), 2)
     for panel, t in (("left", 4.02), ("right", 5.3)):
         s.text(panel, t, .80, "৬ নং  মতিঝিল  বনানী", HAND, .20, (150, 30, 30), 1.1, .5)
@@ -460,7 +415,7 @@ def number6(r):
     s.box("front", -1.3, 1.3, 0, .66, blue)
     s.box("front", -1.3, 1.3, 1.17, 1.31, red)
     s.box("front", -1.3, 1.3, 1.13, 1.17, line)
-    windscreen(s, r)
+    windscreen(s)
     s.box("front", -1.10, 1.10, 2.50, 2.68, (236, 236, 230), 4)
     s.text("front", 0, 2.59, "৬ নম্বর   মতিঝিল  ফার্মগেট  বনানী", HEAVY, .115, (166, 26, 28))
     s.box("front", -.98, -.70, 2.16, 2.44, (232, 214, 60), 3)
@@ -482,8 +437,8 @@ def taranga(r):
         s.box(panel, 0, LONG, .80, 1.00, red)
     common(s, white, r)
     for panel in ("left", "right"):
-        flank(s, panel, r, .74, metal=(176, 178, 176))
-    doors(s, (206, 202, 196), r, .5, leaf=(196, 190, 186))
+        flank(s, panel, r, metal=(176, 178, 176))
+    doors(s, (206, 202, 196), r, leaf=(196, 190, 186))
     s.box("left", 5.27, 6.45, .30, 2.50, None, 4, (150, 146, 140), 2)
     s.text("left", 3.28, 1.155, "তরঙ্গ প্লাস", HAND, .33, (188, 28, 34), 2.0, 1.1)
     s.text("right", 5.0, 1.155, "তরঙ্গ প্লাস", HAND, .33, (188, 28, 34), 2.0, 1.1)
@@ -491,7 +446,7 @@ def taranga(r):
         s.text(panel, 8.75 if panel == "left" else 8.6, 1.16, "বিরতিহীন", HAND, .16, (64, 44, 122), 1.0, .6)
     s.box("front", -1.3, 1.3, 0, .66, purple)
     s.box("front", -1.3, 1.3, .66, .97, red)
-    windscreen(s, r)
+    windscreen(s)
     s.box("front", -1.10, 1.10, 2.49, 2.68, (190, 30, 34), 4)
     s.text("front", 0, 2.585, "তরঙ্গ প্লাস", HEAVY, .17, (250, 246, 232))
     s.box("front", .28, 1.06, 1.42, 1.62, (244, 240, 226), 3)
@@ -514,14 +469,14 @@ def brtc(r):
         s.box(panel, 1.42 if panel == "left" else .1, LONG, .84, .98, green)
     common(s, pink, r)
     for panel in ("left", "right"):
-        flank(s, panel, r, 0, curtain=(216, 116, 128), band=(20, 21, 23), metal=(44, 46, 48))
-    doors(s, (196, 38, 134), r, 0, leaf=(206, 42, 142))
+        flank(s, panel, r, curtain=(216, 116, 128), band=(32, 33, 36), metal=(52, 54, 57))
+    doors(s, (196, 38, 134), r, leaf=(206, 42, 142))
     s.box("left", 5.27, 6.45, .30, 2.50, None, 4, (138, 22, 92), 2.5)
     for panel, t in (("left", 4.35), ("right", 6.35)):
         s.box(panel, t - .47, t + .47, .80, 1.20, pink)
         s.text(panel, t, 1.0, "BRTC", LATIN, .33, (246, 246, 246), 1.2)
         grille(s, panel, 9.35, 9.95, .42, .80, (92, 14, 60), 8)
-    windscreen(s, r)
+    windscreen(s)
     s.box("front", -1.12, 1.12, 2.40, 2.69, (18, 40, 38), 5)
     s.text("front", 0, 2.545, "মহিলা বাস সার্ভিস", HEAVY, .20, (246, 246, 242))
     # Chrome wing across the nose.
@@ -548,7 +503,8 @@ def paint(author):
         s.d.rectangle((0, y * SS, 1300 * SS, 2048 * SS), roof)
         for k in range(1, 9):
             s.d.line(((x + k * 146) * SS, y * SS, (x + k * 146) * SS, 2048 * SS), tuple(int(v * .82) for v in roof), 2 * SS)
-        sheet = wear(s.im.resize((2048, 2048), Image.LANCZOS), r, dirt, rust)
+        clean = s.im.resize((2048, 2048), Image.LANCZOS)
+        sheet = seal(wear(clean, r, dirt, rust), clean)
         noise = np.random.default_rng(seed).normal(0, 7, (198, 1300, 1))
         top = np.asarray(sheet.crop((0, y, 1300, 2048)), float)
         streak = np.random.default_rng(seed + 9).normal(0, 1, (1, 65, 1)).repeat(20, 1).repeat(198, 0)

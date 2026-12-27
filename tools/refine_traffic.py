@@ -14,8 +14,8 @@ import numpy as np
 
 CREASE = 34.0
 FOLDER = Path(__file__).resolve().parent.parent / "assets/traffic"
-MODELS = ("accent altima azera camry commuter cruiser etalon etalon655 hiace kamaz march master prius quest "
-          "sonata town_bus toyota_local toyota_rack voyager").split()
+MODELS = ("accent altima azera camry commuter cruiser hiace kamaz march master prius quest "
+          "sonata voyager").split()
 ARCHED = "accent altima azera camry commuter hiace march master prius sonata voyager".split()
 TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 PARTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}

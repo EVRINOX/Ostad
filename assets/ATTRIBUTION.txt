@@ -172,17 +172,8 @@ Adapted scale, pivot and material for mobile. Diffuse map reduced to 512 px.
 
 Traffic buses and street scenery from Sketchfab
 Models were scaled and simplified for mobile, with selected textures reduced
-or replaced by vertex colours. The two bus adaptations use OSTAD fleet art,
-local plates, separate wheels and reduced distant geometry. No endorsement
+or replaced by vertex colours. No endorsement
 by the manufacturers, model authors or transport operators is implied.
-
-toyota_local.glb — TOYOTA BUS ALGERIAN by Belmihoub (https://sketchfab.com/belmihoubm1)
-https://sketchfab.com/3d-models/toyota-bus-algerian-0ec53cdeaf364a62b0a800a24fcc9725
-CC Attribution http://creativecommons.org/licenses/by/4.0/
-
-toyota_rack.glb — TOYOTA BUS ALGERIAN 2 by Belmihoub (https://sketchfab.com/belmihoubm1)
-https://sketchfab.com/3d-models/toyota-bus-algerian-2-879ad7ca90b14b6aadc9ff6c4d176a7e
-CC Attribution http://creativecommons.org/licenses/by/4.0/
 
 utility_brick.glb — Old Brick Utility Building – Low Poly by navago (https://sketchfab.com/navago)
 https://sketchfab.com/3d-models/old-brick-utility-building-low-poly-0115aadf36ad48aa8566398ca74dc2a9
@@ -222,14 +213,6 @@ https://sketchfab.com/3d-models/barrel-02-d6747f23d63e4b938d49845844c22a78
 Free Standard https://sketchfab.com/licenses
 For use in the game only. Do not redistribute the standalone asset.
 
-
-Generic Town Bus by own.guest (https://sketchfab.com/own.guest)
-https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd
-CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-Owner-provided GLB adapted as assets/traffic/town_bus.glb. Reoriented and
-scaled for the local bus fleet. Reduced geometry and interior detail, split
-the axles into rotating wheels, added a distant mesh and remapped surfaces
-for OSTAD company paint, registration plates and vehicle lighting.
 
 Owner-supplied traffic and streetscape models
 Traffic adaptations include reduced geometry, wheel separation, distance meshes,
@@ -297,16 +280,6 @@ https://sketchfab.com/3d-models/toyota-hiace-passenger-vans-d22186ee26f04c098b71
 CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 assets/traffic/commuter.glb
 
-Etalon A079 (reworked) by Randonavt (https://sketchfab.com/Randonavt)
-https://sketchfab.com/3d-models/etalon-a079-reworked-a948b6756f634a939cca2a4ef5f71815
-CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-assets/traffic/etalon.glb
-
-БАЗ А079.23 «Еталон» | Львів — Радехів • 655 by Ozzy4 (https://sketchfab.com/rostikb1260)
-https://sketchfab.com/3d-models/07923-655-6cb713d9ac0b4840ad43ffa9522dbdbd
-CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-assets/traffic/etalon655.glb
-
 KAMAZ-5410 base by Vebis_V_stolb_GT (https://sketchfab.com/Vebis_V_stolb_GT)
 https://sketchfab.com/3d-models/kamaz-5410-base-a7fd087f6ff449119998edc1d1f97fc0
 CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
@@ -342,16 +315,16 @@ Rebuilt exterior and glazing meshes from the supplied vehicles, retaining
 panel boundaries and local fleet liveries. Adjusted wheel clearances and
 lens positions. The March and HiAce retain their neutral paint atlases.
 Nissan Quest and KAMAZ use the original 1024px base colour maps at both
-distances. Toyota bus variants use intermediate meshes from the original
-source conversion. The traffic variants use adapted materials and fittings.
+distances. The traffic variants use adapted materials and fittings.
 
 Further changes to the converted traffic models (tools/refine_traffic.py)
-Applies to: accent, altima, azera, camry, commuter, cruiser, etalon, etalon655, hiace,
-kamaz, march, master, prius, quest, sonata, town_bus, toyota_local, toyota_rack, voyager
+Applies to: accent, altima, azera, camry, commuter, cruiser, hiace,
+kamaz, march, master, prius, quest, sonata, voyager
 in assets/traffic. Authors and licences are listed above and are unchanged.
 Changes made for this project: recalculated normals, new surfaces over torn wheel
 arches, lamp and indicator areas marked on the original lenses, window glass moved
-slightly outwards. camry: replacement grille. kamaz: added timber goods body.
+slightly outwards. camry: replacement grille. accent, altima, azera, camry, commuter, prius,
+sonata: dark gaps over the front wheels painted (tools/glaze_traffic.py). hino500, quest, kamaz: glass and lamps marked. kamaz: added timber goods body.
 
 Owner-supplied models added in 0.17
 Changes: hidden and interior faces removed, geometry reduced, wheels separated, distance
@@ -377,7 +350,11 @@ assets/traffic/dutro.glb
 Scania Touring (2026) by geyges (https://sketchfab.com/geyges)
 https://sketchfab.com/3d-models/scania-touring-2026-24153002d63147b08241d5fa0812478d
 SKETCHFAB Standard (https://sketchfab.com/licenses)
-assets/traffic/scania.glb
+assets/traffic/scania.glb, assets/traffic/dhaka_bus.glb, assets/traffic/buses/scania.jpg, city_victor.jpg, city_raida.jpg,
+city_boishakhi.jpg, city_agradut.jpg
+Remade by tools/build_scania.py: a light closed shell measured on the original. dhaka_bus.glb is a shortened copy with one
+rear axle, lower floor and mirrors of our own. Its four liveries are this project's own drawing after photographs from the
+owner; operator names are real, no affiliation is implied.
 
 Hino 500 by teenlin3 (https://sketchfab.com/teenlin3)
 https://sketchfab.com/3d-models/hino-500-513eeab8f5d24eee8285590a33ffc2dc

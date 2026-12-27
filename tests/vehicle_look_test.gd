@@ -40,8 +40,8 @@ func _run() -> void:
 				codes.merge({5:true,6:true,7:true,8:true})
 			assert(codes.has_all([3,5,6,7,8]))
 		body.node.free()
-	assert(TrafficAI.COMPANIES.size() == 7)
-	for company in TrafficAI.COMPANIES:
+	assert(TrafficAI.VARIANTS["city_bus"].size() == 7)
+	for company: String in TrafficAI.VARIANTS["city_bus"]:
 		assert(ResourceLoader.exists("res://assets/traffic/buses/%s.jpg" % company))
 	# Rickshaws amble as before, everything else got quicker.
 	assert(is_equal_approx(TrafficAI.DRIVE["rickshaw"][3],0.42) and is_equal_approx(TrafficAI.DRIVE["sedan"][3],1.28))

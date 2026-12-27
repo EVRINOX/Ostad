@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://vfek7vbxpb2u"
-path.s3tc="res://.godot/imported/victor.jpg-7174abb34fc5e73616797a5bcd2a7bae.s3tc.ctex"
-path.etc2="res://.godot/imported/victor.jpg-7174abb34fc5e73616797a5bcd2a7bae.etc2.ctex"
+uid="uid://ce6a3djxcksbg"
+path.s3tc="res://.godot/imported/city_victor.jpg-9bfa7230b60a1189e1e36889bf1f7ed1.s3tc.ctex"
+path.etc2="res://.godot/imported/city_victor.jpg-9bfa7230b60a1189e1e36889bf1f7ed1.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/traffic/buses/victor.jpg"
-dest_files=["res://.godot/imported/victor.jpg-7174abb34fc5e73616797a5bcd2a7bae.s3tc.ctex", "res://.godot/imported/victor.jpg-7174abb34fc5e73616797a5bcd2a7bae.etc2.ctex"]
+source_file="res://assets/traffic/buses/city_victor.jpg"
+dest_files=["res://.godot/imported/city_victor.jpg-9bfa7230b60a1189e1e36889bf1f7ed1.s3tc.ctex", "res://.godot/imported/city_victor.jpg-9bfa7230b60a1189e1e36889bf1f7ed1.etc2.ctex"]
 
 [params]
 

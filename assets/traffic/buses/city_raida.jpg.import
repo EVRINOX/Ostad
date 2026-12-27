@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://n7lub6md7lpd"
-path.s3tc="res://.godot/imported/turag.jpg-67b38c634ebf43f9a83244f9f0df5847.s3tc.ctex"
-path.etc2="res://.godot/imported/turag.jpg-67b38c634ebf43f9a83244f9f0df5847.etc2.ctex"
+uid="uid://d0d4civcb7tmj"
+path.s3tc="res://.godot/imported/city_raida.jpg-787a18a71f7aaa1ef0587df1e186b108.s3tc.ctex"
+path.etc2="res://.godot/imported/city_raida.jpg-787a18a71f7aaa1ef0587df1e186b108.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/traffic/buses/turag.jpg"
-dest_files=["res://.godot/imported/turag.jpg-67b38c634ebf43f9a83244f9f0df5847.s3tc.ctex", "res://.godot/imported/turag.jpg-67b38c634ebf43f9a83244f9f0df5847.etc2.ctex"]
+source_file="res://assets/traffic/buses/city_raida.jpg"
+dest_files=["res://.godot/imported/city_raida.jpg-787a18a71f7aaa1ef0587df1e186b108.s3tc.ctex", "res://.godot/imported/city_raida.jpg-787a18a71f7aaa1ef0587df1e186b108.etc2.ctex"]
 
 [params]
 

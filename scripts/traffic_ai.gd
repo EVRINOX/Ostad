@@ -9,18 +9,22 @@ const DESPAWN_DISTANCE: float = 180.0
 const SIZES := {
 	"rickshaw":Vector3(1.1,1.86,2.44),"motorbike":Vector3(0.72,1.72,1.95),
 	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.79,1.43,4.66),"hatchback":Vector3(1.66,1.51,3.72),"suv":Vector3(1.84,2.01,4.93),"pickup":Vector3(1.98,2.40,5.10),"microbus":Vector3(1.76,1.98,4.82),
-	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75),
+	"city_bus":Vector3(2.44,3.30,11.1),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75),
 	"police":Vector3(1.80,2.05,5.25),"coach":Vector3(2.45,3.38,11.97)}
 # One mesh wears three liveries, see tools/build_local_bus.py. Its licence is non-commercial: assets/ATTRIBUTION.txt.
 const LOCAL_BUS := preload("res://assets/traffic/local_bus.glb")
 const LOCAL_BUS_LAMPS := [Vector3(0.88,0.76,4.94),Vector3(0.93,1.25,4.92)]
 const LOCAL_BUS_TURNS := [Vector3(1.05,0.76,4.90),Vector3(0.93,1.25,4.94)]
+# The short Scania in four liveries, see tools/build_scania.py.
+const DHAKA_BUS := preload("res://assets/traffic/dhaka_bus.glb")
+const DHAKA_BUS_SIZE := Vector3(2.44,3.30,11.14)
+const DHAKA_BUS_LAMPS := [Vector3(0.84,0.88,5.30),Vector3(1.01,1.24,5.52)]
+const DHAKA_BUS_TURNS := [Vector3(1.05,0.87,5.20),Vector3(1.01,1.08,5.54)]
 # A model key is selected once per traffic vehicle. Route rules still use the class.
 const VARIANTS := {
 	"sedan":["sedan","camry","sonata","prius","azera","accent"],
 	"microbus":["microbus","commuter","quest","voyager"],
-	# Three in four are the big city bus in its three liveries; the short buses fill in.
-	"city_bus":["local_number6","local_taranga","local_brtc","local_number6","local_taranga","local_number6","local_taranga","local_brtc","city_bus","town_bus","etalon"],
+	"city_bus":["local_number6","city_victor","city_raida","local_taranga","city_boishakhi","local_brtc","city_agradut"],
 	"truck":["truck","hino500","dutro","hinobox"],
 	"coach":["selega","scania"]
 }
@@ -38,12 +42,10 @@ const GEOMETRY := {
 	"voyager":Vector3(1.85,1.66,4.52),
 	"pickup":Vector3(1.98,2.40,5.10),
 	"commuter":Vector3(1.90,2.10,4.93),
-	"etalon":Vector3(2.47,3.20,8.54),
-	"etalon655":Vector3(2.25,2.89,8.17),
 	"truck":Vector3(2.47,2.68,7.50),
 	"quest":Vector3(1.87,1.54,4.35),
-	"town_bus":Vector3(2.35,2.78,9.0),
 	"local_number6":Vector3(2.44,2.94,10.01),"local_taranga":Vector3(2.44,2.94,10.01),"local_brtc":Vector3(2.44,2.94,10.01),
+	"city_victor":DHAKA_BUS_SIZE,"city_raida":DHAKA_BUS_SIZE,"city_boishakhi":DHAKA_BUS_SIZE,"city_agradut":DHAKA_BUS_SIZE,
 	"police":Vector3(1.80,2.05,5.25),
 	"selega":Vector3(2.45,3.38,11.97),
 	"scania":Vector3(2.40,3.57,13.80),
@@ -63,11 +65,9 @@ const AXLES := {
 	"truck":Vector2(2.582,1.753), "quest":Vector2(1.269,1.319),
 	"ambulance":Vector2(1.52,1.18), "cng":Vector2(1.09,0.905),
 	"motorbike":Vector2(0.66,0.62), "rickshaw":Vector2(0.785,0.665),
-	"city_bus":Vector2(2.945,2.07), "bus":Vector2(2.945,2.07),
+	"city_victor":Vector2(2.905,2.295),"city_raida":Vector2(2.905,2.295),"city_boishakhi":Vector2(2.905,2.295),"city_agradut":Vector2(2.905,2.295),
 	"local_number6":Vector2(2.785,2.32),"local_taranga":Vector2(2.785,2.32),"local_brtc":Vector2(2.785,2.32),
-	"town_bus":Vector2(2.40,1.765), "etalon":Vector2(2.73,1.80),
-	"etalon655":Vector2(2.74,1.81),
-	"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
+		"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
 	# Midway between the drive axle and the trailing one.
 	"scania":Vector2(4.256,2.939), "hino500":Vector2(2.071,1.799),
 	"dutro":Vector2(1.348,1.177), "hinobox":Vector2(2.813,1.537)
@@ -86,16 +86,13 @@ const MODELS := {
 	"accent":preload("res://assets/traffic/accent.glb"),
 	"voyager":preload("res://assets/traffic/voyager.glb"),
 	"commuter":preload("res://assets/traffic/commuter.glb"),
-	"etalon":preload("res://assets/traffic/etalon.glb"),
-	"etalon655":preload("res://assets/traffic/etalon655.glb"),
 	"quest":preload("res://assets/traffic/quest.glb"),
-	"town_bus":preload("res://assets/traffic/town_bus.glb"),
 	"local_number6":LOCAL_BUS,"local_taranga":LOCAL_BUS,"local_brtc":LOCAL_BUS,
+	"city_victor":DHAKA_BUS,"city_raida":DHAKA_BUS,"city_boishakhi":DHAKA_BUS,"city_agradut":DHAKA_BUS,
 	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/altima.glb"),"hatchback":preload("res://assets/traffic/march.glb"),
-	"suv":preload("res://assets/traffic/cruiser.glb"),"pickup":preload("res://assets/traffic/master.glb"),"microbus":preload("res://assets/traffic/hiace.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
-	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/kamaz.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
+	"suv":preload("res://assets/traffic/cruiser.glb"),"pickup":preload("res://assets/traffic/master.glb"),"microbus":preload("res://assets/traffic/hiace.glb"),
+	"truck":preload("res://assets/traffic/kamaz.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
 const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
-const COMPANIES: Array[String] = ["raida","victor","turag","number6","brtc","asmani","rajdhani"]
 # Half width, height and distance from the middle of the head and tail lamps.
 const LAMPS := {
 	"police":[Vector3(0.620,0.865,2.330),Vector3(0.800,0.930,2.330)],
@@ -110,8 +107,6 @@ const LAMPS := {
 	"camry":[Vector3(0.645,0.716,2.129),Vector3(0.643,0.859,2.154)],
 	"commuter":[Vector3(0.704,0.924,2.365),Vector3(0.842,1.003,2.377)],
 	"suv":[Vector3(0.612,0.977,2.243),Vector3(0.588,0.799,2.359)],
-	"etalon":[Vector3(0.875,0.872,4.197),Vector3(0.991,0.897,4.285)],
-	"etalon655":[Vector3(0.814,0.841,4.060),Vector3(0.934,0.864,4.057)],
 	"microbus":[Vector3(0.605,0.810,2.278),Vector3(0.771,0.906,2.365)],
 	"truck":[Vector3(0.910,0.778,3.722),Vector3(0.880,0.804,3.765)],
 	"hatchback":[Vector3(0.600,0.825,1.664),Vector3(0.696,1.040,1.642)],
@@ -119,10 +114,8 @@ const LAMPS := {
 	"prius":[Vector3(0.647,0.707,2.022),Vector3(0.680,1.012,2.084)],
 	"quest":[Vector3(0.623,0.713,1.948),Vector3(0.709,0.943,1.968)],
 	"sonata":[Vector3(0.666,0.694,2.225),Vector3(0.664,0.875,2.258)],
-	"town_bus":[Vector3(0.836,0.873,4.382),Vector3(0.791,1.112,4.453)],
 	"local_number6":LOCAL_BUS_LAMPS,"local_taranga":LOCAL_BUS_LAMPS,"local_brtc":LOCAL_BUS_LAMPS,
-	"city_bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
-	"bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
+	"city_victor":DHAKA_BUS_LAMPS,"city_raida":DHAKA_BUS_LAMPS,"city_boishakhi":DHAKA_BUS_LAMPS,"city_agradut":DHAKA_BUS_LAMPS,
 	"voyager":[Vector3(0.653,0.696,2.132),Vector3(0.749,0.857,2.115)],
 	"cng":[Vector3(0.240,0.800,1.050),Vector3(0.520,0.620,1.320)],
 	"motorbike":[Vector3(0.000,0.860,0.860),Vector3(0.000,0.740,0.980)],
@@ -142,8 +135,6 @@ const INDICATORS := {
 	"camry":[Vector3(0.783,0.716,2.093),Vector3(0.781,0.859,2.102)],
 	"commuter":[Vector3(0.842,0.924,2.301),Vector3(0.842,1.162,2.373)],
 	"suv":[Vector3(0.750,0.977,2.168),Vector3(0.726,0.799,2.341)],
-	"etalon":[Vector3(1.028,0.872,4.161),Vector3(1.144,0.897,4.260)],
-	"etalon655":[Vector3(0.967,0.841,4.035),Vector3(0.934,1.023,4.073)],
 	"microbus":[Vector3(0.743,0.810,2.227),Vector3(0.771,1.065,2.366)],
 	"truck":[Vector3(1.048,0.778,3.704),Vector3(1.018,0.804,3.747)],
 	"hatchback":[Vector3(0.738,0.825,1.542),Vector3(0.696,1.199,1.629)],
@@ -151,10 +142,8 @@ const INDICATORS := {
 	"prius":[Vector3(0.785,0.707,2.017),Vector3(0.818,1.012,2.066)],
 	"quest":[Vector3(0.761,0.713,1.902),Vector3(0.709,1.102,1.939)],
 	"sonata":[Vector3(0.804,0.694,2.151),Vector3(0.802,0.875,2.179)],
-	"town_bus":[Vector3(0.989,0.873,4.357),Vector3(0.944,1.112,4.428)],
 	"local_number6":LOCAL_BUS_TURNS,"local_taranga":LOCAL_BUS_TURNS,"local_brtc":LOCAL_BUS_TURNS,
-	"city_bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
-	"bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
+	"city_victor":DHAKA_BUS_TURNS,"city_raida":DHAKA_BUS_TURNS,"city_boishakhi":DHAKA_BUS_TURNS,"city_agradut":DHAKA_BUS_TURNS,
 	"voyager":[Vector3(0.791,0.696,2.070),Vector3(0.749,1.016,2.075)],
 	"cng":[Vector3(0.340,0.780,1.050),Vector3(0.620,0.600,1.320)],
 	"motorbike":[Vector3(0.260,0.840,0.860),Vector3(0.260,0.720,0.980)],
@@ -162,14 +151,14 @@ const INDICATORS := {
 }
 # Share of traffic and the narrowest road each kind uses.
 # Rickshaws keep to the smaller streets, as they do in the real city.
-const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",23,6.0],["bus",6,8.5],["truck",6,6.0],["ambulance",1,4.9],["police",2,4.9],["coach",3,9.0]]
+const MIX: Array = [["rickshaw",34,3.4],["motorbike",20,3.4],["cng",12,3.4],["sedan",24,4.6],["hatchback",10,4.6],["suv",6,4.9],["pickup",6,4.9],["microbus",9,4.9],["city_bus",29,6.0],["truck",6,6.0],["ambulance",1,4.9],["police",2,4.9],["coach",3,9.0]]
 # At most this many at once near the player.
 const FEW := {"truck":4,"police":2,"coach":2}
 # Wheelbase, tightest rear-axle radius, corner size, cruising share of the road's speed, pull-away and braking (m/s2).
 const DRIVE := {
 	"rickshaw":[1.45,1.9,3.6,0.42,0.8,2.2],"motorbike":[1.3,2.2,4.0,1.42,3.0,5.4],"cng":[1.9,2.5,4.4,1.06,1.9,4.4],
 	"sedan":[2.6,4.3,5.8,1.28,2.5,5.0],"hatchback":[2.4,4.1,5.6,1.28,2.5,5.0],"suv":[2.76,4.6,6.0,1.28,2.4,5.0],"pickup":[3.0,4.8,6.2,1.2,2.2,4.7],"microbus":[2.7,4.7,6.0,1.18,2.1,4.7],
-	"city_bus":[5.02,7.0,9.0,1.02,1.3,3.8],"bus":[5.02,7.0,9.0,1.0,1.2,3.6],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0],
+	"city_bus":[5.02,7.0,9.0,1.02,1.3,3.8],"truck":[4.45,6.4,8.5,0.95,1.1,3.5],"ambulance":[2.7,4.7,6.0,1.38,2.4,5.0],
 	"police":[2.79,4.6,6.0,1.3,2.5,5.0],"coach":[6.4,9.0,11.0,1.0,1.1,3.4]}
 const PLAN: float = 42.0
 const LATERAL_GRIP: float = 2.7
@@ -393,6 +382,7 @@ func rebuild() -> void:
 	_render()
 
 func set_low_graphics(low: bool) -> void:
+	VehicleLook.set_simple(low)
 	limit = (LOW_CARS if low else MAX_CARS) if stream != null and stream._city_mode else (4 if low else 8)
 	while cars.size() > limit:
 		cars.pop_back()
@@ -448,7 +438,7 @@ func _refill() -> void:
 		var lane := _rng.randi_range(0,lanes(edge)-1)
 		if kind == "rickshaw":
 			lane = 0
-		if kind in ["city_bus","bus","truck","cng","coach"] and _rng.randf() < 0.7:
+		if kind in ["city_bus","truck","cng","coach"] and _rng.randf() < 0.7:
 			lane = 0
 		var side := lane_side(edge,lane)
 		var point: Vector2 = _spot(edge,distance,side)
@@ -847,7 +837,7 @@ func _warn(car: Dictionary) -> void:
 	car.dip = _clock+0.32
 	if player.audio == null or player.audio._muted or DisplayServer.get_name() == "headless":
 		return
-	var large: bool = car.kind in ["bus","truck","city_bus","coach"]
+	var large: bool = car.kind in ["truck","city_bus","coach"]
 	_toot.global_position = Vector3(car.position.x,player.global_position.y+0.7,car.position.y)
 	_toot.stream = VehicleAudio.HORNS["horn_large" if large else "horn_small"]
 	_toot.pitch_scale = (0.83 if large else 1.09)+float(int(car.uid)%4)*0.025
@@ -1853,7 +1843,7 @@ func _light_up() -> void:
 			_glows.set_instance_color(glow+1,Color(0.8,0.05,0.02))
 			glow += 2
 			continue
-		var warm := Color("#ffe3b4") if kind in ["cng","bus","city_bus","truck","coach"] else Color("#e9f1ff")
+		var warm := Color("#ffe3b4") if kind in ["cng","city_bus","truck","coach"] else Color("#e9f1ff")
 		if dip:
 			warm *= 2.3
 		var front: Vector3 = LAMPS[lamp_key][0]
@@ -1874,6 +1864,10 @@ func _light_up() -> void:
 func _ground(car: Dictionary, point: Vector2) -> float:
 	return stream.surface_height(point) if car["edge"].get("bridge",false) else stream.surface_near(point)
 
+static func _livery(key: String) -> String:
+	# Models that share a mesh, or have their sheet beside them, name it here.
+	return key if key.begins_with("local_") or key.begins_with("city_") or key == "scania" else ""
+
 func _borrow(kind: String) -> Body:
 	var spare: Array = _spare.get(kind,[])
 	if not spare.is_empty():
@@ -1882,7 +1876,7 @@ func _borrow(kind: String) -> Body:
 	body.model_key = kind
 	body.node = TwoWheeler.create(kind) if kind in ["rickshaw","motorbike"] else MODELS[kind].instantiate()
 	if kind != "cng" and not body.node is TwoWheeler:
-		body.lit = VehicleLook.wear(body.node,"brtc" if kind == "bus" else "")
+		body.lit = VehicleLook.wear(body.node,_livery(kind))
 	if kind == "cng":
 		body.rig = finish_cng(body.node)
 	elif not body.node is TwoWheeler:
@@ -1964,7 +1958,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 		_paint_bike(node,number)
 	elif kind != "cng" and kind != "rickshaw":
 		if kind == "city_bus":
-			VehicleLook.wear(node,model_key if model_key.begins_with("local_") else COMPANIES[number%COMPANIES.size()])
+			VehicleLook.wear(node,model_key)
 		var tone: Color = CAR_PAINT[number%CAR_PAINT.size()]
 		if kind == "ambulance":
 			tone = Color("#ecece8")
@@ -1980,6 +1974,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
 		# Private cars carry white plates, the rest green ones.
 		VehicleLook.paint(_bodies[slot].lit,tone,number%8+(0 if kind in ["sedan","hatchback","suv"] else 8))
+		VehicleLook.seat(_bodies[slot].lit,"local_bus" if model_key.begins_with("local_") else ("dhaka_bus" if model_key.begins_with("city_") else model_key),int(car["uid"]))
 
 func _paint_bike(node: Node3D, number: int) -> void:
 	var tone: Color = BIKE_PAINT[number%BIKE_PAINT.size()]

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c0mutfr380y38"
-path="res://.godot/imported/etalon655.glb-6cbcac761aeb20346b989af49741ec22.scn"
+uid="uid://bb55b4qqx48ik"
+path="res://.godot/imported/dhaka_bus.glb-8e084684f12a59d183e068eaf055ae1d.scn"
 
 [deps]
 
-source_file="res://assets/traffic/etalon655.glb"
-dest_files=["res://.godot/imported/etalon655.glb-6cbcac761aeb20346b989af49741ec22.scn"]
+source_file="res://assets/traffic/dhaka_bus.glb"
+dest_files=["res://.godot/imported/dhaka_bus.glb-8e084684f12a59d183e068eaf055ae1d.scn"]
 
 [params]
 

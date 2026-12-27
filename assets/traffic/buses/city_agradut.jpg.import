@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://m45utc3vo6ci"
-path.s3tc="res://.godot/imported/rajdhani.jpg-01c6a2dfa4d8240b995dd5319ff067ba.s3tc.ctex"
-path.etc2="res://.godot/imported/rajdhani.jpg-01c6a2dfa4d8240b995dd5319ff067ba.etc2.ctex"
+uid="uid://dy4tca14bu1w3"
+path.s3tc="res://.godot/imported/city_agradut.jpg-002927f61cdc8b1c795610cf57765d32.s3tc.ctex"
+path.etc2="res://.godot/imported/city_agradut.jpg-002927f61cdc8b1c795610cf57765d32.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/traffic/buses/rajdhani.jpg"
-dest_files=["res://.godot/imported/rajdhani.jpg-01c6a2dfa4d8240b995dd5319ff067ba.s3tc.ctex", "res://.godot/imported/rajdhani.jpg-01c6a2dfa4d8240b995dd5319ff067ba.etc2.ctex"]
+source_file="res://assets/traffic/buses/city_agradut.jpg"
+dest_files=["res://.godot/imported/city_agradut.jpg-002927f61cdc8b1c795610cf57765d32.s3tc.ctex", "res://.godot/imported/city_agradut.jpg-002927f61cdc8b1c795610cf57765d32.etc2.ctex"]
 
 [params]
 

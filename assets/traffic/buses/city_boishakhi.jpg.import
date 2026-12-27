@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cb0jia5gjqyjq"
-path.s3tc="res://.godot/imported/raida.jpg-d1b47bb1c3b7af52f8d589d33742d011.s3tc.ctex"
-path.etc2="res://.godot/imported/raida.jpg-d1b47bb1c3b7af52f8d589d33742d011.etc2.ctex"
+uid="uid://c7uhs77ui1u8t"
+path.s3tc="res://.godot/imported/city_boishakhi.jpg-3cbe7210ed08df8dceaba2230d770fdd.s3tc.ctex"
+path.etc2="res://.godot/imported/city_boishakhi.jpg-3cbe7210ed08df8dceaba2230d770fdd.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/traffic/buses/raida.jpg"
-dest_files=["res://.godot/imported/raida.jpg-d1b47bb1c3b7af52f8d589d33742d011.s3tc.ctex", "res://.godot/imported/raida.jpg-d1b47bb1c3b7af52f8d589d33742d011.etc2.ctex"]
+source_file="res://assets/traffic/buses/city_boishakhi.jpg"
+dest_files=["res://.godot/imported/city_boishakhi.jpg-3cbe7210ed08df8dceaba2230d770fdd.s3tc.ctex", "res://.godot/imported/city_boishakhi.jpg-3cbe7210ed08df8dceaba2230d770fdd.etc2.ctex"]
 
 [params]
 
