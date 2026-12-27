@@ -4,6 +4,11 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 
 global uniform vec4 sky_glow : source_color;
+global uniform float night;
+// The street this vehicle drives in, see tools/build_reflections.py.
+uniform sampler2D street_day : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform sampler2D street_night : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform sampler2D clouds : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform sampler2D plates : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
 instance uniform vec4 paint : source_color = vec4(0.8, 0.8, 0.8, 1.0);
@@ -17,6 +22,9 @@ instance uniform vec4 crew = vec4(0.0, 1.5, 0.5, 0.0);
 // The lens of the head and tail lamps: inner edge, outer edge, lower edge, upper edge. Zero width: none measured.
 instance uniform vec4 head_lens = vec4(0.0);
 instance uniform vec4 tail_lens = vec4(0.0);
+// Metres driven: the houses slide through paint and glass. And the curtains of a coach: colour, share of the window.
+instance uniform float travel = 0.0;
+instance uniform vec4 drape : source_color = vec4(0.0);
 uniform bool simple = false;
 varying vec3 here;
 varying vec3 eye;
@@ -24,31 +32,59 @@ varying vec3 face;
 varying flat vec2 made_of;
 varying vec3 spot;
 varying vec3 way;
+varying float gleam;
 
 float hash(float n) {
 	return fract(sin(n * 91.345) * 47453.5453);
 }
 
+float grey(vec3 c) {
+	return dot(c, vec3(0.3, 0.55, 0.15));
+}
+
 vec3 surroundings(vec3 r, float rough) {
-	// What polished paint sees in a city street: sky, a broken skyline, and the road.
-	float turn = atan(r.x, r.z) * 3.2;
-	float block = floor(turn);
-	float roof = mix(mix(hash(block), hash(block + 1.0), smoothstep(0.93, 1.0, fract(turn))), 0.5, rough) * 0.26 + 0.06;
-	vec3 sky = mix(sky_glow.rgb * 1.25, sky_glow.rgb * 0.72, clamp(r.y * 1.3, 0.0, 1.0));
-	vec3 wall = sky_glow.rgb * mix(0.34, 0.20, hash(block + 7.0));
-	// Rows of windows on those buildings, only where the reflection is sharp.
-	wall *= 1.0 - 0.42 * (1.0 - smoothstep(0.02, 0.09, rough)) * step(0.45, fract(r.y * 26.0)) * step(0.3, fract(turn * 5.0));
-	vec3 road = sky_glow.rgb * 0.17;
-	float soft = 0.012 + rough * 0.3;
-	vec3 seen = mix(wall, sky, smoothstep(roof - soft, roof + soft, r.y));
-	return mix(road, seen, smoothstep(-0.03 - soft, 0.03 + soft, r.y));
+	// What a polished surface sees, in the vehicle's own frame: rows of houses eleven metres to either side, the road
+	// between them and the sky above. The ray is followed to the wall or the road, so the picture has true perspective.
+	float day = grey(sky_glow.rgb);
+	vec3 tint = mix(vec3(day), sky_glow.rgb, 0.4);
+	float hand = r.x < 0.0 ? -1.0 : 1.0;
+	float t = (11.0 - hand * here.x) / max(abs(r.x), 0.015);
+	float up = max(here.y, 0.25) + r.y * t;
+	float along = (here.z + r.z * t - travel) / 96.0 + (hand > 0.0 ? 0.37 : 0.0);
+	vec2 at = vec2(abs(fract(along * 0.5) * 2.0 - 1.0), 1.0 - up / 24.0);
+	float haze = 1.0 - exp(-t / 85.0);
+	vec4 wall = texture(street_day, at, rough * 7.0);
+	vec3 sky = mix(sky_glow.rgb * 1.22, sky_glow.rgb * 0.60, smoothstep(0.0, 0.9, r.y));
+	if (rough < 0.4) {
+		float cloud = texture(clouds, r.xz / (abs(r.y) + 0.28) * 0.16 + vec2(0.0, travel * 0.0006), rough * 5.0).r;
+		sky = mix(sky * 0.90, tint * 1.45, cloud * 0.75 * (1.0 - night));
+	}
+	vec3 house = wall.rgb * tint * 0.80;
+	if (night > 0.02) {
+		house = house * 0.8 + texture(street_night, at, rough * 6.0).rgb * night * 0.85;
+	}
+	vec3 seen = mix(sky, mix(house, sky_glow.rgb * 0.95, haze * 0.8), wall.a * step(0.0, 24.0 - up));
+	if (up < 0.6) {
+		float drop = max(here.y, 0.12) / max(-r.y, 0.004);
+		vec2 spot_on = here.xz + r.xz * drop;
+		vec3 road = tint * (abs(spot_on.x) > 7.5 ? 0.34 : 0.235);
+		// Lane dashes, and the vehicle's own shadow close by.
+		float dash = step(abs(abs(spot_on.x) - 1.9), 0.09) * step(fract((spot_on.y - travel) / 9.0), 0.35);
+		road += tint * 0.42 * dash * (1.0 - smoothstep(0.03, 0.12, rough)) * exp(-drop / 14.0);
+		road *= mix(0.28, 1.0, smoothstep(0.2, 2.6, drop));
+		road = mix(road, sky_glow.rgb * 0.6, 1.0 - exp(-drop / 160.0));
+		float soft = 0.02 + rough * 2.0;
+		seen = mix(road, seen, smoothstep(-soft, soft, up));
+	}
+	// The sun lies on the street as well.
+	return seen * mix(1.85, 1.15, night);
 }
 
 float chance(vec2 n) {
 	return fract(sin(dot(n, vec2(12.989, 78.233))) * 43758.5453);
 }
 
-vec3 inside(vec3 p, vec3 d, vec3 world_d, float far, float lamp) {
+vec3 inside(vec3 p, vec3 d, float far, float lamp) {
 	// Follow the view into the cabin: seats, people and the light of the windows opposite, all in their places,
 	// so they shift behind the pane as one drives past. No geometry and no transparency needed.
 	bool coach = crew.x > 3.5;
@@ -60,6 +96,17 @@ vec3 inside(vec3 p, vec3 d, vec3 world_d, float far, float lamp) {
 	p.z = clamp(p.z, front, back);
 	float sky = dot(sky_glow.rgb, vec3(0.3, 0.55, 0.15));
 	vec3 warm = coach ? vec3(1.0, 0.88, 0.66) * lamp * 0.34 : vec3(0.0);
+	if (drape.a > 0.0 && abs(face.x) > 0.6) {
+		// Pleated cloth hanging a hand behind the pane, drawn to the ends of each window.
+		vec3 cloth = p + d * (0.07 / max(abs(d.x), 0.2));
+		float bay = fract((cloth.z - cabin.w) / 1.38 + 0.5);
+		float open = min(bay, 1.0 - bay) * 2.0;
+		float pleat = cloth.z * 46.0 + 1.7 * sin(cloth.z * 6.3);
+		if (open < drape.a + 0.03 * sin(pleat) && cloth.y > cabin.y - 0.5) {
+			float fold = 0.5 + 0.5 * sin(pleat);
+			return drape.rgb * mix(0.22, 0.95, fold * fold) * (sky * 0.62 + warm * 1.5) * mix(0.62, 1.0, smoothstep(crew.y, crew.y - 0.4, cloth.y));
+		}
+	}
 	vec3 t = (vec3(d.x > 0.0 ? wide : -wide, d.y > 0.0 ? crew.y : crew.z, d.z > 0.0 ? back : front) - p) / d;
 	float best = min(t.x, min(t.y, t.z));
 	vec3 q = p + d * best;
@@ -70,7 +117,7 @@ vec3 inside(vec3 p, vec3 d, vec3 world_d, float far, float lamp) {
 		seen = d.y > 0.0 ? vec3(0.30, 0.30, 0.29) * (sky * 0.35 + warm) : vec3(0.05) * (sky + warm);
 	} else if (pane) {
 		float post = best == t.x ? abs(fract((q.z - cabin.w) / (coach ? 1.25 : cabin.z) + 0.5) - 0.5) : 0.5;
-		seen = mix(vec3(0.03) * sky, surroundings(world_d, 0.5) * 0.52, smoothstep(0.035, 0.05, post));
+		seen = mix(vec3(0.03) * sky, surroundings(d, 0.5) * 0.42, smoothstep(0.035, 0.05, post));
 	} else {
 		seen = vec3(0.16, 0.155, 0.15) * (sky * 0.4 + warm);
 	}
@@ -161,6 +208,18 @@ vec3 inside(vec3 p, vec3 d, vec3 world_d, float far, float lamp) {
 	return seen;
 }
 
+vec2 recess(vec3 d, vec3 n, float deep, vec2 du, vec2 dv) {
+	// Where on the sheet the eye meets a pane that sits this far behind the skin.
+	vec3 a = dFdx(here);
+	vec3 b = dFdy(here);
+	vec3 slide = (d - n * dot(d, n)) * deep / max(-dot(d, n), 0.30);
+	float area = dot(cross(a, b), n);
+	if (abs(area) < 1e-12) {
+		return vec2(0.0);
+	}
+	return du * (dot(cross(slide, b), n) / area) + dv * (dot(cross(a, slide), n) / area);
+}
+
 vec2 behind(vec3 p, vec3 d, float deep) {
 	// Where the eye meets a plane this far behind the lens, folded so that both sides of the car are alike.
 	vec3 q = p + d * min(deep / max(abs(d.z), 0.35), deep * 2.2);
@@ -185,10 +244,10 @@ void head_lamp(vec3 p, vec3 d, out vec3 base, out vec3 glow, float turn) {
 	vec3 flat_d = vec3(d.x * sign(p.x), d.yz);
 	float beam = signals.x;
 	vec3 lit = vec3(1.0, 0.95, 0.85);
-	base = vec3(0.10);
+	base = vec3(0.035);
 	// The housing steps back in shallow terraces and is brighter towards the ground.
 	float terrace = 0.90 + 0.10 * smoothstep(0.1, 0.3, abs(fract(deep.y / tall * 5.0) - 0.5));
-	glow = sky * mix(0.30, 0.13, smoothstep(-0.45, 0.45, rim.y / tall)) * terrace;
+	glow = sky * mix(0.155, 0.035, smoothstep(-0.45, 0.45, rim.y / tall)) * terrace;
 	// Outer strip.
 	float strip = smoothstep(0.86, 0.872, rim.x / wide);
 	float flute = 0.75 + 0.45 * smoothstep(0.5, -0.5, deep.y / tall);
@@ -284,7 +343,9 @@ void fragment() {
 	vec3 tone = COLOR.rgb;
 	vec3 n = normalize(way);
 	vec3 look = normalize(spot - CAMERA_POSITION_WORLD);
-	vec3 r = reflect(look, n);
+	vec3 skin = normalize(face);
+	vec3 sight = normalize(here - eye);
+	vec3 r = reflect(sight, skin);
 	float edge = pow(1.0 - clamp(dot(-look, n), 0.0, 1.0), 5.0);
 	vec3 base = tone;
 	vec3 glow = vec3(0.0);
@@ -293,10 +354,19 @@ void fragment() {
 	float mirror = 0.0;
 	bool glazed = (kind == 3 && extra > 0.9) || kind == 17 || kind == 11;
 	float clear = glazed ? 1.0 : 0.0;
+	float reveal = 0.0;
 	if (kind == 17 || kind == 19 || kind == 20) {
 		// Livery sheet: pure black marks clear glass, anything else is paint or lettering.
+		vec2 du = dFdx(UV);
+		vec2 dv = dFdy(UV);
 		vec3 sheet = texture(art, UV).rgb;
 		clear = 1.0 - smoothstep(0.0015, 0.006, max(sheet.r, max(sheet.g, sheet.b)));
+		if (clear > 0.5 && !simple) {
+			// Panes sit three centimetres behind the skin: at an angle the rubber of the frame comes into view.
+			vec3 deeper = textureGrad(art, UV + recess(sight, skin, 0.032, du, dv), du, dv).rgb;
+			float solid = smoothstep(0.0015, 0.02, max(deeper.r, max(deeper.g, deeper.b)));
+			reveal = solid * step(max(deeper.r, max(deeper.g, deeper.b)), 0.16);
+		}
 		glazed = clear > 0.01;
 		base = kind == 20 ? sheet * mix(vec3(1.0), paint.rgb, smoothstep(0.10, 0.30, sheet.g)) : sheet;
 	}
@@ -304,41 +374,60 @@ void fragment() {
 		float far = distance(spot, CAMERA_POSITION_WORLD);
 		vec3 through = vec3(0.0);
 		if (clear > 0.01) {
-			vec3 d = normalize(here - eye);
-			through = crew.x > 0.5 ? inside(here, d, look, far, signals.x) : vec3(0.05) * sky_glow.rgb;
-			through *= vec3(0.62, 0.70, 0.68);
-			// A shade band along the top of the windscreen and dust along the bottom of every pane.
+			through = crew.x > 0.5 ? inside(here, sight, far, signals.x) : vec3(0.05) * sky_glow.rgb;
+			// Green float glass; darker film along the top of the windscreen, road dust along the foot of a pane.
+			through *= vec3(0.66, 0.76, 0.72);
 			float up = crew.x > 0.5 ? clamp((here.y - cabin.y) / max(crew.y - cabin.y, 0.1), -1.0, 1.0) : 0.0;
-			through *= 1.0 - 0.5 * smoothstep(0.55, 0.95, up) * step(face.z, -0.5);
-			through += vec3(0.052, 0.047, 0.040) * sky_glow.rgb * (0.12 + 0.55 * smoothstep(0.1, -0.9, up));
+			through *= 1.0 - 0.5 * smoothstep(0.55, 0.95, up) * step(skin.z, -0.5);
+			through += vec3(0.030, 0.028, 0.024) * grey(sky_glow.rgb) * smoothstep(0.0, -0.9, up);
+			through = mix(through, vec3(0.012), reveal);
 		}
+		// No two panes are set quite alike, and none is perfectly flat.
+		vec3 pane = skin;
+		if (!simple) {
+			bool coach = crew.x > 3.5;
+			float bay = abs(skin.x) > 0.6 ? floor((here.z - cabin.w) / (coach ? 1.38 : 0.9) + 0.5) : 40.0;
+			vec2 tilt = (vec2(hash(bay + crew.w), hash(bay * 1.7 + crew.w + 9.0)) - 0.5) * (coach && bay < 40.0 ? 0.050 : 0.012);
+			tilt += vec2(sin(here.y * 7.0 + bay), sin((here.z + here.x) * 5.0 + bay * 2.0)) * (coach ? 0.0045 : 0.0025);
+			pane = normalize(skin + vec3(0.0, tilt.x, 0.0) + (abs(skin.x) > 0.6 ? vec3(0.0, 0.0, tilt.y) : vec3(tilt.y, 0.0, 0.0)));
+		}
+		r = reflect(sight, pane);
+		float facing = clamp(dot(-sight, pane), 0.0, 1.0);
+		edge = pow(1.0 - facing, 5.0);
 		glow = through * clear;
-		base = mix(base, vec3(0.012), clear);
-		rough = 0.06;
-		shine = 0.75;
-		mirror = 0.065 + 0.70 * edge;
+		base = mix(base, vec3(0.006), clear);
+		rough = 0.04;
+		shine = 0.8;
+		// Both faces of the pane mirror.
+		mirror = mix(0.03 + 0.25 * edge, 0.125 + 0.86 * edge, clear) * (1.0 - 0.9 * reveal);
 	} else if (kind == 19 || kind == 20) {
 		rough = kind == 20 ? 0.30 : 0.42;
 		shine = 0.45;
-		mirror = kind == 20 ? 0.05 + 0.55 * edge : 0.025 + 0.26 * edge;
+		mirror = kind == 20 ? 0.065 + 0.80 * edge : 0.035 + 0.40 * edge;
 	} else if (kind == 12) {
 		// Original neutral paint texture, including panel shading and door seams.
 		base = texture(art, UV).rgb * paint.rgb;
 		rough = 0.33;
 		shine = 0.5;
-		mirror = 0.055 + 0.66 * edge;
+		base *= 0.88;
+		mirror = 0.055 + 0.80 * edge;
 	} else if (kind == 0 || kind == 10) {
 		base = kind == 0 ? paint.rgb * tone : texture(art, UV).rgb;
-		rough = kind == 0 ? 0.32 : 0.42;
-		shine = 0.5;
-		mirror = kind == 0 ? 0.05 + 0.75 * edge : 0.03 + 0.5 * edge;
+		// Clear coat over the colour; white is never quite white, or it loses its shape in the sun.
+		base = kind == 0 ? base * 0.84 : base;
+		rough = kind == 0 ? 0.20 : 0.42;
+		shine = 0.55;
+		mirror = kind == 0 ? 0.075 + 0.90 * edge : 0.03 + 0.5 * edge;
 	} else if (kind == 1) {
 		rough = 0.7;
 		shine = 0.25;
 	} else if (kind == 2) {
-		rough = 0.75;
-		shine = 0.25;
-		mirror = 0.02 * edge;
+		// Brushed bright metal and chrome.
+		rough = 0.38;
+		shine = 0.6;
+		base *= 0.80;
+		mirror = 0.34 + 0.5 * edge;
+		r = reflect(look, n);
 	} else if (kind == 3) {
 		rough = 0.35;
 		shine = 0.6;
@@ -348,7 +437,7 @@ void fragment() {
 		rough = 0.95;
 		shine = 0.12;
 	} else if (kind == 5 && extra < 0.9 && head_lens.y > 0.0) {
-		vec3 d = normalize(here - eye);
+		vec3 d = sight;
 		vec2 q = vec2(abs(here.x), here.y);
 		if (here.z < 0.0 && q.x > head_lens.x - 0.05 && q.y > head_lens.z - 0.05 && q.y < head_lens.w + 0.05) {
 			head_lamp(here, d, base, glow, here.x > 0.0 ? signals.w : signals.z);
@@ -431,11 +520,27 @@ void fragment() {
 		shine = 0.4;
 		mirror = 0.02 + 0.20 * edge;
 	}
-	ALBEDO = base * (1.0 - mirror);
-	EMISSION = glow * (1.0 - mirror * clear) + surroundings(r, rough * 0.3) * mirror;
+	// Sills and bumpers get less of the sky than bonnet and roof.
+	float shade = here.y > 0.0 && kind != 4 ? mix(mix(0.60, 1.0, smoothstep(0.10, 0.95, here.y)), 1.0, clamp(n.y, 0.0, 1.0)) : 1.0;
+	ALBEDO = base * (1.0 - mirror) * shade;
+	EMISSION = glow * (1.0 - mirror * clear) + (mirror > 0.004 ? surroundings(r, rough * 0.3) * mirror : vec3(0.0));
 	ROUGHNESS = rough;
-	SPECULAR = shine;
+	// The engine would lay an even sheet of sky over every glossy surface, which flattens glass to painted card.
+	// The mirrored street above replaces it; light() below keeps the glint of the sun and of lamps.
+	SPECULAR = 0.0;
+	gleam = shine;
 	// Flanks and sills sit in their own shade.
 	AO = mix(0.55, 1.0, smoothstep(-0.9, 0.2, n.y));
 	AO_LIGHT_AFFECT = 0.0;
+}
+
+void light() {
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 between = normalize(VIEW + LIGHT);
+	float a = max(ROUGHNESS * ROUGHNESS, 0.004);
+	float nh = clamp(dot(NORMAL, between), 0.0, 1.0);
+	float d = nh * nh * (a * a - 1.0) + 1.0;
+	float lobe = min(a * a / (d * d), 60.0);
+	float fresnel = 0.08 * gleam + (1.0 - 0.08 * gleam) * pow(1.0 - clamp(dot(VIEW, between), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += lobe * fresnel * 0.25 * smoothstep(0.0, 0.1, dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;
 }

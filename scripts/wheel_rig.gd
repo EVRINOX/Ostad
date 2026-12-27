@@ -63,6 +63,9 @@ static func _meshes(part: Node3D) -> Array[GeometryInstance3D]:
 func count() -> int:
 	return _front.size()+_rear.size()
 
+func is_near() -> bool:
+	return _near
+
 func set_near(near: bool) -> void:
 	# From afar one fixed set of wheels saves four to six draw calls per vehicle.
 	if near == _near and _settled:

@@ -528,7 +528,8 @@ func _refresh_hud_visibility() -> void:
 	_route.visible = clear and not _preview
 
 func set_city(dispatch: Dispatcher) -> void:
-	_overview.areas = dispatch.areas
+	_overview.name_map(dispatch.areas,dispatch.places)
+	_minimap.places = _overview.labels
 	_overview.stations = dispatch.stations
 	_minimap.stations = dispatch.stations
 

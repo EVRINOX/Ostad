@@ -28,7 +28,7 @@ const VARIANTS := {
 	"microbus":["microbus","commuter","quest","voyager"],
 	"city_bus":["city_turag","local_number6","city_victor","city_ochim","city_raida","city_projapoti","local_taranga","city_boishakhi","city_azmeri","local_brtc","city_prochesta","city_agradut","city_asmani"],
 	"truck":["truck","hino500","dutro","hinobox"],
-	"coach":["selega","highway_ena","scania"]
+	"coach":["shohagh","highway_ena","selega","shohagh","scania"]
 }
 # Collision dimensions in metres.
 const GEOMETRY := {
@@ -51,7 +51,7 @@ const GEOMETRY := {
 	"city_turag":DHAKA_BUS_SIZE,"city_ochim":DHAKA_BUS_SIZE,"city_projapoti":DHAKA_BUS_SIZE,"city_azmeri":DHAKA_BUS_SIZE,"city_prochesta":DHAKA_BUS_SIZE,"city_asmani":DHAKA_BUS_SIZE,"highway_ena":Vector3(2.44,3.70,12.44),
 	"police":Vector3(1.80,2.05,5.25),
 	"selega":Vector3(2.45,3.38,11.97),
-	"scania":Vector3(2.40,3.57,13.80),
+	"scania":Vector3(2.40,3.57,13.80),"shohagh":Vector3(2.40,3.57,13.80),
 	"hino500":Vector3(2.46,2.91,6.92),
 	"dutro":Vector3(1.92,2.84,5.15),
 	"hinobox":Vector3(2.32,3.25,7.99)
@@ -73,13 +73,13 @@ const AXLES := {
 	"local_number6":Vector2(2.785,2.32),"local_taranga":Vector2(2.785,2.32),"local_brtc":Vector2(2.785,2.32),
 		"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
 	# Midway between the drive axle and the trailing one.
-	"scania":Vector2(4.256,2.939), "hino500":Vector2(2.071,1.799),
+	"scania":Vector2(4.256,2.939),"shohagh":Vector2(4.256,2.939), "hino500":Vector2(2.071,1.799),
 	"dutro":Vector2(1.348,1.177), "hinobox":Vector2(2.813,1.537)
 }
 const MODELS := {
 	"police":preload("res://assets/traffic/police.glb"),
 	"selega":preload("res://assets/traffic/selega.glb"),
-	"scania":preload("res://assets/traffic/scania.glb"),
+	"scania":preload("res://assets/traffic/scania.glb"),"shohagh":preload("res://assets/traffic/scania.glb"),
 	"hino500":preload("res://assets/traffic/hino500.glb"),
 	"dutro":preload("res://assets/traffic/dutro.glb"),
 	"hinobox":preload("res://assets/traffic/hinobox.glb"),
@@ -102,7 +102,7 @@ const LIGHT_CNG := preload("res://assets/vehicles/cng_traffic.glb")
 const LAMPS := {
 	"police":[Vector3(0.620,0.865,2.330),Vector3(0.800,0.930,2.330)],
 	"selega":[Vector3(1.000,0.600,5.900),Vector3(1.080,1.000,5.960)],
-	"scania":[Vector3(0.900,0.780,6.860),Vector3(1.020,1.250,6.900)],
+	"scania":[Vector3(0.900,0.780,6.860),Vector3(1.020,1.250,6.900)],"shohagh":[Vector3(0.900,0.780,6.860),Vector3(1.020,1.250,6.900)],
 	"hino500":[Vector3(0.940,0.930,3.380),Vector3(0.850,0.780,3.560)],
 	"dutro":[Vector3(0.758,0.658,2.250),Vector3(0.740,0.540,2.560)],
 	"hinobox":[Vector3(0.840,0.720,3.950),Vector3(0.880,0.560,3.990)],
@@ -131,7 +131,7 @@ const LAMPS := {
 const INDICATORS := {
 	"police":[Vector3(0.760,0.870,2.210),Vector3(0.820,1.080,2.330)],
 	"selega":[Vector3(1.150,0.620,5.780),Vector3(1.130,1.180,5.930)],
-	"scania":[Vector3(1.080,0.800,6.700),Vector3(1.080,1.450,6.880)],
+	"scania":[Vector3(1.080,0.800,6.700),Vector3(1.080,1.450,6.880)],"shohagh":[Vector3(1.080,0.800,6.700),Vector3(1.080,1.450,6.880)],
 	"hino500":[Vector3(1.100,1.300,3.120),Vector3(0.980,0.780,3.550)],
 	"dutro":[Vector3(0.880,0.700,2.120),Vector3(0.860,0.540,2.550)],
 	"hinobox":[Vector3(1.000,0.780,3.880),Vector3(1.000,0.560,3.980)],
@@ -1825,6 +1825,8 @@ func _light_up() -> void:
 			if state != body.shown:
 				body.shown = state
 				VehicleLook.signal_to(body.lit,state)
+			if body.rig != null and body.rig.is_near():
+				VehicleLook.roll(body.lit,float(car.get("rolled",0.0)))
 		var pose := _visuals[slot].transform
 		var lamp_key := body.model_key
 		if on and INDICATORS.has(lamp_key):
@@ -1873,7 +1875,7 @@ func _ground(car: Dictionary, point: Vector2) -> float:
 
 static func _livery(key: String) -> String:
 	# Models that share a mesh, or have their sheet beside them, name it here.
-	return key if key.begins_with("local_") or key.begins_with("city_") or key.begins_with("highway_") or key == "scania" else ""
+	return key if key.begins_with("local_") or key.begins_with("city_") or key.begins_with("highway_") or key in ["scania","shohagh"] else ""
 
 func _borrow(kind: String) -> Body:
 	var spare: Array = _spare.get(kind,[])
@@ -1924,6 +1926,11 @@ static func finish_cng(model: Node3D, crewed: bool = true) -> WheelRig:
 	var light: Node3D = LIGHT_CNG.instantiate()
 	for part: Node3D in light.find_children("wheel_*","Node3D",true,false):
 		part.hide()
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		for surface in (part.mesh.get_surface_count() if part.mesh != null else 0):
+			var source := part.mesh.surface_get_material(surface)
+			if source != null and source.resource_name == "glass":
+				part.set_surface_override_material(surface,VehicleLook.glass(0.12))
 	return WheelRig.of(model,light)
 
 func _hand_back(body: Body) -> void:
@@ -1975,13 +1982,16 @@ func _dress(slot: int, car: Dictionary) -> void:
 		elif kind == "police" or model_key in ["selega","dutro","hinobox"]:
 			# They wear their own colours.
 			tone = Color.WHITE
+		elif model_key == "shohagh":
+			tone = [Color("#f0f1f0"),Color("#dccfb6"),Color("#f0f1f0")][number%3]
 		elif kind == "coach":
 			tone = COACH_PAINT[number%COACH_PAINT.size()]
 		elif kind == "truck":
 			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
 		# Private cars carry white plates, the rest green ones.
 		VehicleLook.paint(_bodies[slot].lit,tone,number%8+(0 if kind in ["sedan","hatchback","suv"] else 8))
-		VehicleLook.seat(_bodies[slot].lit,"local_bus" if model_key.begins_with("local_") else ("dhaka_bus" if model_key.begins_with("city_") else ("highway_bus" if model_key.begins_with("highway_") else model_key)),int(car["uid"]))
+		VehicleLook.seat(_bodies[slot].lit,VehicleLook.frame(model_key),int(car["uid"]))
+		VehicleLook.hang(_bodies[slot].lit,model_key)
 
 func _paint_bike(node: Node3D, number: int) -> void:
 	var tone: Color = BIKE_PAINT[number%BIKE_PAINT.size()]

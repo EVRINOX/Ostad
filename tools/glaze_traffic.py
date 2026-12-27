@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 HOME = Path(__file__).resolve().parent.parent / "assets/traffic"
 KINDS = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+PRIVATE = ("accent", "altima", "azera", "camry", "commuter", "prius", "sonata", "voyager", "cruiser", "march", "hiace", "master", "ambulance")
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
@@ -231,12 +232,12 @@ def clip(d, g, chosen):
     return {k: np.concatenate([a[k] for a in kept]) for k in d}
 
 
-def new_arches(name, wide=.17, stops=(2, 3, 5, 6, 7, 8)):
+def new_arches(name, wide=.17, stops=(2, 3, 5, 6, 7, 8), axle="front"):
     """The thinned wings had crumpled round the front wheels. Take that ring out and lay a smooth one in its place,
     stretched between the sound bodywork around it, with a clean lip turned inwards."""
     from scipy import ndimage
     doc, blob = load(name)
-    hubs = [np.array(n["translation"]) for n in doc["nodes"] if n["name"].startswith("wheel_front")]
+    hubs = [np.array(n["translation"]) for n in doc["nodes"] if n["name"].startswith("wheel_" + axle)]
     changed, note = {}, []
     for node in doc["nodes"]:
         if node["name"] not in ("body", "wheels_static"):
@@ -347,6 +348,54 @@ def new_arches(name, wide=.17, stops=(2, 3, 5, 6, 7, 8)):
     print(name, "arches renewed", note)
 
 
+def polish(name, reach=.075, angle=28.):
+    """Thinning left the skin faceted, and polished paint shows every facet. Average the shading over a hand's breadth
+    among surfaces that face much the same way; edges and creases stay."""
+    from scipy.spatial import cKDTree
+    doc, blob = load(name)
+    changed = {}
+    for node in doc["nodes"]:
+        if node["name"] not in ("body", "wheels_static"):
+            continue
+        for j, part in enumerate(doc["meshes"][node["mesh"]]["primitives"]):
+            if "TEXCOORD_1" not in part["attributes"]:
+                continue
+            d = soup(doc, blob, part)
+            skin = np.isin(np.rint(d["TEXCOORD_1"][:, 0, 0]), (0, 3, 12))
+            p = d["POSITION"][skin]
+            if not len(p):
+                continue
+            flat = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+            area = np.linalg.norm(flat, axis=1)
+            flat /= np.maximum(area, 1e-12)[:, None]
+            # Even samples over the skin, each with the normal of its face.
+            n = np.clip(np.ceil(area / 2 / .0005), 1, 300).astype(int)
+            owner = np.repeat(np.arange(len(p)), n)
+            r = np.random.default_rng(2).random((len(owner), 2))
+            r[r.sum(1) > 1] = 1 - r[r.sum(1) > 1]
+            cloud = p[owner, 0] + (p[owner, 1] - p[owner, 0]) * r[:, :1] + (p[owner, 2] - p[owner, 0]) * r[:, 1:]
+            corner, own = p.reshape(-1, 3), d["NORMAL"][skin].reshape(-1, 3)
+            # Leave alone what faces away from its own corner normal.
+            face = np.repeat(flat, 3, 0)
+            own = np.where(((own * face).sum(1) < .3)[:, None], face, own)
+            tree = cKDTree(cloud)
+            soft = own / np.maximum(np.linalg.norm(own, axis=1, keepdims=True), 1e-9)
+            limit = np.cos(np.radians(angle))
+            near, who = tree.query(corner, k=48, distance_upper_bound=reach, workers=-1)
+            ok = np.isfinite(near)
+            who = np.where(ok, who, 0)
+            around = flat[owner[who]]
+            for _ in range(2):
+                like = np.einsum("nkc,nc->nk", around, soft)
+                weight = ok * np.exp(-(np.where(ok, near, 1) / reach) ** 2 * 2) * np.clip((like - limit) / (1 - limit), 0, 1) ** .5
+                total = (around * weight[..., None]).sum(1) + soft * .15
+                soft = total / np.maximum(np.linalg.norm(total, axis=1, keepdims=True), 1e-9)
+            d["NORMAL"][skin] = soft.reshape(-1, 3, 3)
+            changed[node["mesh"], j] = d
+    pack(name, doc, blob, changed)
+    print(name, "polished")
+
+
 def uncover_lamps(name, x, y, z, kind=None):
     """Bonnet skin that thinning had pulled across a lamp: taken away, or (kind) made part of the lens."""
     doc, blob = load(name)
@@ -399,7 +448,10 @@ if __name__ == "__main__":
     # These start from the models as thinned; run once.
     for name in ("accent", "altima", "azera", "camry", "commuter", "prius", "sonata"):
         new_arches(name)
+        new_arches(name, .30 if name == "camry" else .13, axle="rear")
     new_arches("voyager", .13, (1, 2, 3, 5, 6, 7, 8))
     uncover_lamps("accent", (.445, .64), (.603, .727), -1.7)
     uncover_lamps("cruiser", (0., .775), (.875, 1.085), -1.95)
     uncover_lamps("voyager", (.60, .885), (.625, .755), -1.85, 5)
+    for name in PRIVATE:
+        polish(name)

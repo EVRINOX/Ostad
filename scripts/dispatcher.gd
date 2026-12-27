@@ -28,6 +28,8 @@ class Rider:
 
 var router := CityRouter.new()
 var areas: Array[Dictionary] = []
+# Names for the map alone; no rider starts or ends there. See tools/build_places.py.
+var places: Array[Dictionary] = []
 var stations: Array[Dictionary] = []
 var riders: Array[Rider] = []
 # The agreed trip, or null.
@@ -44,6 +46,13 @@ func open(directory: String, jobs: Dictionary) -> bool:
 	for raw: Dictionary in jobs["areas"]:
 		var spot := Vector2(float(raw["p"][0]),float(raw["p"][1]))
 		areas.append({"name":String(raw["name"]),"bn":String(raw["bn"]),"at":spot,"node":router.nearest_stand(spot)})
+	places.clear()
+	var named := directory.path_join("places.json")
+	if FileAccess.file_exists(named):
+		var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(named))
+		if listed is Dictionary:
+			for raw: Dictionary in listed.get("places",[]):
+				places.append({"name":String(raw["name"]),"at":Vector2(float(raw["p"][0]),float(raw["p"][1])),"rank":int(raw["rank"])})
 	stations.clear()
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("stations.json")))
 	if parsed is Dictionary:

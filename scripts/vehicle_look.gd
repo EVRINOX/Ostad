@@ -5,6 +5,11 @@ extends RefCounted
 const BODY := preload("res://assets/vehicle.gdshader")
 const GLASS := preload("res://assets/vehicle_glass.gdshader")
 const PLATES := preload("res://assets/traffic/plates.png")
+const STREET_DAY := preload("res://assets/traffic/street_day.png")
+const STREET_NIGHT := preload("res://assets/traffic/street_night.png")
+const CLOUDS := preload("res://assets/traffic/clouds.png")
+# Curtains behind the side windows: colour, and in alpha how much of each window they cover.
+const DRAPES := {"local_brtc":Color(0.80,0.36,0.44,0.66),"shohagh":Color(0.05,0.52,0.50,0.62),"scania":Color(0.36,0.30,0.22,0.30),"highway_ena":Color(0.24,0.25,0.30,0.34),"selega":Color(0.42,0.34,0.20,0.36)}
 # What lies behind the glass, measured on each model: half width, height of the heads, seat pitch and first row
 # in metres; rows, roof and floor. See inside() in the shader.
 const CABINS := {
@@ -42,15 +47,19 @@ const LENSES := {
 	"dhaka_bus":[0.63, 1.08, 0.76, 0.98, 0.88, 1.09, 0.92, 1.34],
 	"highway_bus":[0.63, 1.08, 0.76, 0.98, 0.88, 1.09, 0.92, 1.34],
 }
+const FRAMES := {"local_":"local_bus","city_":"dhaka_bus","highway_":"highway_bus","shohagh":"scania"}
 static var _simple: bool = false
 static var _bodies: Dictionary = {}
-static var _glass: ShaderMaterial
+static var _glass: Dictionary = {}
 
 static func body(art: String = "", original: Texture2D = null) -> ShaderMaterial:
 	if not _bodies.has(art):
 		var material := ShaderMaterial.new()
 		material.shader = BODY
 		material.set_shader_parameter("plates",PLATES)
+		material.set_shader_parameter("street_day",STREET_DAY)
+		material.set_shader_parameter("street_night",STREET_NIGHT)
+		material.set_shader_parameter("clouds",CLOUDS)
 		material.set_shader_parameter("simple",_simple)
 		if original != null:
 			material.set_shader_parameter("art",original)
@@ -59,11 +68,16 @@ static func body(art: String = "", original: Texture2D = null) -> ShaderMaterial
 		_bodies[art] = material
 	return _bodies[art]
 
-static func glass() -> ShaderMaterial:
-	if _glass == null:
-		_glass = ShaderMaterial.new()
-		_glass.shader = GLASS
-	return _glass
+static func glass(tint: float = 0.55) -> ShaderMaterial:
+	if not _glass.has(tint):
+		var pane := ShaderMaterial.new()
+		pane.shader = GLASS
+		pane.set_shader_parameter("tint",tint)
+		pane.set_shader_parameter("street_day",STREET_DAY)
+		pane.set_shader_parameter("street_night",STREET_NIGHT)
+		pane.set_shader_parameter("clouds",CLOUDS)
+		_glass[tint] = pane
+	return _glass[tint]
 
 static func wear(model: Node, art: String = "") -> Array[MeshInstance3D]:
 	# Returns the parts that carry paint and lamps.
@@ -88,6 +102,13 @@ static func paint(parts: Array[MeshInstance3D], tone: Color, plate: int) -> void
 		part.set_instance_shader_parameter("paint",tone)
 		part.set_instance_shader_parameter("plate",float(plate%16))
 
+static func frame(model_key: String) -> String:
+	# The body under a livery.
+	for prefix: String in FRAMES:
+		if model_key.begins_with(prefix):
+			return FRAMES[prefix]
+	return model_key
+
 static func seat(parts: Array[MeshInstance3D], model: String, number: int) -> void:
 	# The cabin of this model, with its own set of passengers.
 	var room: Array = CABINS.get(model,[])
@@ -103,6 +124,15 @@ static func set_simple(on: bool) -> void:
 	_simple = on
 	for material: ShaderMaterial in _bodies.values():
 		material.set_shader_parameter("simple",on)
+
+static func hang(parts: Array[MeshInstance3D], model_key: String) -> void:
+	for part in parts:
+		part.set_instance_shader_parameter("drape",DRAPES.get(model_key,Color(0,0,0,0)))
+
+static func roll(parts: Array[MeshInstance3D], metres: float) -> void:
+	# The mirrored street repeats after 192 m.
+	for part in parts:
+		part.set_instance_shader_parameter("travel",fposmod(metres,192.0))
 
 static func signal_to(parts: Array[MeshInstance3D], state: Vector4) -> void:
 	for part in parts:

@@ -4,7 +4,8 @@ extends Control
 signal station_selected(station: Dictionary)
 signal closed
 
-var areas: Array[Dictionary] = []
+# Every name on the map, the important ones first.
+var labels: Array[Dictionary] = []
 var stations: Array[Dictionary] = []
 var zoom := 1.0
 var _pan := Vector2.ZERO
@@ -27,6 +28,19 @@ func _ready() -> void:
 	visibility_changed.connect(func():
 		_pan = Vector2.ZERO
 		_drag = false)
+
+func name_map(areas: Array[Dictionary], places: Array[Dictionary]) -> void:
+	# A place given for the map replaces the rough centre of the area of that name.
+	labels.clear()
+	var known := {}
+	for place in places:
+		known[place.name] = true
+		labels.append(place)
+	for area in areas:
+		if not known.has(area.name):
+			labels.append({"name":area.name,"at":area.at,"rank":1})
+	labels.sort_custom(func(a: Dictionary, b: Dictionary): return int(a.rank) < int(b.rank))
+	queue_redraw()
 
 func _command(label: String) -> void:
 	if label == "Close":
@@ -105,34 +119,40 @@ func _draw() -> void:
 	var factor := _scale()
 	var rect := Rect2(_pan+(size-extent.size*factor)*0.5,extent.size*factor)
 	draw_texture_rect(map,rect,false)
+	for station in stations:
+		var pin := _pin(station.center)
+		draw_circle(pin,5.0,Color("#0d4134"))
+		draw_circle(pin,3.4,Color("#63ebb0"))
+	if route.size()>1:
+		var line := PackedVector2Array()
+		for p in route:
+			line.append(rect.position+(p-extent.position)*factor)
+		draw_polyline(line,Color("#b9eb82"),3.0,true)
 	var nearest := ""
 	var distance := INF
 	var used: Array[Rect2] = [Rect2(0,0,268,98),Rect2(0,size.y-40,size.x,40)]
-	for area in areas:
+	for area in labels:
 		var d := driver.distance_to(area.at)
 		if d < distance:
 			nearest = area.name
 			distance = d
 		var pos := _pin(area.at)
 		var width := ThemeDB.fallback_font.get_string_size(area.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
-		var box := Rect2(pos-Vector2(4,16),Vector2(width+8,21))
-		if not Rect2(Vector2.ZERO,size).encloses(box) or used.any(func(r: Rect2): return r.intersects(box)):
-			continue
-		used.append(box)
-		draw_rect(box,Color(0.04,0.09,0.1,0.82))
-		draw_string(ThemeDB.fallback_font,pos,area.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
-	for station in stations:
-		var pin := _pin(station.center)
-		draw_circle(pin,5.0,Color("#0d4134"))
-		draw_circle(pin,3.4,Color("#63ebb0"))
+		# Beside its dot, to the right or, where that is taken, to the left.
+		for corner: Vector2 in [Vector2(6,-10),Vector2(-width-14,-10),Vector2(6,-20),Vector2(6,0),Vector2(-width-14,-20),Vector2(-width-14,0)]:
+			var box := Rect2(pos+corner,Vector2(width+8,20))
+			if not Rect2(Vector2.ZERO,size).encloses(box) or used.any(func(r: Rect2): return r.intersects(box)):
+				continue
+			used.append(box)
+			used.append(Rect2(pos-Vector2(3,3),Vector2(6,6)))
+			draw_circle(pos,3.5,Color("#101a1d"))
+			draw_circle(pos,2.2,Color("#f3e9c8"))
+			draw_rect(box,Color(0.04,0.09,0.1,0.82))
+			draw_string(ThemeDB.fallback_font,box.position+Vector2(4,15),area.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+			break
 	if not nearest.is_empty():
 		draw_rect(Rect2(0,size.y-38,size.x,38),Color("#101a1d"))
 		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-13),"You · %s (%d m)     Green · tap to route to charger (Tk 2/%%)     Gold · target" % [nearest,roundi(distance)],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
-	if route.size()>1:
-		var line := PackedVector2Array()
-		for p in route:
-			line.append(rect.position+(p-extent.position)*factor)
-		draw_polyline(line,Color("#b9eb82"),3.0,true)
 	if active:
 		draw_circle(rect.position+(target-extent.position)*factor,6.0,Color("#f9d064"))
 	draw_circle(rect.position+(driver-extent.position)*factor,8.0,Color("#f7f7f4"))

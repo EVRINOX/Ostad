@@ -400,6 +400,7 @@ func _show_lamps() -> void:
 	for i in 4:
 		_flashers[i].visible = flash and (indicator > 0) == (_flashers[i].position.x > 0.0)
 	VehicleLook.signal_to(_lit,Vector4(float(lights_on),float(_braking and power_available),float(flash and indicator < 0),float(flash and indicator > 0)))
+	VehicleLook.roll(_lit,_rolled)
 	_headlamp.light_energy = lerpf(1.2,13.0,_dark)
 	for i in 4:
 		var lens := _lenses[i]

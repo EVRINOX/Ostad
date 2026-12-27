@@ -352,7 +352,7 @@ https://sketchfab.com/3d-models/scania-touring-2026-24153002d63147b08241d5fa0812
 SKETCHFAB Standard (https://sketchfab.com/licenses)
 assets/traffic/scania.glb, assets/traffic/dhaka_bus.glb, assets/traffic/buses/scania.jpg, city_victor.jpg, city_raida.jpg,
 city_boishakhi.jpg, city_agradut.jpg, city_prochesta.jpg, city_azmeri.jpg, city_ochim.jpg, city_asmani.jpg, city_turag.jpg,
-city_projapoti.jpg; assets/traffic/highway_bus.glb, assets/traffic/buses/highway_ena.jpg
+city_projapoti.jpg; assets/traffic/highway_bus.glb, assets/traffic/buses/highway_ena.jpg; assets/traffic/buses/shohagh.jpg
 Remade by tools/build_scania.py: a light closed shell measured on the original. dhaka_bus.glb is a shortened copy with one
 rear axle, lower floor, a rounder nose, ventilators and mirrors of our own; highway_bus.glb likewise, longer and higher.
 Their liveries are this project's own drawing after photographs from the
@@ -384,4 +384,4 @@ offered by subscription or earns from advertising.
 Changes (tools/build_local_bus.py): scaled to 10 m, ends and roof rounded, air conditioner and hidden tyres removed, wheels separated, faces laid out on a new
 sheet, panes, lamps and plates marked. The author's livery is not used; the wheel picture is. The three liveries are
 this project's own drawing after photographs from the owner. Operator names are real; no affiliation is implied.
-Lettering drawn with Atma and Baloo Da 2 (SIL Open Font License 1.1, https://fonts.google.com), kept in tools/fonts.
+Lettering drawn with Atma, Baloo Da 2, Fira Sans, Montserrat and Lora (SIL Open Font License 1.1, https://fonts.google.com), kept in tools/fonts.

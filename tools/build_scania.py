@@ -342,6 +342,13 @@ def build(bus, seen):
         d = local.warp(d, bus.long, bus.top, *SHAPE[bus.name])
         dark = np.stack([d[..., 2], d[..., 1], d[..., 0] + bus.front], -1)
     add(dark, (0, 0), (.10, .10, .105), fleet.BLACK)
+    if bus is COACH:
+        # The same horn mirrors, hung from the corners of the roof.
+        for side in (-1, 1):
+            body, glass = arm(side, bus)
+            x, y = plan["spots"]["swatch"]
+            add(body, (x + 30, y + 30), (1, 1, 1), PAINTED)
+            add(glass, (0, 0), (.62, .66, .70), fleet.METAL)
     if bus is not COACH:
         top = faces["roof"].reshape(-1, 3)
         ridge = top[np.abs(top[:, 0]) < .1]
@@ -411,7 +418,25 @@ def coach_sheet(seen, plan):
     pane = a.max(2) < 14
     a = np.maximum(a, 30)
     a[pane] = 0
+    x, y = plan["spots"]["swatch"]
+    a[y:y + 60, x:x + 60] = 236
     Image.fromarray(a).save(ROOT / "assets/traffic/buses/scania.jpg", quality=92, subsampling=0)
+    return a
+
+
+def shohagh_sheet(coach, name="shohagh"):
+    """The coach in the dress of the photographs: white, great outlined name, a maned head at the tail, gilt headboard."""
+    s = local.Sheet.__new__(local.Sheet)
+    from PIL import ImageDraw
+    s.im = Image.fromarray(coach).resize((2048 * local.SS, 2048 * local.SS), Image.LANCZOS)
+    s.d, s.facing = ImageDraw.Draw(s.im), True
+    import paint_dhaka_bus as brush
+    brush.shohagh(s)
+    a = np.asarray(s.im.resize((2048, 2048), Image.LANCZOS)).copy()
+    pane = a.max(2) < 14
+    a = np.maximum(a, 30)
+    a[pane] = 0
+    Image.fromarray(a).save(ROOT / f"assets/traffic/buses/{name}.jpg", quality=93, subsampling=0)
 
 
 def lens(s, name):
@@ -439,7 +464,7 @@ def lens(s, name):
 def main(path):
     seen = views(*original(path))
     plan = build(COACH, seen)
-    coach_sheet(seen, plan)
+    shohagh_sheet(coach_sheet(seen, plan))
     plan = build(CITY, seen)
     import paint_dhaka_bus
     paint_dhaka_bus.paint(CITY, plan, bake(CITY, seen, plan, "light"), paint_dhaka_bus.CITY)

@@ -185,8 +185,8 @@ def raida(r):
             turn = c + 1.6
             q = q @ np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
             s.shape(panel, [(m[0] + a, m[1] + b) for a, b in q], yellow if k % 2 else red)
-        s.text(panel, 4.85, 1.56, "রাইদা", HEAVY, .46, red, 1.4)
-        s.text(panel, 6.05, 1.68, "এন্টারপ্রাইজ", HAND, .20, red, 1)
+        s.text(panel, 4.85 if panel == "left" else 6.0, 1.56, "রাইদা", HEAVY, .46, red, 1.4)
+        s.text(panel, 6.05 if panel == "left" else 4.85, 1.68, "এন্টারপ্রাইজ", HAND, .20, red, 1)
     trims(s, (150, 160, 150))
     windows(s, r, (38, 38, 40), (120, 122, 122))
     door(s, r, (14, 100, 60), (18, 112, 66))
@@ -703,6 +703,68 @@ def ena(r):
         arc(s, "rear", [(.62, 1.86), (-1.05 - off, 1.52 + off * .3), (.86, 1.02)], wide, ink)
     s.text("rear", 0, HEAD - .30, "Ena", local.MARKS, .40, orange, 2.2)
     return s, (44, 45, 48), (58, 60, 62), .28, 0
+
+
+ROUND, ELITE = "/usr/share/fonts/truetype/google-fonts/ofl/firasans/FiraSans-Black.ttf", "/usr/share/fonts/truetype/google-fonts/ofl/montserrat/Montserrat[wght].ttf"
+
+
+def scroll(s, a, y, q, side, up, ink):
+    """One curl of a gilt frame."""
+    t = np.linspace(0, 2.6 * np.pi, 50)
+    w = q * (1 - t / t[-1] * .86)
+    s.line("front", list(zip(a + side * (q * .9 + w * np.cos(t + np.pi) * 1.0), y + up * w * np.sin(t) * .85)), ink, 3.2)
+
+
+def shohagh(s):
+    ink, silver, gold = (34, 35, 38), (142, 147, 152), (206, 172, 86)
+    long = local.LONG
+    for panel in ("left", "right"):
+        way = 1 if panel == "left" else -1
+        # The great name: grey letters, a white margin and a black outline.
+        t = 6.35
+        for bold, tone, off in ((9, ink, .0), (5.2, (238, 239, 239), .0), (0, silver, .0)):
+            s.text(panel, t + off, 1.74, "Shohagh", ROUND, .80, tone, bold)
+        # A maned head of our own drawing, in flowing strokes, looking forwards.
+        c, y = 12.45, 1.24
+        curl = lambda *p, wide=.07: arc(s, panel, [(c + u, y + v) for u, v in p], wide, ink)
+        for u0, v0, u1, v1, u2, v2, w in ((-.30, .62, .10, .86, .52, .66, .10), (-.10, .50, .42, .66, .74, .28, .12), (.06, .30, .60, .36, .80, -.08, .12), (.10, .10, .58, .02, .74, -.42, .12),
+                                          (.04, -.10, .46, -.24, .52, -.70, .11), (-.08, -.28, .24, -.46, .22, -.86, .10), (-.22, -.40, .02, -.62, -.06, -.92, .08)):
+            curl((u0, v0), (u1, v1), (u2, v2), wide=w)
+        # Brow, muzzle and jaw.
+        curl((-.32, .60), (-.70, .56), (-.86, .22), wide=.07)
+        curl((-.86, .24), (-.98, .10), (-.84, .02), wide=.08)
+        curl((-.84, .02), (-.62, .06), (-.46, -.04), wide=.05)
+        curl((-.80, -.08), (-.66, -.24), (-.40, -.20), wide=.07)
+        curl((-.62, .34), (-.46, .42), (-.30, .28), wide=.08)
+        s.shape(panel, [(c + u, y + v) for u, v in ((-.54, .27), (-.42, .32), (-.33, .25), (-.44, .23))], ink)
+        curl((-.40, -.20), (-.26, -.44), (-.34, -.74), wide=.07)
+        # Small boards along the top of the glass.
+        for k in range(5):
+            a = 3.0 + k * 2.1
+            if k % 2:
+                s.text(panel, a, 3.02, "Hot & Cool", ROUND, .12, (232, 234, 234))
+            else:
+                s.box(panel, a - .42, a + .42, 2.90, 3.12, (32, 31, 30), 4, gold, 2)
+                s.text(panel, a - .12 * way, 3.01, "Shohagh", ROUND, .105, (240, 240, 238))
+                s.text(panel, a + .25 * way, 3.01, "ELITE", LATIN, .065, (240, 240, 238))
+    # Headboard over the windscreen.
+    s.box("front", -.94, .94, 2.54, 2.92, (31, 30, 32), 5)
+    s.box("front", -.90, .90, 2.575, 2.885, None, 3, gold, 3)
+    s.box("front", -.875, .875, 2.595, 2.865, None, 3, (128, 104, 50), 1.5)
+    for up, y in ((1, 2.905), (-1, 2.555)):
+        s.box("front", -.24, .24, y - .02, y + .02, (31, 30, 32))
+        for side in (-1, 1):
+            scroll(s, 0, y, .075, side, up, gold)
+            scroll(s, side * .13, y, .045, side, -up, gold)
+        oval(s, "front", 0, y, .04, .05, gold)
+    s.text("front", -.33, 2.73, "Shohagh", ROUND, .235, (244, 244, 242), .6)
+    for k, c in enumerate("ELITE"):
+        s.text("front", .25 + k * .135, 2.73, c, "/usr/share/fonts/truetype/google-fonts/Lora-Variable.ttf", .20, (236, 236, 230))
+    s.text("rear", 0, 1.62, "Shohagh", ROUND, .34, ink, 5)
+    s.text("rear", 0, 1.62, "Shohagh", ROUND, .34, silver, 0)
+    s.box("rear", -.62, .62, 2.62, 2.82, (31, 30, 32), 4, gold, 2.5)
+    s.text("rear", -.18, 2.72, "Shohagh", ROUND, .15, (244, 244, 242))
+    s.text("rear", .36, 2.72, "ELITE", LATIN, .10, (236, 236, 230))
 
 
 HIGHWAY = {"highway_ena": ena}

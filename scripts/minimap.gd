@@ -4,6 +4,7 @@ extends Control
 const MAP_SCALE: float = 0.55
 const INSET: float = 8.0
 var stations: Array[Dictionary] = []
+var places: Array[Dictionary] = []
 var _path := PackedVector2Array()
 var others := PackedVector2Array()
 var _near: Array[Dictionary] = []
@@ -80,6 +81,14 @@ func _draw() -> void:
 		if bounds.grow(-9).has_point(pin):
 			draw_circle(pin,8.0,Color("#128559"))
 			draw_string(ThemeDB.fallback_font,pin+Vector2(-4,5),"C",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
+	for place in places:
+		var pin := _map_point(place.at)
+		if not bounds.grow(-6).has_point(pin):
+			continue
+		var wide := ThemeDB.fallback_font.get_string_size(place.name,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+		var from := Vector2(clampf(pin.x-wide*0.5,bounds.position.x+4,maxf(bounds.end.x-wide-4,bounds.position.x+4)),clampf(pin.y-7,bounds.position.y+14,bounds.end.y-4))
+		draw_string_outline(ThemeDB.fallback_font,from,place.name,HORIZONTAL_ALIGNMENT_LEFT,-1,12,4,Color("#182c29"))
+		draw_string(ThemeDB.fallback_font,from,place.name,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#f3e9c8"))
 	if _has_target:
 		for i in _path.size()-1:
 			var a := _map_point(_path[i])

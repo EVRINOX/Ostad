@@ -536,7 +536,7 @@ def brtc(r):
         s.box(panel, 1.42 if panel == "left" else .1, LONG, .84, .98, green)
     common(s, pink, r)
     for panel in ("left", "right"):
-        flank(s, panel, r, curtain=(216, 116, 128), band=(32, 33, 36), metal=(52, 54, 57))
+        flank(s, panel, r, band=(32, 33, 36), metal=(52, 54, 57))
     doors(s, (196, 38, 134), r, leaf=(206, 42, 142))
     s.box("left", 5.27, 6.45, .30, 2.50, None, 4, (138, 22, 92), 2.5)
     for panel, t in (("left", 4.35), ("right", 6.35)):
@@ -552,7 +552,7 @@ def brtc(r):
     s.d.ellipse((x - 26 * SS, v - 13 * SS, x + 26 * SS, v + 13 * SS), (222, 224, 228), (150, 152, 158), 2 * SS)
     grille(s, "front", -.50, .50, .62, .70, (96, 14, 64), 2)
     lamps(s, (92, 16, 64))
-    rear(s, r, pink, pink, curtain=(216, 116, 128))
+    rear(s, r, pink, pink)
     s.box("rear", -1.3, 1.3, 1.86, 1.93, green)
     s.text("rear", 0, 1.62, "BRTC", LATIN, .22, (246, 246, 246), 1)
     return s, (192, 42, 130), (196, 44, 134), .38, 0
