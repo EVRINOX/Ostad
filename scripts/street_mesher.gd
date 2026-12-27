@@ -9,7 +9,7 @@ const FOOTPATH: float = 1.5
 const FOOTPATH_RISE: float = 0.15
 const ISLAND_RISE: float = 0.26
 const ISLAND_WALL: float = 1.0
-const PAINT: float = 0.018
+const PAINT: float = 0.006
 
 var net: RoadNetwork
 var terrain: TerrainGrid
@@ -213,7 +213,7 @@ func _steps(road: RoadNetwork.Road, from: float, to: float) -> PackedFloat32Arra
 	return result
 
 func _lift(road: RoadNetwork.Road, along: float) -> float:
-	return DECK+lerpf(road.lift.x,road.lift.y,clampf(along/road.length,0.0,1.0))
+	return DECK+road.surface_bias+lerpf(road.lift.x,road.lift.y,clampf(along/road.length,0.0,1.0))
 
 func _strip(target: QuadMesh3D, road: RoadNetwork.Road, from: float, to: float, inner: float, outer: float, rise: float, uv_scale: float, tint := Color.WHITE, outer_tint: Variant = null, outer_rise: float = INF, underside: bool = false) -> void:
 	# Horizontal ribbon between two lateral offsets, UVs in world space so neighbours match.
@@ -292,21 +292,37 @@ func _deck(road: RoadNetwork.Road) -> void:
 				var solid := maxf(y0,y1) < 3.4 and not net.road_below((p+q)*0.5,(y0+y1)*0.5-DECK,0.5)
 				var low0 := -0.2 if solid else y0-DECK_DEPTH
 				var low1 := -0.2 if solid else y1-DECK_DEPTH
-				var edge0 := road.at(u,(road.half-0.30)*side)
-				var edge1 := road.at(v,(road.half-0.30)*side)
-				var cap0 := road.at(u,(road.half-0.12)*side)
-				var cap1 := road.at(v,(road.half-0.12)*side)
-				var uv0 := Vector2((road.phase+u)/3.0,0)
-				var uv1 := Vector2((road.phase+v)/3.0,0)
-				var uv2 := uv0+Vector2(0,1)
-				var uv3 := uv1+Vector2(0,1)
-				var normal := Vector3(out.x,0,out.y)
-				deck.quad(_point(p,low0),_point(q,low1),_point(p,y0),_point(q,y1),normal,uv2,uv3,uv0,uv1,Color("#8a908d"))
-				deck.quad(_point(p,y0),_point(q,y1),_point(p,y0+PARAPET_HEIGHT),_point(q,y1+PARAPET_HEIGHT),normal,uv2,uv3,uv0,uv1,Color("#b3b5ae"))
-				deck.quad(_point(p,y0+PARAPET_HEIGHT),_point(q,y1+PARAPET_HEIGHT),_point(cap0,y0+PARAPET_HEIGHT),_point(cap1,y1+PARAPET_HEIGHT),Vector3.UP,uv0,uv1,uv2,uv3,Color("#c9cbc2"))
-				# Sloped inner face has a visible toe, so it reads as a concrete barrier
-				# rather than a vertical card; collision follows the actual toe and height.
-				deck.quad(_point(edge0,y0),_point(edge1,y1),_point(cap0,y0+PARAPET_HEIGHT),_point(cap1,y1+PARAPET_HEIGHT),(-normal+Vector3.UP*0.17).normalized(),uv2,uv3,uv0,uv1,Color("#b6b9b2"))
+				var edge0 := road.at(u,(road.half-0.33)*side)
+				var edge1 := road.at(v,(road.half-0.33)*side)
+				# Profile: tapered slab soffit, drip ledge, chamfered barrier cap,
+				# Jersey heel and toe. All offsets share the same mitered station.
+				var profile := [
+					Vector2(0.24,-DECK_DEPTH),Vector2(0.03,-0.49),
+					Vector2(0.0,-0.46),Vector2(0.0,-0.06),
+					Vector2(0.035,0.02),Vector2(0.045,0.80),
+					Vector2(0.085,PARAPET_HEIGHT),Vector2(0.20,PARAPET_HEIGHT),
+					Vector2(0.245,0.80),Vector2(0.27,0.27),Vector2(0.33,0.06),Vector2(0.33,0.0),
+				]
+				var shades := [Color("858982"),Color("717a77"),Color("a5a8a1"),Color("838983"),Color("b9bbb1"),Color("c4c4b7"),Color("d2d2c8"),Color("c0c2b8"),Color("b0b3a9"),Color("a7aaa0"),Color("979b94")]
+				for band in profile.size()-1:
+					var r: Vector2 = profile[band]
+					var t: Vector2 = profile[band+1]
+					var a0 := road.at(u,(road.half-r.x)*side)
+					var a1 := road.at(v,(road.half-r.x)*side)
+					var b0 := road.at(u,(road.half-t.x)*side)
+					var b1 := road.at(v,(road.half-t.x)*side)
+					var n := Vector3(out.x*(t.y-r.y),t.x-r.x,out.y*(t.y-r.y)).normalized()
+					var a := _point(a0,y0+r.y)
+					var b := _point(a1,y1+r.y)
+					var c := _point(b0,y0+t.y)
+					var d := _point(b1,y1+t.y)
+					var uv0 := Vector2((road.phase+u)/2.1,r.y/2.1)
+					var uv1 := Vector2((road.phase+v)/2.1,r.y/2.1)
+					deck.quad(a,b,c,d,n,uv0,uv1,Vector2(uv0.x,t.y/2.1),Vector2(uv1.x,t.y/2.1),shades[band])
+				if solid:
+					var toe0 := road.at(u,(road.half-0.24)*side)
+					var toe1 := road.at(v,(road.half-0.24)*side)
+					deck.quad(_point(toe0,low0),_point(toe1,low1),_point(toe0,y0-DECK_DEPTH),_point(toe1,y1-DECK_DEPTH),Vector3(out.x,0,out.y),Vector2(u/2.0,low0/2.0),Vector2(v/2.0,low1/2.0),Vector2(u/2.0,(y0-DECK_DEPTH)/2.0),Vector2(v/2.0,(y1-DECK_DEPTH)/2.0),Color("95978e"))
 				var a := _point(edge0,low0 if solid else y0-0.06)
 				var b := _point(edge1,low1 if solid else y1-0.06)
 				var c := _point(edge0,y0+PARAPET_HEIGHT)
@@ -314,7 +330,44 @@ func _deck(road: RoadNetwork.Road) -> void:
 				barrier.append_array([a,b,c,c,b,d])
 	# Always close the underside; the buried part of a ramp is naturally hidden by terrain.
 	# The former min-lift gate left an open slab on a segment that crossed the threshold.
-	_strip(deck,road,0.0,road.length,-road.half,road.half,-DECK_DEPTH,0.3,Color("#777d7c"),null,INF,true)
+	_strip(deck,road,0.0,road.length,-road.half+0.24,road.half-0.24,-DECK_DEPTH,0.3,Color("#a1a39d"),null,INF,true)
+
+	# Shallow construction seams along the girder bays, no loss of vehicle
+	# clearance or new collision shapes. Keep the slab closed.
+	if road.half > 2.4:
+		for lateral: float in [-road.half*0.45,road.half*0.45]:
+			_strip(deck,road,0.0,road.length,lateral-0.035,lateral+0.035,-DECK_DEPTH-0.006,0.30,Color("#686f6a"),null,INF,true)
+	# Physical rubber expansion seals, and a sparse line of elevated lamp poles.
+	# No new materials, shadow-casting lights or extra draw calls.
+	var joint := ceilf((road.phase+0.1)/24.0)*24.0-road.phase
+	while joint < road.length-0.10:
+		if _lift(road,joint)>2.5:
+			_strip(deck,road,joint-0.025,joint+0.025,-road.half+0.34,road.half-0.34,0.007,0.5,Color("565b58"))
+		joint += 24.0
+	var station := ceilf((road.phase+0.1)/36.0)*36.0-road.phase
+	while station < road.length-0.10:
+		if _lift(road,station)>2.5:
+			var side := 1.0 if int((road.phase+station)/36.0)%2 == 0 else -1.0
+			var at := road.at(station,(road.half-0.08)*side)
+			var bottom := _point(at,_lift(road,station)+PARAPET_HEIGHT)
+			var top := bottom+Vector3.UP*5.9
+			var across := road.dir.orthogonal()*-side
+			var arm := Vector3(across.x,0.0,across.y)
+			_bridge_beam(bottom,top,0.072,0.042)
+			_bridge_beam(top,top+arm*0.50+Vector3.UP*0.32,0.042,0.035)
+			_bridge_beam(top+arm*0.50+Vector3.UP*0.32,top+arm*1.44+Vector3.UP*0.43,0.035,0.032)
+			_bridge_beam(top+arm*1.30+Vector3.UP*0.42,top+arm*1.82+Vector3.UP*0.42,0.10,0.075)
+		station += 36.0
+
+func _bridge_beam(a: Vector3, b: Vector3, r0: float, r1: float) -> void:
+	var axis := (b-a).normalized()
+	var tangent := axis.cross(Vector3.RIGHT if absf(axis.x)<0.85 else Vector3.FORWARD).normalized()
+	var bitangent := axis.cross(tangent)
+	for i in 6:
+		var d0 := tangent*cos(TAU*i/6.0)+bitangent*sin(TAU*i/6.0)
+		var d1 := tangent*cos(TAU*(i+1)/6.0)+bitangent*sin(TAU*(i+1)/6.0)
+		deck.quad(a+d0*r0,a+d1*r0,b+d0*r1,b+d1*r1,(d0+d1).normalized(),Vector2.ZERO,Vector2(0.1,0),Vector2(0,a.distance_to(b)/2.0),Vector2(0.1,a.distance_to(b)/2.0),Color("717d7d"))
+
 
 func pier(road: RoadNetwork.Road, foot: Vector2, under: Vector2, level: float) -> void:
 	var side := road.dir.orthogonal()
@@ -323,26 +376,52 @@ func pier(road: RoadNetwork.Road, foot: Vector2, under: Vector2, level: float) -
 	if top-ground < 1.3:
 		return
 	var reach := foot.distance_to(under)
-	# Independent column and broad crosshead, with actual horizontal caps.
-	for box: Array in [[foot,Vector2(0.65,0.65),ground-0.3,top-0.9],[(foot+under)*0.5,Vector2(0.75,maxf(road.half*0.75,reach*0.5+0.74)),top-0.9,top]]:
-		var center: Vector2 = box[0]
-		var half: Vector2 = box[1]
-		var corners: Array[Vector2] = [center-road.dir*half.x-side*half.y,center+road.dir*half.x-side*half.y,center+road.dir*half.x+side*half.y,center-road.dir*half.x+side*half.y]
-		for level_y: float in [float(box[2]),float(box[3])]:
-			var cap: Array[Vector3] = []
-			for corner in corners:
-				cap.append(Vector3(corner.x-origin.x,level_y,corner.y-origin.y))
-			deck.quad(cap[0],cap[1],cap[3],cap[2],Vector3.UP if level_y == float(box[3]) else Vector3.DOWN,Vector2.ZERO,Vector2(1,0),Vector2(0,1),Vector2.ONE,Color("#969b98"))
-		for i in 4:
-			var p := corners[i]
-			var q := corners[(i+1)%4]
-			var n := ((p+q)*0.5-center).normalized()
-			var a := Vector3(p.x-origin.x,box[2],p.y-origin.y)
-			var b := Vector3(q.x-origin.x,box[2],q.y-origin.y)
-			var up := Vector3.UP*(float(box[3])-float(box[2]))
-			deck.quad(a,b,a+up,b+up,Vector3(n.x,0,n.y),Vector2(0,up.y/3.0),Vector2(p.distance_to(q)/3.0,up.y/3.0),Vector2.ZERO,Vector2(p.distance_to(q)/3.0,0),Color("#a09e97"))
-			if half.x < 0.7:
-				barrier.append_array([a,b,a+up,a+up,b,b+up])
+	# Octagonal/chamfered column and tapered T-cap, batched into the deck mesh.
+	# The taper gives real depth without a high-sided cylinder or separate draws.
+	_pier_section(foot,road.dir,Vector2(0.66,0.66),Vector2(0.64,0.64),ground-0.25,top-1.20,true,true)
+	_pier_section(foot,road.dir,Vector2(0.64,0.64),Vector2(0.72,0.85),top-1.20,top-0.63,false,true)
+	var head_center := (foot+under)*0.5
+	var span := maxf(road.half*0.70,reach*0.5+0.74)
+	_pier_section(head_center,road.dir,Vector2(0.72,maxf(maxf(0.85,span*0.54),reach*0.5+0.30)),Vector2(0.78,span),top-0.63,top-0.20,false)
+	_pier_section(head_center,road.dir,Vector2(0.78,span),Vector2(0.78,span),top-0.20,top-0.065,false)
+	_pier_section(head_center,road.dir,Vector2(0.68,span*0.93),Vector2(0.68,span*0.93),top-0.065,top,false,false,Color("#65675f"))
+
+func _pier_section(center: Vector2, along: Vector2, low: Vector2, high: Vector2, bottom: float, top: float, collides: bool, rounded: bool = false, tint := Color("#a4a49b")) -> void:
+	var side := along.orthogonal()
+	var rings: Array[PackedVector3Array] = []
+	for spec: Array in [[low,bottom],[high,top]]:
+		var h: Vector2 = spec[0]
+		var bevel := minf(0.27,minf(h.x,h.y)*0.34)
+		var outline := [Vector2(-h.x+bevel,-h.y),Vector2(h.x-bevel,-h.y),Vector2(h.x,-h.y+bevel),Vector2(h.x,h.y-bevel),Vector2(h.x-bevel,h.y),Vector2(-h.x+bevel,h.y),Vector2(-h.x,h.y-bevel),Vector2(-h.x,-h.y+bevel)]
+		if rounded:
+			outline.clear()
+			for spoke in 16:
+				outline.append(Vector2.from_angle(TAU*spoke/16.0)*h)
+		var ring := PackedVector3Array()
+		for p: Vector2 in outline:
+			var q := center+along*p.x+side*p.y-origin
+			ring.append(Vector3(q.x,float(spec[1]),q.y))
+		rings.append(ring)
+	var sides := rings[0].size()
+	for i in sides:
+		var j := (i+1)%sides
+		var a := rings[0][i]
+		var b := rings[0][j]
+		var c := rings[1][i]
+		var d := rings[1][j]
+		var norm := (b-a).cross(c-a).normalized()
+		if norm.dot(Vector3((a.x+b.x)*0.5-center.x+origin.x,0,(a.z+b.z)*0.5-center.y+origin.y)) < 0:
+			norm = -norm
+		deck.quad(a,b,c,d,norm,Vector2(0,bottom*0.45),Vector2(a.distance_to(b)*0.45,bottom*0.45),Vector2(0,top*0.45),Vector2(a.distance_to(b)*0.45,top*0.45),tint)
+		if collides:
+			barrier.append_array([a,b,c,c,b,d])
+	# Cap triangles use a duplicate point in a quad, kept in one existing batch.
+	for row in 2:
+		var center3 := Vector3(center.x-origin.x,bottom if row == 0 else top,center.y-origin.y)
+		for i in sides:
+			var a := rings[row][i]
+			var b := rings[row][(i+1)%sides]
+			deck.quad(center3,a,b,b,Vector3.DOWN if row == 0 else Vector3.UP,Vector2.ZERO,Vector2(1,0),Vector2(0,1),Vector2(0,1),Color("969990"))
 
 func bump_positions(road: RoadNetwork.Road) -> PackedFloat32Array:
 	var result := PackedFloat32Array()
@@ -462,12 +541,15 @@ func _footpath(road: RoadNetwork.Road, span: Vector2, side: float) -> void:
 	var inner := road.half*side
 	var outer := (road.half+FOOTPATH)*side
 	var body := span
+	if terrain.smoothing <= 0:
+		# Single pair of end caps. The old zero-length call emitted two
+		# opposing, coincident faces at each end (black curb artifacts).
+		_cap(paving,road,span,inner,outer,-DECK-0.1,FOOTPATH_RISE)
 	for start: bool in [true,false]:
 		if _carries_on(road,span,start):
 			continue
 		if terrain.smoothing <= 0:
-			# The hill previews keep their mesh budget: plain closed ends.
-			_cap(paving,road,Vector2(span.x,span.x) if start else Vector2(span.y,span.y),inner,outer,0.0,FOOTPATH_RISE)
+			# Hill previews already have single closed ends.
 			continue
 		# Ends slope down to the side road instead of stopping as a step.
 		var fall := minf(1.2,(span.y-span.x)*0.3)
@@ -1095,7 +1177,8 @@ func _lines(road: RoadNetwork.Road) -> void:
 	if road.half < 2.9:
 		return
 	var spans := net.free_spans(road,0.0,1.0,true,true)
-	var lane := road.half*2.0/road.lanes
+	var lane := RoadNetwork.travel_lane_width(road.half*2.0,road.flow != 0,road.bridge,road.lanes)
+	var usable := lane*road.lanes*0.5
 	for full in spans:
 		var span := full
 		for start: bool in [true,false]:
@@ -1109,15 +1192,15 @@ func _lines(road: RoadNetwork.Road) -> void:
 				else:
 					span.y -= 6.2
 		for i in range(1,road.lanes):
-			var lateral := -road.half+lane*i
+			var lateral := -usable+lane*i
 			if road.flow == 0 and i*2 == road.lanes and road.lanes >= 4:
 				_paint(road,span.x,span.y,-0.14,0.12)
 				_paint(road,span.x,span.y,0.14,0.12)
 			else:
 				_dashes(road,span,lateral)
 	for side in [-1.0,1.0]:
-		for span in net.free_spans(road,(road.half-0.32)*side,0.2,false,true):
-			_paint(road,span.x,span.y,(road.half-0.32)*side,0.11)
+		for span in net.free_spans(road,(usable-0.06)*side,0.2,false,true):
+			_paint(road,span.x,span.y,(usable-0.06)*side,0.11)
 
 func _signalled(point: Vector2) -> bool:
 	for signal_point in signals:

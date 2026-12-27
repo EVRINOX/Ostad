@@ -14,6 +14,7 @@ class Road:
 	var dir: Vector2
 	var length: float
 	var half: float
+	var source_half: float
 	var kind: String
 	var way: String
 	var lanes: int
@@ -24,6 +25,7 @@ class Road:
 	var flow: int
 	var phase: float
 	var lift := Vector2.ZERO
+	var surface_bias: float = 0.0
 	# Lateral unit vectors at each end, mitred into the continuing road.
 	var side_a: Vector2
 	var side_b: Vector2
@@ -37,6 +39,41 @@ class Road:
 var _tiles: Dictionary = {}
 var _cells: Dictionary = {}
 var _nodes: Dictionary = {}
+
+# One metre is one world unit. The source width stays intact; only the importer
+# default of 3.1 m per lane on major roads can receive a bounded design correction.
+# Packed Dhaka data does not mark whether every width was surveyed. Restrict the
+# estimate to its exact nominal 3.1 m/lane pattern and never widen local streets,
+# bridges, or distinctly measured widths. Keep the centreline/OSM records unchanged.
+static func design_width(item: Dictionary) -> float:
+	var width := clampf(float(item.get("width",5.0)),2.0,30.0)
+	var count := int(item.get("lane_count",0))
+	if bool(item.get("bridge",false)) or String(item.get("class","")) not in ["trunk","primary","secondary"] or count < 2:
+		return width
+	if absf(width-float(count)*3.1) > 0.025:
+		return width
+	return minf(30.0,minf(width+1.6,float(count)*3.4+0.36))
+
+static func edge_margin(bridge: bool) -> float:
+	return 0.36 if bridge else 0.18
+
+static func direction_width(width: float, one_way: bool, bridge: bool) -> float:
+	return maxf(0.1,(width-2.0*edge_margin(bridge))*(1.0 if one_way else 0.5))
+
+static func total_lanes(width: float, one_way: bool, bridge: bool, requested: int = 0) -> int:
+	var directions := 1 if one_way else 2
+	var usable := direction_width(width,one_way,bridge)
+	var capacity := maxi(1,floori(usable/(3.05 if bridge else 2.75)))
+	var count := clampi(floori((usable+0.20)/3.1),1,capacity)
+	if requested > 0:
+		count = clampi(requested/directions,1,capacity)
+	return count*directions
+
+# Keep normal travel lanes near full-size road design width; excess road
+# corridor remains a shoulder instead of making a CNG look miniature.
+static func travel_lane_width(width: float, one_way: bool, bridge: bool, requested: int = 0) -> float:
+	var count := total_lanes(width,one_way,bridge,requested)/(1 if one_way else 2)
+	return minf(3.55,direction_width(width,one_way,bridge)/count)
 
 func clear() -> void:
 	_tiles.clear()
@@ -79,15 +116,20 @@ func add_tile(tile: Vector2i, items: Array, origin: Vector2) -> void:
 			continue
 		road.length = road.a.distance_to(road.b)
 		road.dir = (road.b-road.a)/road.length
-		road.half = clampf(float(item.get("width",5.0))*0.5,1.0,15.0)
+		road.source_half = clampf(float(item.get("width",5.0))*0.5,1.0,15.0)
+		road.half = clampf(float(item.get("render_width",road.source_half*2.0))*0.5,1.0,15.0)
 		road.kind = String(item.get("class","residential"))
 		road.way = String(item.get("way",""))
-		road.lanes = maxi(int(item.get("lane_count",0)),maxi(1,roundi(road.half*2.0/3.3)))
+
 		road.bridge = bool(item.get("bridge",false))
 		road.major = road.kind in MAJOR
 		road.arterial = road.major or road.kind in LINKS or road.kind == "motorway"
 		var oneway := String(item.get("oneway","unknown"))
-		road.flow = 1 if oneway in ["yes","1","true"] else (-1 if oneway == "-1" else 0)
+		road.flow = 1 if oneway in ["yes","1","true"] or (oneway == "unknown" and road.kind in ["motorway","motorway_link"]) else (-1 if oneway == "-1" else 0)
+		road.lanes = total_lanes(road.half*2.0,road.flow != 0,road.bridge,int(item.get("lane_count",0)))
+		# Distinct same-grade ribbons can cross without coplanar z-fighting.
+		# Keep each mapped way continuous, and keep the offset below one centimetre.
+		road.surface_bias = (0.004 if road.arterial else 0.0)+float(posmod(road.way.hash(),997))/997.0*0.003
 		var deck: Array = item.get("deck_offset",[0.0,0.0])
 		road.lift = Vector2(float(deck[0]),float(deck[1]))
 		if previous != null and previous.way == road.way and previous.b.distance_to(road.a) < 0.1:

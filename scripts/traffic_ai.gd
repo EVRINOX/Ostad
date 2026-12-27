@@ -286,7 +286,7 @@ func configure(world: WorldStream, driver: DriverVehicle) -> void:
 func _key(point: Vector2) -> String:
 	return "%d:%d" % [roundi(point.x*10.0),roundi(point.y*10.0)]
 
-func _add_edge(tile: Vector2i, a: Vector2, b: Vector2, width: float, road_class: String, bridge: bool = false, one_way: bool = false) -> void:
+func _add_edge(tile: Vector2i, a: Vector2, b: Vector2, width: float, road_class: String, bridge: bool = false, one_way: bool = false, lane_count: int = 0) -> void:
 	var length: float = a.distance_to(b)
 	if length < 0.1:
 		return
@@ -299,7 +299,8 @@ func _add_edge(tile: Vector2i, a: Vector2, b: Vector2, width: float, road_class:
 		return
 	var speed: float = 10.0 if road_class in ["motorway","trunk","primary"] else 6.0
 	var edge: Dictionary = {"id":id,"a":a,"b":b,"start":start,"end":end,"owners":1,
-		"length":length,"width":width,"lane":clampf(width*0.22,0.6,1.6),"speed":speed,"bridge":bridge,"one_way":one_way,"busy":road_class in ["trunk","primary","secondary","tertiary"],"bumps":[]}
+		"length":length,"width":width,"lane_count":lane_count,"lane":0.0,"speed":speed,"bridge":bridge,"one_way":one_way,"busy":road_class in ["trunk","primary","secondary","tertiary"],"bumps":[]}
+	edge["lane"] = lane_side(edge,0)
 	edges[id] = edge
 	if not outgoing.has(start):
 		outgoing[start] = []
@@ -334,9 +335,9 @@ func _take_tile(tile: Vector2i, roads: Array) -> void:
 		var cls: String = road["class"]
 		var width: float = road["width"]
 		if one_way != "-1":
-			_add_edge(tile,a,b,width,cls,road["bridge"],one_way in ["yes","1","true"])
+			_add_edge(tile,a,b,width,cls,road["bridge"],one_way in ["yes","1","true"] or (one_way == "unknown" and cls in ["motorway","motorway_link"]),int(road.get("lane_count",0)))
 		if one_way not in ["yes","1","true"] and not (one_way == "unknown" and cls in ["motorway","motorway_link"]):
-			_add_edge(tile,b,a,width,cls,road["bridge"],one_way == "-1")
+			_add_edge(tile,b,a,width,cls,road["bridge"],one_way == "-1",int(road.get("lane_count",0)))
 	for bump: Dictionary in stream._bumps.get(tile,[]):
 		var at: Vector2 = bump["at"]
 		for id: String in _tile_edges[tile]:
@@ -396,14 +397,38 @@ func set_low_graphics(low: bool) -> void:
 	_render()
 
 func lanes(edge: Dictionary) -> int:
-	var usable: float = float(edge["width"])*(1.0 if edge["one_way"] else 0.5)
-	return maxi(1,floori((usable+0.4)/3.05))
+	var one_way: bool = edge["one_way"]
+	return RoadNetwork.total_lanes(float(edge["width"]),one_way,bool(edge.get("bridge",false)),int(edge.get("lane_count",0)))/(1 if one_way else 2)
+
+func lane_width(edge: Dictionary) -> float:
+	return RoadNetwork.travel_lane_width(float(edge["width"]),bool(edge["one_way"]),bool(edge.get("bridge",false)),int(edge.get("lane_count",0)))
 
 func lane_side(edge: Dictionary, lane: int) -> float:
-	# Distance left of the centre line for a lane counted from the kerb.
-	var usable: float = float(edge["width"])*(1.0 if edge["one_way"] else 0.5)
-	var each := usable/lanes(edge)
-	return float(edge["width"])*0.5-each*(clampi(lane,0,lanes(edge)-1)+0.5)
+	# Centre of the same physical lane marked by StreetMesher.
+	var center := float(lanes(edge))*0.5 if edge["one_way"] else float(lanes(edge))
+	return lane_width(edge)*(center-clampi(lane,0,lanes(edge)-1)-0.5)
+
+func fits_lane(edge: Dictionary, body_width: float) -> bool:
+	return lane_width(edge) >= body_width+0.24
+
+# Actual imported preview GLB envelopes, including projecting mirrors.
+# Preserve body collision geometry; use the visible envelope for lane clearance.
+static func model_width(key: String, body_width: float) -> float:
+	if key.begins_with("city_"):
+		return maxf(body_width,2.92)
+	if key == "hatchback":
+		return maxf(body_width,1.85)
+	return body_width
+
+static func class_width(kind: String) -> float:
+	var width := model_width(kind,SIZES[kind].x)
+	for variant: String in VARIANTS.get(kind,[]):
+		if GEOMETRY.has(variant):
+			width = maxf(width,model_width(variant,GEOMETRY[variant].x))
+	return width
+
+static func visible_width(car: Dictionary) -> float:
+	return model_width(String(car.get("model_key",car["kind"])),float(car["size"].x))
 
 func _spot(edge: Dictionary, distance: float, side: float) -> Vector2:
 	var a: Vector2 = edge["a"]
@@ -441,7 +466,9 @@ func _refill() -> void:
 		var pool: Array = main_roads if not main_roads.is_empty() and _rng.randf() < 0.8 else candidates
 		var edge: Dictionary = pool[_rng.randi_range(0,pool.size()-1)]
 		var distance: float = float(edge["length"])*_rng.randf_range(0.15,0.85)
-		var kind := _pick_kind(float(edge["width"]),edge["busy"])
+		var kind := _pick_kind(edge)
+		if kind.is_empty():
+			continue
 		var lane := _rng.randi_range(0,lanes(edge)-1)
 		if kind == "rickshaw":
 			lane = 0
@@ -471,22 +498,30 @@ func _refill() -> void:
 			_indicate(car)
 			cars.append(car)
 
-func _pick_kind(width: float, busy: bool = false) -> String:
-	var total: float = 0.0
+func _pick_kind(road: Variant, busy: bool = false) -> String:
+	# Retain the diagnostic width-only API used by the existing traffic test.
+	var edge: Dictionary = road if road is Dictionary else {"width":float(road),"one_way":false,"bridge":false,"busy":busy,"lane_count":0}
+	var total := 0.0
 	var odds: Array = []
 	for entry: Array in MIX:
-		if width >= float(entry[2]):
-			var share := float(entry[1])*(0.4 if busy and entry[0] == "rickshaw" else 1.0)
-			odds.append([entry[0],share])
-			total += share
+		var kind: String = entry[0]
+		if float(edge["width"]) < float(entry[2]) or not fits_lane(edge,class_width(kind)):
+			continue
+		if FEW.has(kind) and cars.filter(func(car): return car["kind"] == kind).size() >= int(FEW[kind]):
+			continue
+		if bool(edge.get("bridge",false)) and kind == "rickshaw":
+			continue
+		var share := float(entry[1])*(0.4 if edge["busy"] and kind == "rickshaw" else 1.0)
+		odds.append([kind,share])
+		total += share
+	if odds.is_empty():
+		return ""
 	var pick := _rng.randf()*total
 	for entry: Array in odds:
 		pick -= float(entry[1])
 		if pick <= 0.0:
-			if FEW.has(entry[0]) and cars.filter(func(car): return car["kind"] == entry[0]).size() >= int(FEW[entry[0]]):
-				return "sedan"
 			return entry[0]
-	return "cng"
+	return odds[-1][0]
 
 func _ahead_blocked(position_xz: Vector2, direction: Vector2, other: Vector2) -> bool:
 	var delta: Vector2 = other-position_xz
@@ -724,15 +759,15 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 			been[legs[i]["edge"]["start"]] = true
 	for id: String in outgoing.get(edge["end"],[]):
 		var next: Dictionary = edges[id]
-		if next["end"] == edge["start"] or (long and float(next["width"]) < 6.0):
+		if next["end"] == edge["start"] or not fits_lane(next,visible_width(car)) or (long and float(next["width"]) < 6.0):
 			continue
 		var turn := absf(way.angle_to(Vector2(next["b"])-Vector2(next["a"])))
 		var weight: float = 6.0 if turn < 0.5 else (2.0 if turn < 2.0 else (0.4 if turn < 2.6 else 0.02))
 		# Prefer roads with space for the steering lock and the rear overhang.
 		# Keep the last legal exit available on a narrow through road.
-		var lane_width := float(next.width)*(1.0 if next.one_way else 0.5)
+		var available_width := RoadNetwork.direction_width(float(next.width),bool(next.one_way),bool(next.get("bridge",false)))
 		var tight := float(DRIVE[car.kind][1])*(1.0-cos(turn*0.5))
-		if lane_width < car["size"].x+0.25 or (turn > 1.2 and tight+car["size"].x > lane_width+0.4):
+		if available_width < car["size"].x+0.25 or (turn > 1.2 and tight+car["size"].x > available_width+0.4):
 			weight *= 0.035
 		if long and turn > 1.9:
 			weight *= 0.02
@@ -754,12 +789,6 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 				weight *= 3.0
 		total += weight
 		options.append([next,weight])
-	if options.is_empty() and long:
-		# Nothing wide enough: squeeze through rather than stand at the end of the road.
-		for id: String in outgoing.get(edge["end"],[]):
-			if edges[id]["end"] != edge["start"] and float(edges[id]["width"]) > 3.4:
-				options.append([edges[id],1.0])
-				total += 1.0
 	if options.is_empty():
 		return {}
 	var pick := _rng.randf()*total
@@ -1159,7 +1188,7 @@ func _divert(car: Dictionary) -> bool:
 		if next.end == edge.start or id == car.legs[leg+1].edge.id or not _leads_on(id):
 			continue
 		var way := (Vector2(next.b)-Vector2(next.a)).normalized()
-		if absf(way.angle_to(_heading(car))) > 1.75 or float(next.width)*(1.0 if next.one_way else 0.5) < car["size"].x+0.55:
+		if absf(way.angle_to(_heading(car))) > 1.75 or not fits_lane(next,visible_width(car)):
 			continue
 		var side := lane_side(next,int(car.lane))
 		var exit_at := _spot(next,minf(next.length,car["size"].z*0.5+2.0),side)
@@ -2007,3 +2036,4 @@ func _paint_bike(node: Node3D, number: int) -> void:
 				paint.roughness = 0.35
 				_paints[tone] = paint
 			part.set_surface_override_material(surface,_paints[tone])
+

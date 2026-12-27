@@ -393,3 +393,9 @@ at the owner's request. Original procedural exterior geometry and generated
 photo-style storefront artwork; no third-party game assets, surveyed premises,
 or affiliation with actual businesses. Generic Bangla signs and retail trades
 are illustrative. Visual LODs share one atlas; collision meshes are simplified.
+
+
+gdTree3D demo textures (twig.png, Branches1.png, bark.jpg)
+Copyright (c) 2024 Artyom Bozhko and contributors; MIT.
+https://github.com/JekSun97/gdTree3D/tree/17b98cf679a330888dd4efdf601b65ec87954036
+License notice: assets/scenery/tree3d_source/LICENSE.md. Original blobs verified.

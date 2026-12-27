@@ -28,7 +28,11 @@ func _run() -> void:
 		if LocalFacade.SIGNS.has(key):
 			var facade := model.get_node("ArchitecturalFacade") as MeshInstance3D
 			var letters := model.get_node("RaisedSignLetters") as MeshInstance3D
-			assert(facade.mesh.get_surface_count() >= 1)
+			assert(facade.mesh.get_surface_count() >= 1 and facade.mesh.get_surface_count() <= 3)
+			var facade_triangles := 0
+			for surface in facade.mesh.get_surface_count():
+				facade_triangles += int(facade.mesh.surface_get_array_index_len(surface)/3.0)
+			assert(facade_triangles < 3500)
 			assert(letters.mesh is TextMesh and letters.mesh.get_aabb().size.z > 0.0)
 			var triangle_count := 0
 			for surface in letters.mesh.get_surface_count():

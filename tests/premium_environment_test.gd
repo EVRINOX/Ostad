@@ -22,11 +22,36 @@ func _run() -> void:
 	mesher._deck(second)
 	assert(mesher.deck.normals.has(Vector3.DOWN))
 	assert(not mesher.barrier.is_empty())
-	var top := 5.0+StreetMesher.DECK+StreetMesher.PARAPET_HEIGHT
+	var top := 5.0+StreetMesher.DECK+StreetMesher.PARAPET_HEIGHT+second.surface_bias
 	var high := -INF
 	for point in mesher.barrier:
 		high = maxf(high,point.y)
 	assert(is_equal_approx(top,high))
+	# Road markings and traffic consume the same lane count and dimensions.
+	var traffic := TrafficAI.new()
+	for width in [3.8,6.0,9.0,14.0]:
+		for bridge in [false,true]:
+			var edge := {"width":width,"one_way":false,"bridge":bridge,"lane_count":0,"busy":true}
+			var count := RoadNetwork.total_lanes(width,false,bridge)
+			assert(traffic.lanes(edge)*2 == count)
+			var side := traffic.lane_side(edge,0)
+			assert(is_equal_approx(side+traffic.lane_width(edge)*0.5,traffic.lanes(edge)*traffic.lane_width(edge)))
+			assert(side+traffic.lane_width(edge)*0.5 <= width*0.5-RoadNetwork.edge_margin(bridge)+0.001)
+			assert(traffic.lane_width(edge) <= 3.55)
+			for i in 25:
+				var kind := traffic._pick_kind(edge)
+				assert(kind.is_empty() or traffic.fits_lane(edge,TrafficAI.class_width(kind)))
+	assert(not traffic.fits_lane({"width":3.8,"one_way":false,"bridge":true},TrafficAI.SIZES["city_bus"].x))
+	assert(is_equal_approx(TrafficAI.model_width("city_turag",2.44),2.92))
+	assert(is_equal_approx(TrafficAI.model_width("hatchback",1.66),1.85))
+	traffic.free()
+	var flat := StreetMesher.new(net,TerrainGrid.new(),Vector2.ZERO)
+	flat._footpath(net.roads(Vector2i.ZERO)[2],Vector2(3,12),1.0)
+	var caps := 0
+	for normal in flat.paving.normals:
+		if absf(normal.x)>0.99:
+			caps += 1
+	assert(caps == 8)
 	var stream := WorldStream.new()
 	var xz := Vector2(499.0,0.0)
 	stream._bridges[Vector2i(1,0)] = [
@@ -43,5 +68,5 @@ func _run() -> void:
 	var bounds := sign.mesh.get_aabb()
 	assert(bounds.size.z > 0.0 and bounds.size.x*sign.scale.x <= 4.0*0.88+0.001)
 	sign.free()
-	print("PASS: grade-separated miter, closed underside, visible barrier height, adjacent-tile deck height continuity, raised Bangla text")
+	print("PASS: grade-separated miter, closed underside, visible barrier height, adjacent-tile deck height continuity, raised Bangla text, shared lane dimensions and vehicle fit")
 	quit()

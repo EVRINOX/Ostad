@@ -65,6 +65,7 @@ var _posters: StandardMaterial3D = _tinted(preload("res://assets/textures/poster
 var _dust: StandardMaterial3D = _tinted(preload("res://assets/textures/ground_dust.jpg"),0.97)
 var _roof: StandardMaterial3D = _tinted(preload("res://assets/textures/concrete.png"))
 var _plain: StandardMaterial3D = _tinted(preload("res://assets/textures/wall_plaster.jpg"))
+var _bridge_mat: ShaderMaterial = _bridge_concrete()
 var _plaster: ShaderMaterial = _front("facade_plaster")
 var _brick: ShaderMaterial = _front("facade_brick")
 var _office: ShaderMaterial = _front("facade_office")
@@ -155,6 +156,12 @@ var _bumps: Dictionary = {}
 var _dumps: Dictionary = {}
 var _stations: Dictionary = {}
 var _slim_posts: Dictionary = {}
+
+static func _bridge_concrete() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/bridge_concrete.gdshader")
+	material.set_shader_parameter("concrete_photo",preload("res://assets/textures/lane_concrete.jpg"))
+	return material
 
 static func _tinted(texture: Texture2D, roughness: float = 0.92) -> StandardMaterial3D:
 	var mat := Geometry.textured_material(texture,roughness)
@@ -540,6 +547,11 @@ func _read_roads(tile: Vector2i) -> Dictionary:
 	return data
 
 func _apply_decks(tile: Vector2i, items: Array) -> void:
+	# Set the same derived width for the mesher, collision, pedestrian paths and AI.
+	if _city_mode:
+		for row: Variant in items:
+			if row is Dictionary:
+				row["render_width"] = RoadNetwork.design_width(row)
 	# One continuous profile per flyover; see tools/build_deck_heights.py.
 	var heights: Dictionary = _deck_heights.get(tile,{})
 	for index: String in heights:
@@ -661,16 +673,16 @@ func _clear_buildings(tile: Vector2i, buildings: Array) -> Array:
 	if _clip_pilot:
 		return _clear_unpacked(tile,buildings)
 	if not _clearance_index.has(tile):
-		return buildings
+		return _clear_design_width(tile,buildings)
 	var entry: PackedInt32Array = _clearance_index[tile]
 	var file := FileAccess.open(_directory.path_join("clearance_%03d.bin" % int(entry[0])),FileAccess.READ)
 	if file == null or int(entry[1])+int(entry[2]) > file.get_length():
-		return buildings
+		return _clear_design_width(tile,buildings)
 	file.seek(int(entry[1]))
 	var bytes := file.get_buffer(int(entry[2])).decompress(int(entry[3]),FileAccess.COMPRESSION_DEFLATE)
 	var patches: Variant = JSON.parse_string(bytes.get_string_from_utf8())
 	if not patches is Dictionary:
-		return buildings
+		return _clear_design_width(tile,buildings)
 	var result: Array = []
 	for building in buildings:
 		var key := String(building.get("way",""))
@@ -681,7 +693,83 @@ func _clear_buildings(tile: Vector2i, buildings: Array) -> Array:
 			var part: Dictionary = building.duplicate()
 			part["footprint"] = ring
 			result.append(part)
+	return _clear_design_width(tile,result)
+
+# Refine only the old clearance envelope where a nominal-width arterial was
+# widened. This is a runtime visual/collision overlay, not a change to source map.
+func _clear_design_width(tile: Vector2i, buildings: Array) -> Array:
+	if not _city_mode:
+		return buildings
+	var origin := Vector2(tile)*chunk_size
+	var result: Array = []
+	for item: Dictionary in buildings:
+		var polygon := PackedVector2Array()
+		for pair: Array in item.get("footprint",[]):
+			polygon.append(Vector2(float(pair[0]),float(pair[1])))
+		if polygon.size() < 3:
+			result.append(item)
+			continue
+		var roads: Dictionary = {}
+		# Sample long footprint edges as well as vertices, so a road cutting
+		# an edge cannot escape the corner-only test.
+		for i in polygon.size():
+			var a := polygon[i]+origin
+			var b := polygon[(i+1)%polygon.size()]+origin
+			var steps := maxi(1,ceili(a.distance_to(b)/12.0))
+			for j in steps+1:
+				for road: RoadNetwork.Road in _network.near(a.lerp(b,float(j)/steps)):
+					if road.half > road.source_half+0.01:
+						roads[road] = true
+		var parts: Array[PackedVector2Array] = [polygon]
+		var changed := false
+		for road: RoadNetwork.Road in roads:
+			var reach := road.half+0.30
+			var along := road.dir*reach
+			var side := along.orthogonal()
+			var a := road.a-origin-along
+			var b := road.b-origin+along
+			var cut := PackedVector2Array([a-side,a+side,b+side,b-side])
+			var next: Array[PackedVector2Array] = []
+			for part: PackedVector2Array in parts:
+				if Geometry2D.intersect_polygons(part,cut).is_empty():
+					next.append(part)
+					continue
+				changed = true
+				for remain: PackedVector2Array in Geometry2D.clip_polygons(part,cut):
+					if BuildingMesher.area_of(remain) >= maxf(3.0,BuildingMesher.area_of(polygon)*0.06):
+						next.append(remain)
+			parts = next
+		if not changed:
+			result.append(item)
+			continue
+		for part: PackedVector2Array in parts:
+			var row := item.duplicate()
+			var points: Array = []
+			for point: Vector2 in part:
+				points.append([point.x,point.y])
+			row["footprint"] = points
+			result.append(row)
 	return result
+
+# Infill is illustrative, so skip only new collisions introduced by a wider
+# arterial. Never shrink a storefront or its collision separately.
+func _plot_clear_of_widening(center: Vector2, facing: Vector2, width: float, depth: float) -> bool:
+	var side := facing.orthogonal()
+	var poly := PackedVector2Array([center-side*width*0.5-facing*depth*0.5,center+side*width*0.5-facing*depth*0.5,center+side*width*0.5+facing*depth*0.5,center-side*width*0.5+facing*depth*0.5])
+	var candidates: Dictionary = {}
+	for point: Vector2 in poly:
+		for road: RoadNetwork.Road in _network.near(point):
+			if road.half > road.source_half+0.01:
+				candidates[road] = true
+	for road: RoadNetwork.Road in candidates:
+		var reach := road.half+0.25
+		var along := road.dir*reach
+		var across := along.orthogonal()
+		var a := road.a-along
+		var b := road.b+along
+		if not Geometry2D.intersect_polygons(poly,PackedVector2Array([a-across,a+across,b+across,b-across])).is_empty():
+			return false
+	return true
 
 func _list_roads(job: TileJob) -> void:
 	var tile_origin := Vector2(job.tile)*chunk_size
@@ -698,10 +786,10 @@ func _list_roads(job: TileJob) -> void:
 		var b := Vector2(float(road["b"][0]),float(road["b"][1]))
 		if not a.is_finite() or not b.is_finite() or a.distance_to(b) < 0.001:
 			continue
-		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("width",5.0))/2,1.0,15.0)
+		var side: Vector2 = (b-a).normalized().orthogonal() * clampf(float(road.get("render_width",road.get("width",5.0)))/2,1.0,15.0)
 		var bridge: bool = bool(road.get("bridge",false))
 		job.roads.append({"a":a+tile_origin,"b":b+tile_origin,
-			"width":side.length()*2.0,"oneway":String(road.get("oneway","unknown")),
+			"width":side.length()*2.0,"lane_count":int(road.get("lane_count",0)),"oneway":String(road.get("oneway","unknown")),
 			"class":String(road.get("class","residential")),"bridge":bridge,
 			"name":String(road.get("name",""))})
 		if bridge:
@@ -800,7 +888,6 @@ func _add_streets(chunk: Node3D, job: TileJob) -> void:
 	streets.planting.commit(mesh,_planting)
 	streets.fade.commit(mesh,_apron)
 	streets.dust.commit(mesh,_dust)
-	streets.deck.commit(mesh,_plain)
 	streets.litter.commit(mesh,_litter)
 	if mesh.get_surface_count() == 0:
 		return
@@ -809,6 +896,17 @@ func _add_streets(chunk: Node3D, job: TileJob) -> void:
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
+	# The slab used to share a non-shadow-casting street mesh. Separate this
+	# existing surface so bridges cast a shadow on the road (one node per tile;
+	# no added material pass on tiles without bridges).
+	if not streets.deck.empty():
+		var bridge_mesh := ArrayMesh.new()
+		streets.deck.commit(bridge_mesh,_bridge_mat)
+		var bridge_node := MeshInstance3D.new()
+		bridge_node.name = "FlyoverStructure"
+		bridge_node.mesh = bridge_mesh
+		bridge_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		chunk.add_child(bridge_node)
 	for pieces: Array in streets.blocks.values():
 		var small := ArrayMesh.new()
 		pieces[0].commit(small,_plain)
@@ -1116,7 +1214,7 @@ func _prepare_plots(job: TileJob) -> void:
 		var facing := Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU)
 		var width := data[at+6]*0.25
 		var depth := data[at+7]*0.25
-		if data[at+8] == 1 and data[at+9] <= 3 and width >= 6.0 and depth >= 6.25:
+		if data[at+8] == 1 and data[at+9] <= 3 and width >= 6.0 and depth >= 6.25 and _plot_clear_of_widening(center,facing,width,depth):
 			var site := center+facing*(depth*0.5-3.05)
 			if _reserve_tea(site,facing):
 				job.shops[at] = site
@@ -1135,6 +1233,8 @@ func _add_plots(job: TileJob) -> void:
 		var depth := data[at+7]*0.25
 		if data[at+8] == 2 and Vector2i((center*10.0).round()) in EXTRA_YARDS:
 			blocks.add_plot(center,facing,width,depth,7,1)
+			continue
+		if not _plot_clear_of_widening(center,facing,width,depth):
 			continue
 		if job.shops.has(at):
 			_tea_shop(job,job.shops[at],facing)
@@ -1184,7 +1284,7 @@ func _infill_style(frontage: bool, floors: int, code: int) -> String:
 	return "vacant_block" if code%7 == 0 else "courtyard_house"
 
 func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int, model_scale: float = 0.88) -> bool:
-	var size: Vector3 = LocalEnvironment.SIZES[key] if LocalEnvironment.SIZES.has(key) else PLOT_MODELS[key]
+	var size: Vector3 = (LocalEnvironment.SIZES[key] if LocalEnvironment.SIZES.has(key) else PLOT_MODELS[key])*model_scale
 	var prop := ""
 	if key == "utility_brick":
 		prop = "water_drum" if code%2 == 0 else "steel_barrel"
@@ -1239,11 +1339,12 @@ func _reserve_tea(site: Vector2, facing: Vector2) -> bool:
 	return true
 
 func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> void:
-	var across := facing.orthogonal()*2.93
-	var front := facing*2.99
+	var size: Vector3 = LocalEnvironment.SIZES["tea_stall"]
+	var across := facing.orthogonal()*(size.x*0.5+0.06)
+	var front := facing*(size.z*0.5+0.06)
 	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
-	# New counter faces local +Z. Keep the original tea-site setback and clearance.
-	_place_model(job,"tea_stall",site,atan2(facing.x,facing.y),ring,3.57,true)
+	# Site-selection retains a generous apron; physical collision matches the mesh.
+	_place_model(job,"tea_stall",site,atan2(facing.x,facing.y),ring,size.y,true)
 
 func _local_footbridge(job: TileJob) -> void:
 	# A decorative (not mapped) crossing. Do not place under elevated rail/road
@@ -1524,7 +1625,7 @@ func _add_piers(streets: StreetMesher, tile: Vector2i) -> void:
 			if level > 3.6:
 				for offset: float in [0.0,1.6,-1.6,3.2,-3.2,4.8,-4.8,6.4,-6.4]:
 					var foot := road.at(next,offset)
-					if _network.road_below(foot,level,0.95) or not is_open(foot,0.8):
+					if _network.road_below(foot,level,0.95) or not is_open(foot,0.95):
 						continue
 					streets.pier(road,foot,point,level)
 					break
