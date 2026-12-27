@@ -343,7 +343,10 @@ func _sign(a: Vector2, b: Vector2, normal: Vector2, low: float, tall: float, cel
 		var swap := left
 		left = right
 		right = swap
-	var out := normal*0.12
+	# Real projecting backplate and edge reveal, not a decal on the wall.
+	var along := (b-a).normalized()*0.045
+	_shelf(plain,a-along,b+along,normal,0.16,low-0.045,low+tall+0.045,Color("525653"))
+	var out := normal*0.165
 	signs.quad(Vector3(a.x+out.x-origin.x,low,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low,b.y+out.y-origin.y),
 		Vector3(a.x+out.x-origin.x,low+tall,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low+tall,b.y+out.y-origin.y),
 		Vector3(normal.x,0,normal.y),Vector2(left,v+0.164),Vector2(right,v+0.164),Vector2(left,v+0.003),Vector2(right,v+0.003),Color("#d6d6d6"))
@@ -454,6 +457,12 @@ func _shops(a: Vector2, b: Vector2, base: float, normal: Vector2, code: int, tri
 		shops.quad(wall[0],wall[3],wall[1],wall[4],facing,Vector2(left,bottom),Vector2(right,bottom),Vector2(left,split),Vector2(right,split),Color("#dedede"))
 		var out := facing*(0.0 if cell >= 10 else 0.32)
 		shops.quad(wall[1]+out,wall[4]+out,wall[2]+out,wall[5]+out,facing,Vector2(left,split),Vector2(right,split),Vector2(left,top),Vector2(right,top),Color("#d2d2d2"))
+		# Structural jambs and sill give the ground-floor photo real silhouettes.
+		var jamb := (q-p).normalized()*minf(0.075,p.distance_to(q)*0.08)
+		var frame := trim.darkened(0.25)
+		_shelf(plain,p,p+jamb,normal,0.11,base,base+SHOP-0.74,frame)
+		_shelf(plain,q-jamb,q,normal,0.11,base,base+SHOP-0.74,frame)
+		_shelf(plain,p,q,normal,0.12,base,base+0.10,frame)
 		if cell < 10:
 			var from := base+SHOP-0.74
 			var shade := trim.darkened(0.35)
@@ -729,3 +738,4 @@ func reserve_model(ring: PackedVector2Array, level: float, height: float, founda
 		var q := Vector3(b.x-origin.x,low,b.y-origin.y)
 		var up := Vector3.UP*(level+height-low)
 		barrier.append_array([p,q,p+up,p+up,q,q+up])
+

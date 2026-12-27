@@ -1381,21 +1381,11 @@ func surface_height(xz: Vector2) -> float:
 	return ground+lift+0.16 if terrain.available() or nearest < INF else ground
 
 
-func surface_near(xz: Vector2, level: float = INF) -> float:
-	# Roads can pass over each other. Take the highest surface a wheel could roll onto from the current
-	# level, so ramps are climbed; if none is that close, stay with the nearest one.
-	# Where a ramp peels away from a surface road, the centre line the vehicle is closest to decides.
-	const STEP := 0.9
-	var surface_road: float = INF
-	for road: RoadNetwork.Road in _network.near(xz):
-		if not road.bridge:
-			var away := Geometry2D.get_closest_point_to_segment(xz,road.a,road.b).distance_to(xz)
-			if away < road.half:
-				surface_road = minf(surface_road,away)
-	var ground: float = terrain.height_at(xz)
-	if level == INF:
-		level = ground
-	var best: float = ground+0.16 if terrain.available() or not _bridges.get(Vector2i((xz/chunk_size).floor()),[]).is_empty() else ground
+func _bridge_samples(xz: Vector2) -> Array[Vector2]:
+	# Height and centreline distance for every loaded deck at this position.
+	# Check adjacent tiles as a carriageway can overlap the chunk boundary.
+	var samples: Array[Vector2] = []
+	var ground := terrain.height_at(xz)
 	var cell := Vector2i((xz/chunk_size).floor())
 	for tile in _neighbourhood(cell):
 		if tile != cell and not Rect2(Vector2(tile)*chunk_size,Vector2.ONE*chunk_size).grow(16.0).has_point(xz):
@@ -1403,16 +1393,50 @@ func surface_near(xz: Vector2, level: float = INF) -> float:
 		for road: Dictionary in _bridges.get(tile,[]):
 			var a: Vector2 = road["a"]
 			var b: Vector2 = road["b"]
+			var length_squared := a.distance_squared_to(b)
+			if length_squared < 0.0001:
+				continue
 			var point := Geometry2D.get_closest_point_to_segment(xz,a,b)
-			if point.distance_to(xz) > float(road["width"])+0.3:
+			var distance := point.distance_to(xz)
+			if distance > float(road["width"])+0.3:
 				continue
-			var deck: float = ground+0.16+lerpf(float(road["offset"][0]),float(road["offset"][1]),a.distance_to(point)/a.distance_to(b))
-			var reachable: bool = absf(deck-level) <= STEP
-			if deck-ground < 1.4 and surface_road < point.distance_to(xz)-0.05 and absf(ground+0.16-level) <= 1.3:
-				continue
-			var held: bool = absf(best-level) <= STEP
-			if (reachable and (not held or deck > best)) or (not reachable and not held and absf(deck-level) < absf(best-level)):
-				best = deck
+			var along := clampf((point-a).dot(b-a)/length_squared,0.0,1.0)
+			samples.append(Vector2(ground+StreetMesher.DECK+lerpf(float(road["offset"][0]),float(road["offset"][1]),along),distance))
+	return samples
+
+func surface_near(xz: Vector2, level: float = INF) -> float:
+	# Follow the deck closest to the vehicle's existing height rather than the
+	# highest reachable deck, which depended on tile iteration order at junctions.
+	const STEP := 0.9
+	var surface_road := INF
+	for road: RoadNetwork.Road in _network.near(xz):
+		if not road.bridge:
+			var away := Geometry2D.get_closest_point_to_segment(xz,road.a,road.b).distance_to(xz)
+			if away < road.half:
+				surface_road = minf(surface_road,away)
+	var ground := terrain.height_at(xz)
+	if level == INF:
+		level = ground
+	var samples := _bridge_samples(xz)
+	var base := ground+StreetMesher.DECK if terrain.available() or not samples.is_empty() else ground
+	var best := base
+	var best_score := INF
+	var held := absf(base-level) <= STEP
+	var on_deck := level-base > STEP
+	for sample in samples:
+		var deck := sample.x
+		var distance := sample.y
+		var delta := absf(deck-level)
+		if deck-base < 1.4 and not on_deck and surface_road < distance-0.05:
+			continue
+		# At a ramp entrance the nearest centreline wins; on the deck, height
+		# continuity wins, so overlapping/adjacent ramps cannot pull a car upward.
+		var score := delta*4.0+distance*0.2 if on_deck else distance+delta*0.5
+		if delta <= STEP and (score < best_score or (is_equal_approx(score,best_score) and deck < best)):
+			best = deck
+			best_score = score
+		elif delta > STEP and not held and best_score == INF and delta < absf(best-level):
+			best = deck
 	return best+(bump_at(xz) if best-ground < 1.0 else 0.0)
 
 func bump_at(xz: Vector2) -> float:
@@ -1475,9 +1499,9 @@ func kerb_shift(corners: PackedVector2Array, moved: Vector2) -> Vector2:
 	return shift
 
 func can_drive_at(xz: Vector2) -> bool:
-	for road: Dictionary in _bridges.get(Vector2i((xz/chunk_size).floor()),[]):
-		if Geometry2D.get_closest_point_to_segment(xz,road["a"],road["b"]).distance_to(xz) <= float(road["width"])+0.3:
-			return true
+	# A road crossing a tile seam still permits travel over water on its deck.
+	if not _bridge_samples(xz).is_empty():
+		return true
 	return not terrain.is_water(xz) or surface_height(xz)-terrain.height_at(xz) > 0.5
 
 func active_roads() -> Array[Dictionary]:

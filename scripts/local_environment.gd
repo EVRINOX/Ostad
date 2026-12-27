@@ -7,7 +7,7 @@ const SIZES := {
 	"tea_stall": Vector3(4.69, 3.16, 4.76),
 	"grocery_shop": Vector3(4.56, 4.7, 6.1),
 	"fruit_shop": Vector3(5.91, 3.08, 4.85),
-	"fish_market": Vector3(8.37, 3.61, 6.35),
+	"fish_market": Vector3(8.37, 3.61, 6.70),
 	"garment_factory": Vector3(14.67, 6.88, 10.24),
 	"community_bank": Vector3(8.86, 6.97, 8.4),
 	"commercial_office": Vector3(11.27, 13.31, 10.65),
@@ -100,6 +100,7 @@ static func make_model(key: String) -> Node3D:
 			mesh.visibility_range_end = 35.0 if i == 0 else (90.0 if i == 1 else 0.0)
 			# No overlap, fade or extra material pass. Shadow only in the near band.
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	LocalFacade.attach(model,key)
 	if key == "pedestrian_bridge":
 		var collision := BRIDGE_COLLISION.instantiate() as Node3D
 		var body := StaticBody3D.new()

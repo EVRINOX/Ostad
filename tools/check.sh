@@ -20,6 +20,7 @@ godot --headless --path . --script res://tests/touch_controls_test.gd
 godot --headless --path . --script res://tests/minimap_test.gd
 godot --headless --path . --script res://tests/local_environment_test.gd
 godot --headless --path . --script res://tests/local_environment_placement_test.gd
+godot --headless --path . --script res://tests/premium_environment_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd

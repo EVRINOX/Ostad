@@ -132,7 +132,7 @@ func _best_partner(road: Road, point: Vector2) -> Road:
 	var best: Road = null
 	var score: float = 0.5
 	for other: Road in at_node(point):
-		if other == road:
+		if other == road or absf(level_at(other,point)-level_at(road,point)) > 0.35:
 			continue
 		var leaving := other.dir if other.a.distance_to(point) < 0.1 else -other.dir
 		var value := heading.dot(leaving)-absf(other.half-road.half)*0.08+(0.1 if other.way == road.way else 0.0)
@@ -208,12 +208,20 @@ static func level_at(road: Road, point: Vector2) -> float:
 	return lerpf(road.lift.x,road.lift.y,along)
 
 func deck_shared(point: Vector2, road: Road) -> bool:
-	# Another carriageway at about the same height overlaps here: no parapet may stand between them.
+	# Only an actual adjoining, almost coplanar deck may interrupt a parapet.
+	# A clamped closest point used to give every connected segment a round
+	# extension beyond its ends, causing holes along bends and ramp joins.
 	var level := level_at(road,point)
 	for other: Road in near(point):
-		if other == road:
+		if other == road or absf(level_at(other,point)-level) > 0.35:
 			continue
-		if absf(level_at(other,point)-level) < 1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.35:
+		if not other.bridge and level > 0.18:
+			continue
+		if (partner(road,road.a) == other or partner(road,road.b) == other) and absf(other.half-road.half) < 0.3:
+			continue
+		var h := other.half+0.05
+		var ring := PackedVector2Array([other.at(0.0,-h),other.at(other.length,-h),other.at(other.length,h),other.at(0.0,h)])
+		if Geometry2D.is_point_in_polygon(point,ring):
 			return true
 	return false
 
@@ -323,3 +331,4 @@ func on_carriageway(point: Vector2, margin: float) -> bool:
 		if Geometry2D.get_closest_point_to_segment(point,road.a,road.b).distance_to(point) < road.half+margin:
 			return true
 	return false
+

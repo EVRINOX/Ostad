@@ -8,7 +8,7 @@ func _run() -> void:
 	for key: String in LocalEnvironment.SIZES:
 		var model := LocalEnvironment.make_model(key)
 		root.add_child(model)
-		var meshes := model.find_children("*", "MeshInstance3D", true, false)
+		var meshes := model.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not m.get_meta("architecture_detail",false))
 		assert(meshes.size() == 3)
 		var previous_triangles := 3101
 		for i in 3:
@@ -25,6 +25,20 @@ func _run() -> void:
 			var aabb := mesh.get_aabb()
 			var size: Vector3 = LocalEnvironment.SIZES[key]
 			assert(aabb.size.x <= size.x + 0.01 and aabb.size.z <= size.z + 0.01)
+		if LocalFacade.SIGNS.has(key):
+			var facade := model.get_node("ArchitecturalFacade") as MeshInstance3D
+			var letters := model.get_node("RaisedSignLetters") as MeshInstance3D
+			assert(facade.mesh.get_surface_count() >= 1)
+			assert(letters.mesh is TextMesh and letters.mesh.get_aabb().size.z > 0.0)
+			var triangle_count := 0
+			for surface in letters.mesh.get_surface_count():
+				triangle_count += int(letters.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size()/3.0)
+			assert(triangle_count > 0 and triangle_count <= 3500)
+			assert(facade.visibility_range_end == 90.0 and letters.visibility_range_end == 90.0)
+			var size: Vector3 = LocalEnvironment.SIZES[key]
+			var bounds := facade.get_aabb()
+			assert(bounds.position.x >= -size.x*0.5 and bounds.end.x <= size.x*0.5)
+			assert(bounds.end.z <= size.z*0.5 and bounds.end.y <= size.y)
 		if key == "pedestrian_bridge":
 			assert(model.get_node("BridgeCollision").get_child_count() > 0)
 		model.free()
@@ -42,5 +56,5 @@ func _run() -> void:
 	assert(LocalEnvironment.bridge_clear(Vector2.ZERO,road,net,solids,height,water))
 	solids.add(PackedVector2Array([Vector2(-2,8),Vector2(2,8),Vector2(2,12),Vector2(-2,12)]))
 	assert(not LocalEnvironment.bridge_clear(Vector2.ZERO,road,net,solids,height,water))
-	print("PASS: 10 local models, 30 visual LODs, one shared image, plot selection, bridge collision and clearance")
+	print("PASS: 10 local models, 30 visual LODs, one shared image, bounded facade/raised lettering geometry, plot selection, bridge collision and clearance")
 	quit()

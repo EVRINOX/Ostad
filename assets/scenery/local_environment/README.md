@@ -25,3 +25,29 @@ No particular premises, business names, footbridge or OSM building is represente
   after import; run `bash tools/check.sh` for whole-game regressions.
   Actual Android FPS, bridge traversal, scene composition and visual quality
   still need device/playtest validation.
+
+### Architectural detail pass
+
+At driving distance (<90 m), the original illustrative shells retain the shared
+atlas but receive cached, depth-bearing commercial facades: masonry, projecting
+columns, separate opaque reflective glazing, metal frames, shutter ribs, and
+framed signs with fitted extruded letters. The lettering identifies generic
+building types rather than claiming a specific real business. The original
+authored LODs remain visible at distance. Other mapped POI signs retain their
+existing names but use fitted physical boards rather than oversized flat labels.
+
+The additional facade uses up to three shared-material surfaces per model; text
+and facade meshes are cached and do not cast extra dynamic shadows. No new
+large texture atlas was added. Glass uses an approximate sky reflection, not
+ray-traced reflection or a detailed interior. Nearby and distant appearance
+can differ at the 90 m switch.
+
+Flyover changes close the slab underside, align parapets at mitered road
+connections, use the visible barrier height for collision and prefer nearby
+height-continuous decks across streaming boundaries.
+
+Focused test coverage: `tests/local_environment_test.gd`,
+`tests/local_environment_placement_test.gd`, and
+`tests/premium_environment_test.gd`. Full-map driving, street-layout,
+export and Android visual/performance acceptance must still be verified on the
+complete project.
