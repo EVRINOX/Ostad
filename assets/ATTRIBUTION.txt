@@ -385,3 +385,11 @@ Changes (tools/build_local_bus.py): scaled to 10 m, ends and roof rounded, air c
 sheet, panes, lamps and plates marked. The author's livery is not used; the wheel picture is. The three liveries are
 this project's own drawing after photographs from the owner. Operator names are real; no affiliation is implied.
 Lettering drawn with Atma, Baloo Da 2, Fira Sans, Montserrat and Lora (SIL Open Font License 1.1, https://fonts.google.com), kept in tools/fonts.
+
+OSTAD Bangladesh Realistic Environment Pack, Vol. 02
+assets/scenery/local_environment/
+Original Bangladesh-inspired architectural props made for this project by ChatGPT
+at the owner's request. Original procedural exterior geometry and generated
+photo-style storefront artwork; no third-party game assets, surveyed premises,
+or affiliation with actual businesses. Generic Bangla signs and retail trades
+are illustrative. Visual LODs share one atlas; collision meshes are simplified.

@@ -87,3 +87,14 @@ Junctions where main roads meet have traffic signals with a countdown at every s
 
 ## 0.17 — kerbs, coaches, goods vehicles and a police pickup
 Signalled junctions now run two phases at most, so a red light lasts about as long as one green for the other street. Raised footpaths can no longer be driven on: the player's tyres slide along the kerb (charging station gates and the garage stay open, and a vehicle already on the footpath can leave), and traffic swings wide before a corner and checks its body against the kerb while turning. New in traffic are a Dhaka Metropolitan Police pickup with working roof lights, two long-distance coaches, a Hino with a timber goods body and two box trucks. Coaches keep to roads at least nine metres wide. A supplied institute block stands on wide invented college plots. `tools/import_fleet.py` and `tools/import_building.py` convert the originals; the coach name and goods body are our own. No physical phone performance has been measured.
+
+### Local environment pack
+Ten original Bangladesh-inspired scenery models (tea stall, grocery, fruit,
+fish market, factory, bank, office, jewellery shop, pharmacy and pedestrian
+bridge) are integrated with the Dhaka illustrative infill system. Existing
+mapped OSM footprints, routes, stations and landmarks stay unchanged. The pack
+uses a single mipmapped, VRAM-compressed atlas and three explicitly authored
+visual LODs. Footbridges are illustrative, placed only on suitable clear
+two-way roads; the approach clearance check can leave a tile without one.
+See [local environment notes](assets/scenery/local_environment/README.md).
+Physical-device profiling and full-map visual acceptance remain required.

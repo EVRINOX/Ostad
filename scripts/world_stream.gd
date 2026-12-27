@@ -983,8 +983,12 @@ func _street_models(job: TileJob) -> void:
 
 func _attach_models(job: TileJob) -> void:
 	for entry in job.models:
-		var scene: PackedScene = CITY_MODELS[entry.key]
-		var model := scene.instantiate() as Node3D
+		var model: Node3D
+		if LocalEnvironment.SCENES.has(entry.key):
+			model = LocalEnvironment.make_model(entry.key)
+		else:
+			var scene: PackedScene = CITY_MODELS[entry.key]
+			model = scene.instantiate() as Node3D
 		model.position = entry.position
 		model.scale = Vector3.ONE*float(entry.get("scale",1.0))
 		model.rotation.y = entry.yaw
@@ -1013,6 +1017,7 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 			var ring := PackedVector2Array([site+Vector2(-1.29,-1),site+Vector2(1.29,-1),site+Vector2(1.29,1),site+Vector2(-1.29,1)])
 			_place_model(job,"monument",site,PI*0.5,ring,4.1,true)
 		_street_models(job)
+		_local_footbridge(job)
 
 func _raise_buildings() -> void:
 	if _raising == null:
@@ -1121,6 +1126,7 @@ func _add_plots(job: TileJob) -> void:
 	var tile := job.tile
 	var data := job.plots
 	var replacements := 0
+	var local_replacements := 0
 	for i in data.size()/10:
 		var at := i*10
 		var center := Vector2(data.decode_s16(at),data.decode_s16(at+2))*0.1+Vector2(tile)*chunk_size
@@ -1136,8 +1142,19 @@ func _add_plots(job: TileJob) -> void:
 		if data[at+8] == 5 and _plot_model(job,"institute",center,facing,width,depth,0,1.0):
 			# The supplied institute block serves as a college on the invented plots wide enough for it.
 			continue
+		var code := absi(hash(Vector2i((center*10.0).round())))
+		# Keep the existing per-tile replacement budget; use only illustrative plots.
+		if replacements < 7 and local_replacements < 5:
+			var placed := false
+			for local_key: String in LocalEnvironment.candidates(data[at+8],data[at+9],code):
+				if _plot_model(job,local_key,center,facing,width,depth,code,1.0):
+					replacements += 1
+					local_replacements += 1
+					placed = true
+					break
+			if placed:
+				continue
 		if replacements < 7 and data[at+8] <= 1 and data[at+9] <= 5:
-			var code := absi(hash(Vector2i((center*10.0).round())))
 			var key := _infill_style(data[at+8] == 1,data[at+9],code)
 			if not key.is_empty() and _plot_model(job,key,center,facing,width,depth,code):
 				replacements += 1
@@ -1167,7 +1184,7 @@ func _infill_style(frontage: bool, floors: int, code: int) -> String:
 	return "vacant_block" if code%7 == 0 else "courtyard_house"
 
 func _plot_model(job: TileJob, key: String, center: Vector2, facing: Vector2, width: float, depth: float, code: int, model_scale: float = 0.88) -> bool:
-	var size: Vector3 = PLOT_MODELS[key]
+	var size: Vector3 = LocalEnvironment.SIZES[key] if LocalEnvironment.SIZES.has(key) else PLOT_MODELS[key]
 	var prop := ""
 	if key == "utility_brick":
 		prop = "water_drum" if code%2 == 0 else "steel_barrel"
@@ -1225,8 +1242,40 @@ func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> void:
 	var across := facing.orthogonal()*2.93
 	var front := facing*2.99
 	var ring := PackedVector2Array([site-across-front,site+across-front,site+across+front,site-across+front])
-	# Imported counter faces local -Z. Keep the original frontage setback.
-	_place_model(job,"tea_shop",site,atan2(-facing.x,-facing.y),ring,3.57,true)
+	# New counter faces local +Z. Keep the original tea-site setback and clearance.
+	_place_model(job,"tea_stall",site,atan2(facing.x,facing.y),ring,3.57,true)
+
+func _local_footbridge(job: TileJob) -> void:
+	# A decorative (not mapped) crossing. Do not place under elevated rail/road
+	# or where the stairs/pillars would enter traffic, footprints or water.
+	if not job.bridges.is_empty() or not job.data.get("rails",[]).is_empty():
+		return
+	var interior := Rect2(job.blocks.origin,Vector2.ONE*chunk_size).grow(-18.0)
+	var checked := 0
+	for road: RoadNetwork.Road in _network.roads(job.tile):
+		if not road.major or road.bridge or road.flow != 0 or road.length < 38.0 or road.half < 2.5 or road.half > 3.5:
+			continue
+		var site := (road.a+road.b)*0.5
+		if not interior.has_point(site):
+			continue
+		checked += 1
+		if checked > 24:
+			break
+		if not LocalEnvironment.bridge_clear(site,road,_network,job.solids,terrain.height_at,terrain.is_water):
+			continue
+		var across := road.dir.orthogonal()
+		var local := site-job.blocks.origin
+		job.models.append({"key":"pedestrian_bridge","position":Vector3(local.x,terrain.height_at(site),local.y),"yaw":atan2(-across.y,across.x)})
+		# Only the stair/pillar envelopes are solid for pedestrians and plants.
+		# The imported ramp/deck collider is attached separately on the main thread.
+		for side: float in [-1.0,1.0]:
+			var start := site+across*side*4.85
+			var end := site+across*side*14.05
+			var edge := road.dir*1.45
+			var ring := PackedVector2Array([start-edge,end-edge,end+edge,start+edge])
+			job.blocks.footprints.append(ring)
+			job.solids.add(ring)
+		return
 
 func is_open(point: Vector2, margin: float, job: TileJob = null) -> bool:
 	# False inside or within margin of any building or boundary wall. A tile still being worked out brings its own.
@@ -1544,3 +1593,4 @@ func _rail_box(mesh: SurfaceTool, center: Vector2, along: Vector2, width: float,
 		mesh.set_normal(Vector3(n.x,0,n.y))
 		for v in [Vector3(a.x,lo,a.y),Vector3(b.x,lo,b.y),Vector3(a.x,hi,a.y),Vector3(a.x,hi,a.y),Vector3(b.x,lo,b.y),Vector3(b.x,hi,b.y)]:
 			mesh.add_vertex(v)
+

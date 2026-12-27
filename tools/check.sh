@@ -18,6 +18,8 @@ godot --headless --path . --script res://tests/real_job_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/playable_trip_test.gd
 godot --headless --path . --script res://tests/touch_controls_test.gd
 godot --headless --path . --script res://tests/minimap_test.gd
+godot --headless --path . --script res://tests/local_environment_test.gd
+godot --headless --path . --script res://tests/local_environment_placement_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd
@@ -38,3 +40,4 @@ timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/juncti
 timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/kerb_test.gd
 timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/performance_test.gd
 bash tools/check_export.sh
+

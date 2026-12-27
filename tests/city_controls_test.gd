@@ -46,7 +46,7 @@ func _run() -> void:
 	var points: Array[Vector2] = []
 	for tile in scene.stream._loaded.values():
 		for node in tile.get_children():
-			if node.scene_file_path.ends_with("/tea_shop.glb"):
+			if node.get_meta("local_environment","") == "tea_stall":
 				var here := Vector2(node.global_position.x,node.global_position.z)
 				for other in points:
 					assert(here.distance_to(other) >= 99.99)
@@ -63,3 +63,4 @@ func _run() -> void:
 		assert(found)
 	print("PASS: minimap, selected charging route, spaced tea shops and new physical yards")
 	quit()
+
