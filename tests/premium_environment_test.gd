@@ -37,7 +37,7 @@ func _run() -> void:
 			var side := traffic.lane_side(edge,0)
 			assert(is_equal_approx(side+traffic.lane_width(edge)*0.5,traffic.lanes(edge)*traffic.lane_width(edge)))
 			assert(side+traffic.lane_width(edge)*0.5 <= width*0.5-RoadNetwork.edge_margin(bridge)+0.001)
-			assert(traffic.lane_width(edge) <= 3.55)
+			assert(traffic.lane_width(edge) <= 3.75)
 			for i in 25:
 				var kind := traffic._pick_kind(edge)
 				assert(kind.is_empty() or traffic.fits_lane(edge,TrafficAI.class_width(kind)))

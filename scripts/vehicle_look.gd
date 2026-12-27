@@ -64,7 +64,9 @@ static func body(art: String = "", original: Texture2D = null) -> ShaderMaterial
 		if original != null:
 			material.set_shader_parameter("art",original)
 		elif art != "":
-			material.set_shader_parameter("art",load("res://assets/traffic/buses/%s.jpg" % art))
+			var path := "res://assets/traffic/buses/%s.jpg" % art
+			if ResourceLoader.exists(path):
+				material.set_shader_parameter("art",load(path))
 		_bodies[art] = material
 	return _bodies[art]
 
@@ -137,3 +139,4 @@ static func roll(parts: Array[MeshInstance3D], metres: float) -> void:
 static func signal_to(parts: Array[MeshInstance3D], state: Vector4) -> void:
 	for part in parts:
 		part.set_instance_shader_parameter("signals",state)
+

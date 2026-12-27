@@ -78,11 +78,11 @@ static func storeys(item: Dictionary, area: float, code: int, main_road: bool) -
 	if item.get("type") in ["mosque","school","kindergarten"]:
 		return 2 if item["type"] == "mosque" else 3
 	if main_road and area > 230.0 and area < 1100.0 and code%4 == 0:
-		return 8+floori(roll*6.0)
+		return 5+floori(roll*4.0)
 	if area > 1400.0:
 		return 1+floori(roll*3.0)
 	var low := 1 if area < 70.0 else 2
-	var high := 3 if area < 70.0 else (5 if area < 160.0 else 7)
+	var high := 3 if area < 70.0 else (5 if area < 160.0 else 6)
 	return low+floori(pow(roll,0.8)*float(high-low+1))+(1 if main_road and area > 90.0 else 0)
 
 func add(item: Dictionary) -> void:
@@ -146,7 +146,8 @@ func add(item: Dictionary) -> void:
 		paint = PAINTS[0].lerp(paint,0.35)
 	var facade_paint := Color("#d6d2cc") if target == brick else paint
 	var trim := Color("#aaa69c") if target == brick else paint
-	var trades: bool = floors >= 2 and not blank and kind not in INSTITUTIONS and (area < 1800.0 or kind == "market")
+	var mapped_identity := bool(item.get("mapped_identity",false)) or not String(item.get("name","")).strip_edges().is_empty()
+	var trades: bool = not mapped_identity and floors >= 2 and not blank and kind not in INSTITUTIONS and kind not in ["bank","office","hotel","apartments"] and (area < 1800.0 or kind == "market")
 	for i in polygon.size():
 		var a := polygon[i]
 		var b := polygon[(i+1)%polygon.size()]
@@ -165,11 +166,15 @@ func add(item: Dictionary) -> void:
 			_shops(a,b,base,normal,code+i*5,trim)
 		if blank or length < 1.9 or height-start < 2.4:
 			_wall_quad(plain,a,b,base+start-sunk,base+height,normal,trim,length/3.0,(height-start)/3.0)
+			if detailed and road != null and length >= 5.0 and kind in ["industrial","warehouse","hangar"]:
+				_industrial_front(a,b,normal,base,height,code+i,trim)
 		else:
 			var bays := maxi(1,roundi(length/3.0))
 			var levels := maxi(1,roundi((height-start)/FLOOR))
 			var shift := float((code/3+i)%2)*0.5
 			_wall_quad(target,a,b,base+start-sunk,base+height,normal,facade_paint,float(bays)*0.5,float(levels)*0.5,shift,sunk*float(levels)*0.5/(height-start))
+			if detailed and road != null and target in [office,apartment,school,hospital] and length >= 4.5 and (road.major or kind in ["bank","office","commercial","hospital","clinic","school","college","university"]):
+				_civic_front(a,b,normal,base,height,bays,levels,kind,code+i,trim)
 			if detailed and road != null and target in [plaster,brick]:
 				_street_details(a,b,normal,base+start,(height-start)/levels,bays,levels,code+i,trim)
 				if not shopfront and height > 2.9:
@@ -187,16 +192,16 @@ func add(item: Dictionary) -> void:
 	_roof(polygon,triangles,base+height)
 	if kind == "mosque" and area > 50.0:
 		_mosque_top(polygon,area,base+height)
-		_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
-	elif kind in ["school","kindergarten","college","university"] and not item.has("levels"):
+		if not mapped_identity:
+			_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
+	elif not mapped_identity and kind in ["school","kindergarten","college","university"] and not item.has("levels"):
 		_sign_on_longest(polygon,streets,outward,base+3.0,1 if kind != "college" else 3,4.4)
-	elif kind in ["hospital","clinic"]:
+	elif not mapped_identity and kind in ["hospital","clinic"]:
 		_sign_on_longest(polygon,streets,outward,base+height-1.7,9,7.5)
 		_sign_on_longest(polygon,streets,outward,base+3.05,10,3.4)
-	elif kind == "market":
+	elif not mapped_identity and kind == "market":
 		_sign_on_longest(polygon,streets,outward,base+height-1.4,4+code%2,6.0)
-	elif target == apartment and code%3 == 0:
-		_sign_on_longest(polygon,streets,outward,base+3.3,6+code%2,2.6)
+	
 	if detailed and kind != "mosque" and floors >= 2 and area > 55.0 and not blank and (main_road or (beside_road and code%5 == 0) or floors > 6):
 		_rooftop(polygon,area,base+height,code,trim)
 
@@ -473,6 +478,56 @@ func _shops(a: Vector2, b: Vector2, base: float, normal: Vector2, code: int, tri
 			_wall_quad(plain,p,p+normal*0.32,from,base+SHOP,-along,shade,0.1,0.25)
 			_wall_quad(plain,q,q+normal*0.32,from,base+SHOP,along,shade,0.1,0.25)
 
+# Physically model only the most visible structure. Four to eight facade divisions
+# with depth instead of a new repeated picture or an unbounded window-by-window mesh.
+func _civic_front(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, bays: int, levels: int, kind: String, code: int, trim: Color) -> void:
+	var length := a.distance_to(b)
+	var unit := (b-a)/length
+	var count := mini(3,bays)
+	var stone := trim.lerp(Color("#aaa79e"),0.55)
+	var steel := Color("#535d5b")
+	var commercial := kind in ["office","bank","commercial","retail","hotel","hospital","clinic"]
+	# Columns are continuous to the first slab, not false repeated full-front labels.
+	for i in range(count+1):
+		var at := a.lerp(b,float(i)/count)
+		var left := at-unit*0.075 if i > 0 else at
+		var right := at+unit*0.075 if i < count else at
+		_shelf(fine_plain,left,right,normal,0.11,base+0.12,base+minf(height-0.05,3.0),stone,false,Vector2i(0,1))
+	# Break the glazed facade with real slab and sill shadow lines.
+	for i in range(1,mini(levels,3)):
+		var y := base+height*float(i)/levels
+		_shelf(fine_plain,a,b,normal,0.11,y-0.12,y+0.015,stone,false,Vector2i(0,1))
+	if not commercial or height < 2.8:
+		return
+	var center := a.lerp(b,0.5)
+	var half := minf(length*0.27,1.55)
+	var p := center-unit*half
+	var q := center+unit*half
+	var offset := normal*0.025
+	# Neutral entrance glazing and a solid canopy. Actual POI names are rendered separately.
+	_wall_quad(fine_dark,p+offset,q+offset,base+0.12,base+2.35,normal,Color("#b6c3c5"),1,1)
+	for at: Vector2 in [p,center,q]:
+		_shelf(fine_plain,at-unit*0.045,at+unit*0.045,normal,0.085,base+0.12,base+2.38,steel,false)
+	_shelf(fine_plain,p,q,normal,0.10,base+1.05,base+1.10,steel,false)
+	_shelf(fine_plain,p-unit*0.12,q+unit*0.12,normal,0.28,base+2.70,base+2.85,stone,false)
+	_shelf(fine_plain,p-unit*0.10,q+unit*0.10,normal,0.18,base-0.05,base+0.13,stone,false)
+
+func _industrial_front(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, code: int, trim: Color) -> void:
+	var unit := (b-a).normalized()
+	var center := a.lerp(b,0.5)
+	var half := minf(a.distance_to(b)*0.35,2.4)
+	var p := center-unit*half
+	var q := center+unit*half
+	var high := base+minf(height-0.35,3.5)
+	var grey := Color("#777f7d").lerp(trim,0.12)
+	_wall_quad(fine_plain,p+normal*0.025,q+normal*0.025,base+0.10,high,normal,grey,2,1)
+	for i in range(1,9):
+		var y := lerpf(base+0.10,high,float(i)/9)
+		_shelf(fine_plain,p,q,normal,0.045,y,y+0.022,grey.darkened(0.25),false,Vector2i.ZERO)
+	for at: Vector2 in [p,q]:
+		_shelf(fine_plain,at-unit*0.08,at+unit*0.08,normal,0.12,base,high+0.16,trim.darkened(0.16),false)
+	_shelf(fine_plain,p,q,normal,0.18,high,high+0.16,trim.darkened(0.15),false)
+
 func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise: float, bays: int, levels: int, code: int, trim: Color) -> void:
 	var along := (b-a)/float(bays)
 	var unit := along.normalized()
@@ -482,7 +537,9 @@ func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise:
 	var raised: bool = base > terrain.height_at(a)+2.5
 	for bay in mini(bays,14):
 		var middle := a+along*(float(bay)+0.5)
-		for level in mini(levels,7):
+		# The lower five storeys get geometry; high floor reveals remain in the
+		# facade shader, rather than spending near-mesh triangles above eye level.
+		for level in mini(levels,5):
 			var floor_y := base+rise*level
 			var spin := absi(hash(Vector3i(code,bay,level)))
 			if (bay == balcony or bay == twin) and (level > 0 or raised):

@@ -186,6 +186,9 @@ var _visuals: Array[Node3D] = []
 # A vehicle keeps its slot for life. The slot borrows a model of the right kind and hands it back afterwards.
 var _bodies: Array[Body] = []
 var _spare: Dictionary = {}
+# Bound detached model nodes across liveries, not just per model.
+const SPARE_LIMIT := 12
+var _spare_count := 0
 # The car each slot is dressed as, and whether it carried a fare.
 var _worn: Array = []
 var _worn_fare := PackedInt32Array()
@@ -409,13 +412,15 @@ func lane_side(edge: Dictionary, lane: int) -> float:
 	return lane_width(edge)*(center-clampi(lane,0,lanes(edge)-1)-0.5)
 
 func fits_lane(edge: Dictionary, body_width: float) -> bool:
-	return lane_width(edge) >= body_width+0.24
+	return lane_width(edge) >= body_width+(0.38 if body_width >= 2.8 else 0.24)
 
 # Actual imported preview GLB envelopes, including projecting mirrors.
 # Preserve body collision geometry; use the visible envelope for lane clearance.
 static func model_width(key: String, body_width: float) -> float:
-	if key.begins_with("city_"):
+	if key.begins_with("city_") or key.begins_with("highway_") or key in ["scania","shohagh","selega"]:
 		return maxf(body_width,2.92)
+	if key.begins_with("local_"):
+		return maxf(body_width,2.63)
 	if key == "hatchback":
 		return maxf(body_width,1.85)
 	return body_width
@@ -1909,6 +1914,7 @@ static func _livery(key: String) -> String:
 func _borrow(kind: String) -> Body:
 	var spare: Array = _spare.get(kind,[])
 	if not spare.is_empty():
+		_spare_count -= 1
 		return spare.pop_back()
 	var body := Body.new()
 	body.model_key = kind
@@ -1966,8 +1972,9 @@ func _hand_back(body: Body) -> void:
 	body.node.get_parent().remove_child(body.node)
 	if not _spare.has(body.model_key):
 		_spare[body.model_key] = []
-	if _spare[body.model_key].size() < (1 if GEOMETRY.has(body.model_key) else 3):
+	if _spare_count < SPARE_LIMIT and _spare[body.model_key].size() < (1 if GEOMETRY.has(body.model_key) else 3):
 		_spare[body.model_key].append(body)
+		_spare_count += 1
 	else:
 		body.node.queue_free()
 
@@ -1976,6 +1983,7 @@ func _exit_tree() -> void:
 		for body: Body in bodies:
 			body.node.free()
 	_spare.clear()
+	_spare_count = 0
 
 func _dress(slot: int, car: Dictionary) -> void:
 	# Show the right body in this slot, painted once per vehicle.
@@ -2003,7 +2011,10 @@ func _dress(slot: int, car: Dictionary) -> void:
 		if kind == "city_bus":
 			VehicleLook.wear(node,model_key)
 		var tone: Color = CAR_PAINT[number%CAR_PAINT.size()]
-		if kind == "ambulance":
+		if kind == "city_bus":
+			# Buses use their actual authored livery atlas, not a random car colour.
+			tone = Color.WHITE
+		elif kind == "ambulance":
 			tone = Color("#ecece8")
 		elif model_key in ["microbus","commuter","pickup"] and number%4 != 0:
 			# Local passenger vans and goods carriers are predominantly light coloured.

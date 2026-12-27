@@ -401,7 +401,7 @@ void fragment() {
 		// Both faces of the pane mirror.
 		mirror = mix(0.03 + 0.25 * edge, 0.125 + 0.86 * edge, clear) * (1.0 - 0.9 * reveal);
 	} else if (kind == 19 || kind == 20) {
-		rough = kind == 20 ? 0.30 : 0.42;
+		rough = kind == 20 ? 0.29 : 0.44;
 		shine = 0.45;
 		mirror = kind == 20 ? 0.065 + 0.80 * edge : 0.035 + 0.40 * edge;
 	} else if (kind == 12) {
@@ -519,6 +519,19 @@ void fragment() {
 		rough = 0.5;
 		shine = 0.4;
 		mirror = 0.02 + 0.20 * edge;
+	}
+	// Bus-specific surface wear, using the existing livery and no extra texture samples.
+	// The lower body picks up road dust; rain streaks are subtle and leave operator lettering intact.
+	if ((kind == 18 || kind == 19 || kind == 20) && clear < 0.1 && crew.x > 3.5) {
+		float skirt = (1.0 - smoothstep(0.48, 1.13, here.y)) * (0.65 + 0.35 * sin(here.z * 3.1 + here.x * 5.0));
+		float streak = 0.0;
+		if (!simple) {
+			float strip = abs(skin.x) > 0.5 ? here.z : here.x;
+			streak = smoothstep(0.68, 0.98, hash(floor(strip * 15.0) + crew.w)) * (1.0 - smoothstep(1.0, 1.9, here.y)) * 0.035;
+		}
+		base = mix(base, vec3(0.34, 0.29, 0.22), skirt * 0.10 + streak);
+		rough = clamp(rough + skirt * 0.18 + streak, 0.0, 1.0);
+		mirror *= 1.0 - skirt * 0.48;
 	}
 	// Sills and bumpers get less of the sky than bonnet and roof.
 	float shade = here.y > 0.0 && kind != 4 ? mix(mix(0.60, 1.0, smoothstep(0.10, 0.95, here.y)), 1.0, clamp(n.y, 0.0, 1.0)) : 1.0;

@@ -16,6 +16,8 @@ class TileJob:
 	var roads: Array[Dictionary] = []
 	var bridges: Array[Dictionary] = []
 	var pois: Array[Dictionary] = []
+	var mapped_sites: Array[PackedVector2Array] = []
+	var bridge_approaches: Array[PackedVector2Array] = []
 	var streets: StreetMesher
 	var models: Array[Dictionary] = []
 	var blocks: BuildingMesher
@@ -38,6 +40,10 @@ var terrain := TerrainGrid.new()
 var _bridges: Dictionary = {}
 var _road_cache: Dictionary = {}
 var _footprints: Dictionary = {}
+var _mapped_sites: Dictionary = {}
+var _water_overlay: Dictionary = {}
+var _water_ways: Dictionary = {}
+var _footbridge_sites: Array = []
 var _pois: Dictionary = {}
 var _rails: Dictionary = {}
 var _packed_index: Dictionary = {}
@@ -248,6 +254,10 @@ func open_region(directory: String) -> bool:
 	_bridges.clear()
 	_road_cache.clear()
 	_footprints.clear()
+	_mapped_sites.clear()
+	_water_overlay.clear()
+	_water_ways.clear()
+	_footbridge_sites.clear()
 	_pois.clear()
 	_rails.clear()
 	_islands.clear()
@@ -318,6 +328,8 @@ func open_region(directory: String) -> bool:
 	attribution = String(parsed.get("attribution",""))
 	if terrain.open(directory.path_join("elevation.json")):
 		attribution += "\nElevation: Mapzen / AWS Terrain Tiles (SRTM)"
+	if _city_mode:
+		_load_map_overlays(directory)
 	source_name = String(parsed.get("source","Unknown source"))
 	region_name = String(parsed.get("region","Unknown region"))
 	bounds_m = Rect2()
@@ -364,7 +376,7 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			_loaded.erase(tile)
 			road_revision += 1
 			station_revision += 1
-			for store: Dictionary in [_bridges,_road_cache,_footprints,_pois,_rails,_islands,_solids,_walkways,_kerbs,_bumps,_dumps,_stations,_slim_posts]:
+			for store: Dictionary in [_bridges,_road_cache,_footprints,_mapped_sites,_pois,_rails,_islands,_solids,_walkways,_kerbs,_bumps,_dumps,_stations,_slim_posts]:
 				store.erase(tile)
 	for tile: Vector2i in _ring.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
@@ -596,7 +608,10 @@ func refresh_scenery(center: Vector2, spread: bool = false) -> void:
 			var poi: Array = []
 			for points in _pois.values():
 				poi.append_array(points)
-			_city_details.refresh(center,roads,footprints,poi,terrain,_scenery,spread))
+			var mapped: Array = []
+			for values: Array in _mapped_sites.values():
+				mapped.append_array(values)
+			_city_details.refresh(center,roads,mapped,poi,terrain,_scenery,spread))
 		steps.append(func():
 			controls.survey(center)
 			_city_details.crowd.rebuild(self,center,_scenery.posts()+controls.posts()+_loose_posts()))
@@ -707,7 +722,11 @@ func _clear_design_width(tile: Vector2i, buildings: Array) -> Array:
 		for pair: Array in item.get("footprint",[]):
 			polygon.append(Vector2(float(pair[0]),float(pair[1])))
 		if polygon.size() < 3:
-			result.append(item)
+			continue
+		var world_poly := PackedVector2Array()
+		for v: Vector2 in polygon:
+			world_poly.append(v+origin)
+		if _reserved_plot(world_poly):
 			continue
 		var roads: Dictionary = {}
 		# Sample long footprint edges as well as vertices, so a road cutting
@@ -718,7 +737,7 @@ func _clear_design_width(tile: Vector2i, buildings: Array) -> Array:
 			var steps := maxi(1,ceili(a.distance_to(b)/12.0))
 			for j in steps+1:
 				for road: RoadNetwork.Road in _network.near(a.lerp(b,float(j)/steps)):
-					if road.half > road.source_half+0.01:
+					if not road.bridge:
 						roads[road] = true
 		var parts: Array[PackedVector2Array] = [polygon]
 		var changed := false
@@ -743,6 +762,11 @@ func _clear_design_width(tile: Vector2i, buildings: Array) -> Array:
 			result.append(item)
 			continue
 		for part: PackedVector2Array in parts:
+			var world_part := PackedVector2Array()
+			for v: Vector2 in part:
+				world_part.append(v+origin)
+			if _reserved_plot(world_part):
+				continue
 			var row := item.duplicate()
 			var points: Array = []
 			for point: Vector2 in part:
@@ -753,14 +777,34 @@ func _clear_design_width(tile: Vector2i, buildings: Array) -> Array:
 
 # Infill is illustrative, so skip only new collisions introduced by a wider
 # arterial. Never shrink a storefront or its collision separately.
+func _reserved_plot(poly: PackedVector2Array) -> bool:
+	var center := Vector2.ZERO
+	for v: Vector2 in poly:
+		center += v/float(poly.size())
+	if _network.in_median(center) or terrain.is_water(center):
+		return true
+	var reserved := 0
+	for i in poly.size():
+		var v := poly[i]
+		var middle := (v+poly[(i+1)%poly.size()])*0.5
+		for sample: Vector2 in [v,middle]:
+			if _network.in_median(sample) or terrain.is_water(sample):
+				reserved += 1
+	return reserved >= 2
+
 func _plot_clear_of_widening(center: Vector2, facing: Vector2, width: float, depth: float) -> bool:
 	var side := facing.orthogonal()
 	var poly := PackedVector2Array([center-side*width*0.5-facing*depth*0.5,center+side*width*0.5-facing*depth*0.5,center+side*width*0.5+facing*depth*0.5,center-side*width*0.5+facing*depth*0.5])
+	if _reserved_plot(poly):
+		return false
 	var candidates: Dictionary = {}
-	for point: Vector2 in poly:
-		for road: RoadNetwork.Road in _network.near(point):
-			if road.half > road.source_half+0.01:
-				candidates[road] = true
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i+1)%poly.size()]
+		for f: float in [0.0,0.5,1.0]:
+			for road: RoadNetwork.Road in _network.near(a.lerp(b,f)):
+				if not road.bridge:
+					candidates[road] = true
 	for road: RoadNetwork.Road in candidates:
 		var reach := road.half+0.25
 		var along := road.dir*reach
@@ -829,8 +873,14 @@ func _lay_streets(job: TileJob) -> void:
 				water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				chunk.add_child(water)
 	_add_streets(chunk,job)
-	if data.get("water") is Array and not data["water"].is_empty():
-		_add_water(chunk,data["water"],tile_origin)
+	var water_features: Array = []
+	for feature: Dictionary in data.get("water",[]):
+		if not _water_ways.has(String(feature.get("way",""))):
+			water_features.append(feature)
+	if not water_features.is_empty():
+		_add_water(chunk,water_features,tile_origin)
+	if _water_overlay.has(tile):
+		_add_water(chunk,_water_overlay[tile],tile_origin,true)
 	if data.get("rails") is Array and not data["rails"].is_empty():
 		_add_railway(chunk,data["rails"],tile_origin,tile)
 	if chunk.get_child_count() == 0 and job.blocks.footprints.is_empty():
@@ -840,7 +890,32 @@ func _lay_streets(job: TileJob) -> void:
 	job.chunk = chunk
 	_loaded[tile] = chunk
 
-func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
+func _load_map_overlays(directory: String) -> void:
+	var path := directory.path_join("mapped_water_overlay.json")
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			for way: String in parsed.get("ways",[]):
+				_water_ways[way] = true
+			for key: String in parsed.get("tiles",{}):
+				var bits := key.split("_")
+				if bits.size() != 2:
+					continue
+				var tile := Vector2i(int(bits[0]),int(bits[1]))
+				var features: Array = parsed.tiles[key]
+				_water_overlay[tile] = features
+				for feature: Dictionary in features:
+					var ring := PackedVector2Array()
+					for pair: Array in feature.get("footprint",[]):
+						ring.append(Vector2(float(pair[0]),float(pair[1]))+Vector2(tile)*chunk_size)
+					terrain.add_mapped_water(tile,ring,chunk_size)
+	var bridge_path := directory.path_join("footbridge_sites.json")
+	if FileAccess.file_exists(bridge_path):
+		var sites: Variant = JSON.parse_string(FileAccess.get_file_as_string(bridge_path))
+		if sites is Dictionary:
+			_footbridge_sites = sites.get("sites",[])
+
+func _add_water(chunk: Node3D, features: Array, origin: Vector2, conform: bool = false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = 0
@@ -848,12 +923,27 @@ func _add_water(chunk: Node3D, features: Array, origin: Vector2) -> void:
 		var polygon := PackedVector2Array()
 		for pair in feature.get("footprint",[]):
 			polygon.append(Vector2(float(pair[0]),float(pair[1])))
-		var indices := Geometry2D.triangulate_polygon(polygon)
-		for i in indices:
-			var point := polygon[i]
-			surface.set_normal(Vector3.UP)
-			surface.add_vertex(Vector3(point.x,terrain.height_at(point+origin)+0.08,point.y))
-			count += 1
+		# Clip the shoreline to each terrain triangle. Both use the same
+		# elevation interpolation so the water cannot disappear below ground.
+		var parts: Array[PackedVector2Array] = [polygon]
+		if conform and terrain.available():
+			parts.clear()
+			var step := terrain.step_m
+			for x in ceili(chunk_size/step):
+				for y in ceili(chunk_size/step):
+					var a := Vector2(x*step,y*step)
+					var b := Vector2(minf(a.x+step,chunk_size),a.y)
+					var c := Vector2(a.x,minf(a.y+step,chunk_size))
+					var d := Vector2(b.x,c.y)
+					for tri: PackedVector2Array in [PackedVector2Array([a,b,c]),PackedVector2Array([c,b,d])]:
+						parts.append_array(Geometry2D.intersect_polygons(polygon,tri))
+		for part: PackedVector2Array in parts:
+			var indices := Geometry2D.triangulate_polygon(part)
+			for i in indices:
+				var point := part[i]
+				surface.set_normal(Vector3.UP)
+				surface.add_vertex(Vector3(point.x,terrain.height_at(point+origin)+0.12,point.y))
+				count += 1
 	if count > 0:
 		surface.index()
 		var mesh := MeshInstance3D.new()
@@ -1082,7 +1172,9 @@ func _street_models(job: TileJob) -> void:
 func _attach_models(job: TileJob) -> void:
 	for entry in job.models:
 		var model: Node3D
-		if LocalEnvironment.SCENES.has(entry.key):
+		if entry.key == "mapped_span_bridge":
+			model = LocalEnvironment.make_span_bridge(float(entry.half_span))
+		elif LocalEnvironment.SCENES.has(entry.key):
 			model = LocalEnvironment.make_model(entry.key)
 		else:
 			var scene: PackedScene = CITY_MODELS[entry.key]
@@ -1096,6 +1188,32 @@ func _attach_models(job: TileJob) -> void:
 				mesh.visibility_range_end_margin = 6.0
 		job.chunk.add_child(model)
 
+func _classify_building(item: Dictionary, origin: Vector2, pois: Array[Dictionary]) -> Dictionary:
+	var ring := PackedVector2Array()
+	for pair: Array in item.get("footprint",[]):
+		ring.append(Vector2(float(pair[0]),float(pair[1]))+origin)
+	var types := {"bank":"bank","hospital":"hospital","clinic":"clinic","school":"school","college":"college","university":"university","marketplace":"market","office":"office"}
+	var detected: String = ""
+	var conflict := false
+	var named := not String(item.get("name","")).strip_edges().is_empty()
+	for poi: Dictionary in pois:
+		if not Geometry2D.is_point_in_polygon(poi.p,ring):
+			continue
+		var kind := String(poi.get("kind",""))
+		if kind in ["tree","bus_stop","crossing","parking","bench","traffic_signals","shelter","ferry_terminal","boat_rental"]:
+			continue
+		named = named or not String(poi.get("name","")).strip_edges().is_empty() or not String(poi.get("bn","")).strip_edges().is_empty()
+		if types.has(kind):
+			var candidate := String(types[kind])
+			conflict = conflict or (not detected.is_empty() and detected != candidate)
+			detected = candidate
+	var result := item.duplicate()
+	if named:
+		result["mapped_identity"] = true
+	if String(item.get("type","yes")) in ["yes","building"] and not detected.is_empty() and not conflict:
+		result["type"] = detected
+	return result
+
 func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 	var blocks := BuildingMesher.new(_network,terrain,Vector2(job.tile)*chunk_size)
 	blocks.detailed = _city_mode
@@ -1104,9 +1222,27 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 	for item in buildings:
 		if item is Dictionary and item.get("footprint") is Array and not _hidden.has(String(item.get("way",""))):
 			if not has_landmark or not _landmark(job,item):
-				blocks.add(item)
-	_add_plots(job)
+				var before := blocks.footprints.size()
+				var typed := _classify_building(item,blocks.origin,job.pois)
+				blocks.add(typed)
+				if blocks.footprints.size() > before:
+					var ring: PackedVector2Array = blocks.footprints[before]
+					job.mapped_sites.append(ring)
+					var title := String(item.get("name","")).strip_edges()
+					if not title.is_empty():
+						var point := Vector2.ZERO
+						for v: Vector2 in ring:
+							point += v/float(ring.size())
+						if Geometry2D.is_point_in_polygon(point,ring):
+							job.pois.append({"id":"w"+String(item.get("way","")),"p":point,"kind":"building","name":title,"bn":item.get("bn","")})
 	for polygon in blocks.footprints+blocks.walls:
+		job.solids.add(polygon)
+	if _city_mode:
+		_local_footbridge(job)
+	var existing_footprints := blocks.footprints.size()
+	var existing_walls := blocks.walls.size()
+	_add_plots(job)
+	for polygon in blocks.footprints.slice(existing_footprints)+blocks.walls.slice(existing_walls):
 		job.solids.add(polygon)
 	if _city_mode:
 		# Moder Gorob in the Bangla Academy grounds, relative to the Dhaka origin.
@@ -1115,7 +1251,6 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 			var ring := PackedVector2Array([site+Vector2(-1.29,-1),site+Vector2(1.29,-1),site+Vector2(1.29,1),site+Vector2(-1.29,1)])
 			_place_model(job,"monument",site,PI*0.5,ring,4.1,true)
 		_street_models(job)
-		_local_footbridge(job)
 
 func _raise_buildings() -> void:
 	if _raising == null:
@@ -1134,6 +1269,7 @@ func _raise_buildings() -> void:
 	_walkways[tile] = job.walkways
 	_kerbs[tile] = job.kerbs
 	_footprints[tile] = blocks.footprints
+	_mapped_sites[tile] = job.mapped_sites
 	_stations[tile] = blocks.stations
 	station_revision += 1
 	_slim_posts[tile] = blocks.posts+job.streets.posts
@@ -1231,10 +1367,20 @@ func _add_plots(job: TileJob) -> void:
 		var facing := Vector2.from_angle(data.decode_u16(at+4)/65536.0*TAU)
 		var width := data[at+6]*0.25
 		var depth := data[at+7]*0.25
+		if not _plot_clear_of_widening(center,facing,width,depth):
+			continue
+		var side := facing.orthogonal()*width*0.5
+		var forward := facing*depth*0.5
+		var plot := PackedVector2Array([center-side-forward,center+side-forward,center+side+forward,center-side+forward])
+		var reserved := false
+		for ring: PackedVector2Array in job.bridge_approaches:
+			if not Geometry2D.intersect_polygons(plot,ring).is_empty():
+				reserved = true
+				break
+		if reserved:
+			continue
 		if data[at+8] == 2 and Vector2i((center*10.0).round()) in EXTRA_YARDS:
 			blocks.add_plot(center,facing,width,depth,7,1)
-			continue
-		if not _plot_clear_of_widening(center,facing,width,depth):
 			continue
 		if job.shops.has(at):
 			_tea_shop(job,job.shops[at],facing)
@@ -1347,36 +1493,74 @@ func _tea_shop(job: TileJob, site: Vector2, facing: Vector2) -> void:
 	_place_model(job,"tea_stall",site,atan2(facing.x,facing.y),ring,size.y,true)
 
 func _local_footbridge(job: TileJob) -> void:
-	# A decorative (not mapped) crossing. Do not place under elevated rail/road
-	# or where the stairs/pillars would enter traffic, footprints or water.
-	if not job.bridges.is_empty() or not job.data.get("rails",[]).is_empty():
-		return
-	var interior := Rect2(job.blocks.origin,Vector2.ONE*chunk_size).grow(-18.0)
-	var checked := 0
-	for road: RoadNetwork.Road in _network.roads(job.tile):
-		if not road.major or road.bridge or road.flow != 0 or road.length < 38.0 or road.half < 2.5 or road.half > 3.5:
+	# Source-backed approximate crossings only. Resolve against actual road
+	# centerlines and check approach/support footprints before reserving.
+	var interior := Rect2(job.blocks.origin,Vector2.ONE*chunk_size)
+	for record: Dictionary in _footbridge_sites:
+		var point := Vector2(float(record.p[0]),float(record.p[1]))
+		if not interior.has_point(point):
 			continue
-		var site := (road.a+road.b)*0.5
-		if not interior.has_point(site):
+		var nearest: RoadNetwork.Road = null
+		var distance := 26.0
+		for road: RoadNetwork.Road in _network.near(point):
+			if not road.major or road.bridge or _network.is_slip(road):
+				continue
+			var gap := Geometry2D.get_closest_point_to_segment(point,road.a,road.b).distance_to(point)
+			if gap < distance:
+				distance = gap
+				nearest = road
+		if nearest == null:
 			continue
-		checked += 1
-		if checked > 24:
-			break
-		if not LocalEnvironment.bridge_clear(site,road,_network,job.solids,terrain.height_at,terrain.is_water):
-			continue
-		var across := road.dir.orthogonal()
-		var local := site-job.blocks.origin
-		job.models.append({"key":"pedestrian_bridge","position":Vector3(local.x,terrain.height_at(site),local.y),"yaw":atan2(-across.y,across.x)})
-		# Only the stair/pillar envelopes are solid for pedestrians and plants.
-		# The imported ramp/deck collider is attached separately on the main thread.
-		for side: float in [-1.0,1.0]:
-			var start := site+across*side*4.85
-			var end := site+across*side*14.05
-			var edge := road.dir*1.45
-			var ring := PackedVector2Array([start-edge,end-edge,end+edge,start+edge])
-			job.blocks.footprints.append(ring)
-			job.solids.add(ring)
-		return
+		var foot := Geometry2D.get_closest_point_to_segment(point,nearest.a,nearest.b)
+		var across := nearest.dir.orthogonal()
+		for shift: float in [0.0,4.0,-4.0,8.0,-8.0,12.0,-12.0]:
+			var candidate := foot+nearest.dir*shift
+			var low := -nearest.half
+			var high := nearest.half
+			for r: RoadNetwork.Road in _network.near(candidate):
+				if r == nearest or r.bridge or not r.major or absf(r.dir.dot(nearest.dir))<0.85:
+					continue
+				var hit := Geometry2D.get_closest_point_to_segment(candidate,r.a,r.b)
+				var offset := (hit-candidate).dot(across)
+				if absf(offset) < 22.0 and absf((hit-candidate).dot(nearest.dir))<3.0:
+					low = minf(low,offset-r.half)
+					high = maxf(high,offset+r.half)
+			var center := candidate+across*(low+high)*0.5
+			var half_span := (high-low)*0.5+1.5
+			if half_span > 20.0 or half_span < 3.5:
+				continue
+			for direction: float in [1.0,-1.0]:
+				var heading := nearest.dir*direction
+				var clear := true
+				var ground := terrain.height_at(center)
+				var rings: Array[PackedVector2Array] = []
+				for side: float in [-1.0,1.0]:
+					var start := center+across*half_span*side
+					var end := start+heading*12.5
+					var edge := across*1.0
+					var ring := PackedVector2Array([start-edge-heading*0.4,start+edge-heading*0.4,end+edge,end-edge])
+					rings.append(ring)
+					for i in 14:
+						for off: float in [-0.85,0.0,0.85]:
+							var sample := start.lerp(end,float(i)/13.0)+across*off
+							if not is_open(sample,0.15,job) or _network.on_carriageway(sample,0.10) or terrain.is_water(sample) or absf(terrain.height_at(sample)-ground)>0.9:
+								clear = false
+				if not clear:
+					continue
+				# Reject overhead clashes across the full span, not merely slab supports.
+				for i in ceili(half_span*2.0)+1:
+					var sample := center+across*lerpf(-half_span,half_span,float(i)/maxi(1,ceili(half_span*2.0)))
+					if _network.under_flyover(sample):
+						clear = false
+				if not clear:
+					continue
+				var local := center-job.blocks.origin
+				job.models.append({"key":"mapped_span_bridge","position":Vector3(local.x,ground,local.y),"yaw":atan2(heading.x,heading.y),"half_span":half_span})
+				for ring in rings:
+					job.bridge_approaches.append(ring)
+					job.blocks.footprints.append(ring)
+					job.solids.add(ring)
+				return
 
 func is_open(point: Vector2, margin: float, job: TileJob = null) -> bool:
 	# False inside or within margin of any building or boundary wall. A tile still being worked out brings its own.

@@ -98,8 +98,9 @@ func _run() -> void:
 	blocker["position"] = Vector2(80,-1.75)
 	traffic._index_traffic()
 	traffic._tick += 25
+	var before := Vector2(follower["position"])
 	traffic._give_way(follower)
-	assert(follower["lane"] == 0 and follower["position"] == Vector2(40,1.75))
+	assert(follower["lane"] == 0 and Vector2(follower["position"]).distance_to(before) < 0.001)
 	# A pedestrian or the player's nose behind a car vetoes reversing.
 	_reset(7.0,0.5)
 	traffic.player.position = Vector3(35,0,-1.75)

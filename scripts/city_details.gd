@@ -46,8 +46,11 @@ func _letter(job: Array) -> void:
 		var width: float = job[4]
 		var trim := Geometry.box(sign,Vector3.ZERO,Vector3(width+0.10,0.68,0.10),Geometry.material(Color("5b625e"),0.55,0.25))
 		var plate := Geometry.box(sign,Vector3(0,0,0.06),Vector3(width,0.60,0.035),Geometry.material(Color("244f41"),0.62,0.15))
-		var letters := ArchitectureSign.letters(job[1],width,0.60,Color("f0efdc"))
-		letters.position.z += 0.078
+		# Arbitrary OSM Bengali strings can contain self-intersecting font
+		# outlines that Godot TextMesh cannot extrude. Use shaped font glyphs
+		# over the physical board; retain extruded geometry for vetted assets.
+		var letters := mapped_letters(job[1],width)
+		letters.position.z = 0.086
 		sign.add_child(letters)
 		for instance in [trim,plate,letters]:
 			instance.visibility_range_end = 100.0
@@ -57,6 +60,22 @@ func _letter(job: Array) -> void:
 	sign.position = job[2]
 	sign.rotation.y = job[3]
 	sign.show()
+
+static func mapped_letters(title: String, width: float) -> Label3D:
+	var line := TextLine.new()
+	line.add_string(title,SIGN_FONT,64)
+	var size := line.get_size()
+	var letters := Label3D.new()
+	letters.text = title
+	letters.font = SIGN_FONT
+	letters.font_size = 64
+	letters.outline_size = 0
+	letters.pixel_size = minf(width*0.88/maxf(size.x,1.0),0.40/maxf(size.y,1.0))
+	letters.modulate = Color("f0efdc")
+	letters.shaded = true
+	letters.double_sided = false
+	letters.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	return letters
 
 func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois: Array, terrain: TerrainGrid, _scenery: StreetScenery, spread: bool = false) -> void:
 	var wanted: Array = []
@@ -70,7 +89,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 			near_buildings.append(polygon)
 	var candidates: Array = []
 	for poi in pois:
-		if poi["kind"] != "tree" and poi["p"].distance_to(center)<100:
+		if poi["kind"] not in ["tree","bus_stop","taxi","ferry_terminal","station","traffic_signals","crossing","bench","toilets","parking","shelter","boat_rental"] and poi["p"].distance_to(center)<100:
 			candidates.append(poi)
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary): return a["p"].distance_to(center)<b["p"].distance_to(center))
 	var count: int = 0
@@ -83,7 +102,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 		var facade := Vector2.ZERO
 		var frontage := 0.0
 		for polygon: PackedVector2Array in near_buildings:
-			if polygon[0].distance_to(point)>45:
+			if polygon[0].distance_to(point)>65 or not Geometry2D.is_point_in_polygon(point,polygon):
 				continue
 			for i in polygon.size():
 				var a: Vector2 = polygon[i]
@@ -92,7 +111,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 					continue
 				var wall := Geometry2D.get_closest_point_to_segment(point,a,b)
 				var gap := point.distance_to(wall)
-				if (not Geometry2D.is_point_in_polygon(point,polygon) and gap > 4.0) or gap >= best:
+				if gap >= best:
 					continue
 				var middle := (a+b)*0.5
 				for road in nearby_roads:
@@ -114,18 +133,18 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 					facing=normal
 		if not is_finite(best):
 			continue
-		var text: String = String(poi["bn"]) if not String(poi["bn"]).is_empty() else String(poi["name"])
+		var text: String = String(poi["bn"]).strip_edges() if not String(poi["bn"]).strip_edges().is_empty() else String(poi["name"]).strip_edges()
 		if text.strip_edges().is_empty():
 			continue
 		var width := minf(frontage*0.86,clampf(text.length()*0.22,1.5,5.5))
 		var occupied := false
 		for previous in wanted:
-			if Vector2(previous[2].x,previous[2].z).distance_to(facade) < 1.0:
+			if Vector2(previous[2].x,previous[2].z).distance_to(facade) < maxf(width,float(previous[4]))*0.72:
 				occupied = true
 				break
 		if occupied:
 			continue
-		wanted.append([-1,text.left(32),Vector3(facade.x,terrain.height_at(facade)+2.45,facade.y),atan2(facing.x,facing.y),width])
+		wanted.append([-1,text,Vector3(facade.x,terrain.height_at(facade)+2.45,facade.y),atan2(facing.x,facing.y),width])
 		count += 1
 	# A board that is still wanted stays exactly where it is.
 	_lettering.clear()

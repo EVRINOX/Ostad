@@ -36,12 +36,15 @@ func _run() -> void:
 	bridge.solids = SolidIndex.new()
 	bridge.chunk = Node3D.new()
 	stream._local_footbridge(bridge)
+	assert(bridge.models.is_empty()) # No fictitious site.
+	stream._footbridge_sites = [{"name":"synthetic fixture","p":[250,250]}]
+	stream._local_footbridge(bridge)
 	assert(bridge.models.size() == 1)
-	assert(bridge.models[0].key == "pedestrian_bridge")
+	assert(bridge.models[0].key == "mapped_span_bridge")
 	assert(bridge.blocks.footprints.size() == 2)
 	assert(bridge.blocks.barrier.is_empty())
 	assert(bridge.solids.clear(Vector2(250,250),1.0))
-	assert(not bridge.solids.clear(Vector2(250,260),0.0))
+	assert(not bridge.solids.clear(Vector2(250,254.5),0.0))
 	stream._attach_models(bridge)
 	assert(bridge.chunk.get_child(0).get_node("BridgeCollision") is StaticBody3D)
 	bridge.chunk.free()

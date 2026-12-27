@@ -22,6 +22,9 @@ godot --headless --path . --script res://tests/local_environment_test.gd
 godot --headless --path . --script res://tests/local_environment_placement_test.gd
 godot --headless --path . --script res://tests/premium_environment_test.gd
 godot --headless --path . --script res://tests/arterial_vegetation_test.gd
+godot --headless --path . --script res://tests/dhaka_corridor_test.gd
+godot --headless --path . --script res://tests/bus_visual_detail_test.gd
+godot --headless --path . --script res://tests/dhaka_real_corridor_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
 godot --headless --path . --script res://tests/traffic_test.gd

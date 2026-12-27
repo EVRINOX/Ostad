@@ -6,6 +6,8 @@ var step_m: float = 25.0
 var width: int
 var depth: int
 var water_rows: Array = []
+var mapped_water: Dictionary = {}
+var mapped_tile_size: float = 250.0
 var water_level: float = 0.0
 # Averaging radius in samples.
 var smoothing: int = 0
@@ -18,6 +20,7 @@ func _init() -> void:
 
 func open(path: String) -> bool:
 	water_rows.clear()
+	mapped_water.clear()
 	_level.clear()
 	if not FileAccess.file_exists(path):
 		return false
@@ -96,7 +99,7 @@ func _flatten(samples: PackedFloat64Array) -> void:
 func height_at(xz: Vector2) -> float:
 	if _level.is_empty():
 		return 0.0
-	if is_water(xz):
+	if _raster_water(xz):
 		return water_level
 	var grid := ((xz-origin)/step_m).clamp(Vector2.ZERO,Vector2(width-1,depth-1))
 	var x: int = mini(floori(grid.x),width-2)
@@ -110,7 +113,23 @@ func height_at(xz: Vector2) -> float:
 	# Match the two triangles used by the terrain mesh.
 	return a+(b-a)*u+(c-a)*v if u+v <= 1.0 else d+(c-d)*(1-u)+(b-d)*(1-v)
 
+func add_mapped_water(tile: Vector2i, ring: PackedVector2Array, size: float) -> void:
+	mapped_tile_size = size
+	if ring.size() < 3:
+		return
+	if not mapped_water.has(tile):
+		mapped_water[tile] = []
+	mapped_water[tile].append(ring)
+
 func is_water(xz: Vector2) -> bool:
+	if _raster_water(xz):
+		return true
+	for ring: PackedVector2Array in mapped_water.get(Vector2i((xz/mapped_tile_size).floor()),[]):
+		if Geometry2D.is_point_in_polygon(xz,ring):
+			return true
+	return false
+
+func _raster_water(xz: Vector2) -> bool:
 	if water_rows.is_empty():
 		return false
 	var cell := Vector2i(((xz-origin)/step_m).floor())
@@ -129,7 +148,7 @@ func prepare_surface(tile_origin: Vector2, size: float, water_only: bool = false
 	for z in count:
 		for x in count:
 			var a := Vector2(x*step_m,z*step_m)
-			if is_water(a+tile_origin+Vector2.ONE*step_m*0.5) != water_only:
+			if _raster_water(a+tile_origin+Vector2.ONE*step_m*0.5) != water_only:
 				continue
 			var b := Vector2(minf(a.x+step_m,size),a.y)
 			var c := Vector2(a.x,minf(a.y+step_m,size))
@@ -149,3 +168,4 @@ func prepare_surface(tile_origin: Vector2, size: float, water_only: bool = false
 	surface.generate_normals()
 	surface.index()
 	return surface
+

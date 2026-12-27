@@ -19,7 +19,7 @@ func _run() -> void:
 		var body: TrafficAI.Body = traffic._borrow(key)
 		if not kind in ["rickshaw","motorbike","cng"]:
 			assert(body.rig.count() >= 4 and not body.lit.is_empty())
-			var size: Vector3 = TrafficAI.SIZES[kind]
+			var size: Vector3 = TrafficAI.GEOMETRY.get(key,TrafficAI.SIZES[kind])
 			var seen := body.lit[0].mesh.get_aabb().size
 			# Mirrors stand out at the sides; length must match the space traffic keeps for it.
 			assert(absf(seen.z-size.z) < 0.35 and seen.x < size.x+0.8)
@@ -38,9 +38,12 @@ func _run() -> void:
 			if codes.has(14) and codes.has(15):
 				# Lamps on the texture sheet carry their own indicators.
 				codes.merge({5:true,6:true,7:true,8:true})
-			assert(codes.has_all([3,5,6,7,8]))
+			# Bus livery shader encodes transparent panes in the authored
+			# sheet (17/19/20), not the old separate glass material (3).
+			assert(codes.has(3) or codes.has(17) or codes.has(19) or codes.has(20))
+			assert(codes.has_all([5,6,7,8]))
 		body.node.free()
-	assert(TrafficAI.VARIANTS["city_bus"].size() == 7)
+	assert(TrafficAI.VARIANTS["city_bus"].size() == 13)
 	for company: String in TrafficAI.VARIANTS["city_bus"]:
 		assert(ResourceLoader.exists("res://assets/traffic/buses/%s.jpg" % company))
 	# Rickshaws amble as before, everything else got quicker.
