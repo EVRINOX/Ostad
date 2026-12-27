@@ -1107,9 +1107,60 @@ func _island_run(road: RoadNetwork.Road, from: float, to: float, gap0: float, ga
 	var d := road.at(to,middle1)
 	var y0 := _lift(road,from)+ISLAND_RISE-(0.03 if planted else 0.0)
 	var y1 := _lift(road,to)+ISLAND_RISE-(0.03 if planted else 0.0)
-	var target := planting if planted else paving
-	var scale := 0.22 if planted else 0.55
-	target.quad(_point(a,y0),_point(b,y1),_point(c,y0),_point(d,y1),Vector3.UP,a*scale,b*scale,c*scale,d*scale)
+	# A protected median under an elevated deck becomes a dusty maintenance
+	# verge, not a uniformly manicured lawn. Reuse existing texture batches.
+	var parts := maxi(1,ceili((to-from)/5.0))
+	for index in parts:
+		var t0 := float(index)/parts
+		var t1 := float(index+1)/parts
+		var p0 := a.lerp(b,t0)
+		var p1 := a.lerp(b,t1)
+		var q0 := c.lerp(d,t0)
+		var q1 := c.lerp(d,t1)
+		var h0 := lerpf(y0,y1,t0)
+		var h1 := lerpf(y0,y1,t1)
+		var shaded := planted and net.under_flyover((q0+q1)*0.5)
+		var target := dust if shaded else (planting if planted else paving)
+		var scale := 0.35 if shaded else (0.22 if planted else 0.55)
+		var rim0 := q0
+		var rim1 := q1
+		if shaded and minf(p0.distance_to(q0),p1.distance_to(q1)) > 0.60:
+			# Narrow concrete strip along centre of the median with dusty margins.
+			rim0 = q0.move_toward(p0,minf(0.56,p0.distance_to(q0)*0.40))
+			rim1 = q1.move_toward(p1,minf(0.56,p1.distance_to(q1)*0.40))
+			var tint := Color(0.76,0.75,0.70).lerp(Color(0.96,0.94,0.86),float(posmod(hash(Vector2i(((q0+q1)*0.5).round())),7))/6.0)
+			paving.quad(_point(rim0,h0+0.006),_point(rim1,h1+0.006),_point(q0,h0+0.006),_point(q1,h1+0.006),Vector3.UP,rim0*0.55,rim1*0.55,q0*0.55,q1*0.55,tint)
+		var wear := float(posmod(hash(Vector2i(((p0+p1)*0.5).round())),13))/12.0
+		var edge_tint := Color(0.58,0.53,0.45).lerp(Color(0.78,0.73,0.60),wear) if shaded else Color.WHITE
+		var inner_tint := Color(0.75,0.72,0.62).lerp(Color(0.93,0.88,0.78),wear) if shaded else Color.WHITE
+		target.quad(_point(p0,h0),_point(p1,h1),_point(rim0,h0),_point(rim1,h1),Vector3.UP,p0*scale,p1*scale,rim0*scale,rim1*scale,edge_tint,inner_tint)
+		if shaded and p0.distance_to(p1) >= 1.2 and p0.distance_to(rim0) >= 0.48:
+			# One flush drain/inspection cover every few metres, constrained to
+			# the raised median and using the existing drain texture batch.
+			var segment_code := posmod(hash(Vector2i(((p0+p1)*0.5).round())),5)
+			var reach := 0.45 if segment_code < 2 else 0.25
+			var start := p0.lerp(p1,0.42)
+			var end := start.move_toward(p1,0.55)
+			var inward := (rim0-p0).normalized()
+			var v0 := start+inward*0.12
+			var v1 := end+inward*0.12
+			var v2 := v0+inward*minf(reach,p0.distance_to(rim0)-0.14)
+			var v3 := v1+inward*minf(reach,p0.distance_to(rim0)-0.14)
+			var height0 := lerpf(h0,h1,0.42)+0.014
+			var height1 := height0+(h1-h0)*v0.distance_to(v1)/p0.distance_to(p1)
+			var slab := drain if segment_code < 2 else paving
+			slab.quad(_point(v0,height0),_point(v1,height1),_point(v2,height0),_point(v3,height1),Vector3.UP,Vector2.ZERO,Vector2(1,0),Vector2(0,1),Vector2.ONE,Color(0.54,0.52,0.48))
+			# A sparse worn concrete patch beside covers, not a collision obstacle.
+			if segment_code == 1:
+				var patch_w := minf(0.9,p0.distance_to(rim0)*0.56)
+				var k0 := p0.lerp(p1,0.72)+inward*0.10
+				var k1 := k0.move_toward(p1+inward*0.10,0.65)
+				var k2 := k0+inward*patch_w
+				var k3 := k1+inward*patch_w*0.78
+				var ph := lerpf(h0,h1,0.72)+0.009
+				var ph1 := ph+(h1-h0)*k0.distance_to(k1)/p0.distance_to(p1)
+				paving.quad(_point(k0,ph),_point(k1,ph1),_point(k2,ph),_point(k3,ph1),Vector3.UP,k0*0.65,k1*0.65,k2*0.65,k3*0.65,Color(0.64,0.61,0.55))
+
 	if road.flow > 0 or gap0 > 0.5:
 		var p := road.at(from,middle0)
 		var q := road.at(to,middle1)
@@ -1128,8 +1179,9 @@ func _nose(road: RoadNetwork.Road, along: float, reach: float, edge: float, midd
 	var pieces: int = 5 if terrain.smoothing > 0 else 2
 	var y := _lift(road,along)
 	var hub := road.at(along,middle)
-	var target := planting if planted else paving
-	var scale: float = 0.22 if planted else 0.55
+	var shaded := planted and net.under_flyover(hub)
+	var target := dust if shaded else (planting if planted else paving)
+	var scale: float = 0.35 if shaded else (0.22 if planted else 0.55)
 	var last := road.at(along,edge)
 	var last_rim := road.at(along,move_toward(edge,middle,0.22))
 	var run: float = 0.0

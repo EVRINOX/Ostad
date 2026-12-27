@@ -169,6 +169,19 @@ func at_node(point: Vector2) -> Array:
 func near(point: Vector2) -> Array:
 	return _cells.get(Vector2i((point/CELL).floor()),[])
 
+# Only an actual elevated deck footprint shades the ground. Do not extend the
+# ends of ramps or classify adjacent sunny medians as covered.
+func under_flyover(point: Vector2) -> bool:
+	for road: Road in near(point):
+		if not road.bridge:
+			continue
+		var along := (point-road.a).dot(road.dir)
+		if along < 0.0 or along > road.length:
+			continue
+		if absf((point-road.a).dot(road.dir.orthogonal())) <= road.half and level_at(road,point) >= 3.0:
+			return true
+	return false
+
 func _best_partner(road: Road, point: Vector2) -> Road:
 	var heading := road.dir if road.b.distance_to(point) < 0.1 else -road.dir
 	var best: Road = null

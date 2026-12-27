@@ -35,15 +35,39 @@ func _run() -> void:
 	assert(not stream._plot_clear_of_widening(Vector2(7.5,4.2),Vector2(0,-1),4,2))
 	assert(stream._plot_clear_of_widening(Vector2(7.5,8),Vector2(0,-1),4,2))
 	stream.free()
+	var network := RoadNetwork.new()
+	network.add_tile(Vector2i.ZERO,[{"a":[0,0],"b":[50,0],"class":"primary","bridge":true,"width":8.0,"deck_offset":[5.0,5.0]}],Vector2.ZERO)
+	assert(network.under_flyover(Vector2(25,3.8)))
+	assert(not network.under_flyover(Vector2(25,4.5)))
+	assert(not network.under_flyover(Vector2(-1,0)))
+	assert(not network.under_flyover(Vector2(51,0)))
+	# Verify the ground treatment emits existing dust and paving batches only
+	# beneath an elevated bridge, not outside its footprint.
+	var island_network := RoadNetwork.new()
+	island_network.add_tile(Vector2i.ZERO,[
+		{"a":[0,0],"b":[50,0],"class":"primary","bridge":true,"width":10.0,"deck_offset":[5.0,5.0]},
+		{"a":[0,7],"b":[50,7],"class":"primary","width":5.0,"oneway":"yes"}
+	],Vector2.ZERO)
+	var side_road: RoadNetwork.Road = island_network.roads(Vector2i.ZERO)[1]
+	var shaded_mesher := StreetMesher.new(island_network,TerrainGrid.new(),Vector2.ZERO)
+	shaded_mesher._island_run(side_road,5.0,45.0,5.0,5.0,1.0)
+	assert(not shaded_mesher.dust.empty() and not shaded_mesher.paving.empty())
+	var sunny_mesher := StreetMesher.new(island_network,TerrainGrid.new(),Vector2.ZERO)
+	sunny_mesher._island_run(side_road,5.0,45.0,5.0,5.0,-1.0)
+	assert(sunny_mesher.dust.empty() and not sunny_mesher.planting.empty())
+	assert(DayCycle.LOOKS[DayCycle.Part.NOON]["fill_power"] < 0.5)
+	assert(DayCycle.LOOKS[DayCycle.Part.NOON]["power"] > 1.0)
 	var scenery := StreetScenery.new()
 	root.add_child(scenery)
-	assert(scenery._crowns.size() == 4 and scenery._far_crowns.size() == 4)
-	for i in 3:
+	assert(scenery._crowns.size() == StreetScenery.SHAPE_COUNT and scenery._far_crowns.size() == StreetScenery.SHAPE_COUNT)
+	for i in StreetScenery.SHAPE_COUNT:
+		if i == StreetScenery.Shape.PALM:
+			continue
 		var near_mesh := scenery._crowns[i].mesh
 		var far_mesh := scenery._far_crowns[i].mesh
 		assert(near_mesh.get_faces().size()/3 <= 260)
 		assert(far_mesh.get_faces().size() < near_mesh.get_faces().size())
 	assert(scenery._woods[0].instance_count == StreetScenery.MAX_TREES)
 	scenery.queue_free()
-	print("PASS: nominal arterial widening, unmodified source and local widths, shared AI lane clearance, overlay/plot clearance, bounded tree LOD batches")
+	print("PASS: nominal arterial widening, unmodified source and local widths, shared AI lane clearance, overlay/plot clearance, bounded tree LOD batches, covered median surface, sunny median and daylight parameters")
 	quit()

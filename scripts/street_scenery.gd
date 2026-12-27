@@ -20,7 +20,8 @@ var _skips: Array[Node3D] = []
 # Natural muted variations; foliage texture carries the individual leaf colour.
 var _greens: Array[Color] = [Color(0.91,0.96,0.88),Color(0.77,0.87,0.74),Color(0.98,0.93,0.78),Color(0.82,0.90,0.78),Color(0.88,0.93,0.83)]
 # Every stretch of road is planted with one scheme: tree shapes, blossom, and what fills the island.
-enum Shape {BROAD,UMBRELLA,COLUMN,PALM}
+enum Shape {BROAD,UMBRELLA,COLUMN,PALM,LEANING,LAYERED}
+const SHAPE_COUNT: int = 6
 const RED := Color(1.0,0.16,0.05)
 const GOLD := Color(1.0,0.74,0.08)
 const LILAC := Color(0.72,0.40,0.92)
@@ -80,10 +81,12 @@ func _ready() -> void:
 	var broad: Array[Vector3] = [Vector3(1.30,-0.25,0.50),Vector3(-1.20,0.15,0.75),Vector3(0.10,-0.20,-1.45),Vector3(0.34,1.20,0.02),Vector3(-0.35,-0.5,-0.2),Vector3(-1.1,0.65,-0.8),Vector3(0.95,0.52,-0.65)]
 	var umbrella: Array[Vector3] = [Vector3(1.65,-0.12,0.8),Vector3(-1.65,0.12,0.8),Vector3(0.1,-0.15,-1.70),Vector3(0.1,0.65,0.1),Vector3(-1.2,-0.15,-1.15),Vector3(1.2,0.15,-1.1),Vector3(0.25,0.2,1.75)]
 	var column: Array[Vector3] = [Vector3(0,-1.7,0),Vector3(0.26,-0.8,0.1),Vector3(-0.15,0.1,0.22),Vector3(0.1,1.2,-0.1),Vector3(-0.12,2.1,0.16)]
-	var crowns: Array = [_foliage_mesh(broad,17,Vector3(1.30,0.86,1.16),0.73,7),_foliage_mesh(umbrella,17,Vector3(1.43,0.65,1.34),0.95,11),_foliage_mesh(column,15,Vector3(0.68,0.70,0.64),0.62,13),_palm_crown()]
-	var far_crowns: Array = [_foliage_mesh(broad,8,Vector3(1.22,0.83,1.13),0.92,7),_foliage_mesh(umbrella,9,Vector3(1.34,0.57,1.25),1.08,11),_foliage_mesh(column,8,Vector3(0.65,0.71,0.61),0.76,13),crowns[3]]
-	for shape in 4:
-		var crown_mat := frond if shape == Shape.PALM else (compound if shape in [Shape.UMBRELLA,Shape.COLUMN] else leaf)
+	var leaning: Array[Vector3] = [Vector3(-1.35,-0.5,0.25),Vector3(-0.6,0.15,-0.75),Vector3(0.45,0.7,0.6),Vector3(1.2,1.45,-0.2),Vector3(1.65,0.25,0.8),Vector3(0.7,-0.42,-1.1)]
+	var layered: Array[Vector3] = [Vector3(-1.35,-0.9,0.2),Vector3(1.45,-0.65,0.35),Vector3(0.1,0.1,-1.23),Vector3(-0.7,0.65,0.55),Vector3(0.8,1.30,-0.35),Vector3(0.05,2.1,0.1)]
+	var crowns: Array = [_foliage_mesh(broad,17,Vector3(1.30,0.86,1.16),0.73,7),_foliage_mesh(umbrella,17,Vector3(1.43,0.65,1.34),0.95,11),_foliage_mesh(column,15,Vector3(0.68,0.70,0.64),0.62,13),_palm_crown(),_foliage_mesh(leaning,17,Vector3(1.03,0.72,1.0),0.79,29),_foliage_mesh(layered,16,Vector3(1.05,0.62,0.96),0.74,37)]
+	var far_crowns: Array = [_foliage_mesh(broad,8,Vector3(1.22,0.83,1.13),0.92,7),_foliage_mesh(umbrella,9,Vector3(1.34,0.57,1.25),1.08,11),_foliage_mesh(column,8,Vector3(0.65,0.71,0.61),0.76,13),crowns[3],_foliage_mesh(leaning,8,Vector3(1.02,0.73,0.95),0.93,29),_foliage_mesh(layered,8,Vector3(1.02,0.62,0.9),0.88,37)]
+	for shape in SHAPE_COUNT:
+		var crown_mat := frond if shape == Shape.PALM else (compound if shape == Shape.COLUMN else leaf)
 		_woods.append(_batch(_trunk_mesh(shape),MAX_TREES,Color.WHITE,false,bark))
 		_crowns.append(_batch(crowns[shape],MAX_TREES,Color.WHITE,true,crown_mat))
 		_far_crowns.append(_batch(far_crowns[shape],MAX_TREES,Color.WHITE,true,crown_mat))
@@ -215,6 +218,19 @@ func _trunk_mesh(shape: int) -> ArrayMesh:
 			_limb(wood,Vector3(0,-0.6,0),Vector3(0.10,1.2,0.0),0.24,0.16)
 			_limb(wood,Vector3(0.10,1.2,0.0),Vector3(0.22,4.2,0.05),0.16,0.135)
 			_limb(wood,Vector3(0.22,4.2,0.05),Vector3(0.18,6.4,0.05),0.135,0.11)
+		Shape.LEANING:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(-0.28,1.7,0.06),0.24,0.17)
+			_limb(wood,Vector3(-0.28,1.7,0.06),Vector3(0.4,3.2,0.1),0.17,0.12)
+			_limb(wood,Vector3(0.4,3.2,0.1),Vector3(1.2,5.55,-0.2),0.12,0.04)
+			for fork: Vector3 in [Vector3(-1.4,3.9,0.25),Vector3(1.65,4.6,0.8),Vector3(0.7,4.0,-1.1)]:
+				_limb(wood,Vector3(0.4,3.2,0.1),fork,0.095,0.022)
+		Shape.LAYERED:
+			_limb(wood,Vector3(0,-0.6,0),Vector3(-0.06,2.55,0.04),0.21,0.15)
+			_limb(wood,Vector3(-0.06,2.55,0.04),Vector3(0.02,4.5,0.06),0.15,0.09)
+			_limb(wood,Vector3(0.02,4.5,0.06),Vector3(0.05,6.5,0.1),0.09,0.022)
+			for fork: Vector3 in [Vector3(-1.4,3.7,0.2),Vector3(1.45,3.9,0.35),Vector3(0.1,4.5,-1.23),Vector3(-0.7,5.05,0.55),Vector3(0.8,5.7,-0.35)]:
+				var start := Vector3(0.0,fork.y-0.62,0.04)
+				_limb(wood,start,fork,0.065,0.018)
 		Shape.COLUMN:
 			_limb(wood,Vector3(0,-0.6,0),Vector3(0.0,5.6,0.0),0.14,0.05)
 		Shape.UMBRELLA:
@@ -414,8 +430,8 @@ func begin(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain:
 var _trees_set: int = 0
 var _bushes_set: int = 0
 var _taken: Dictionary = {}
-var _near_set: Array[int] = [0,0,0,0]
-var _far_set: Array[int] = [0,0,0,0]
+var _near_set: Array[int] = [0,0,0,0,0,0]
+var _far_set: Array[int] = [0,0,0,0,0,0]
 const PLANT_CELL: float = 8.0
 
 func plant(center: Vector2, roads: Array[Dictionary], buildings: Array, terrain: TerrainGrid, bounds: Rect2) -> void:
@@ -465,8 +481,8 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 		_clear_yard_models()
 		_trees_set = 0
 		_bushes_set = 0
-		_near_set = [0,0,0,0]
-		_far_set = [0,0,0,0]
+		_near_set = [0,0,0,0,0,0]
+		_far_set = [0,0,0,0,0,0]
 		_taken.clear()
 		tree_spots.clear()
 		for post in lamp_spots:
@@ -483,11 +499,14 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 		var base := Vector3(point.x,terrain.height_at(point)+(0.36 if step == 0 else 0.0),point.y)
 		# One planting scheme per 180 m of city, so an avenue reads as designed and the next one differs.
 		var scheme: Dictionary = SCHEMES[absi(hash(Vector2i((point/180.0).floor())))%SCHEMES.size()]
-		if step == 0 and float(data["gap"]) > 1.65 and code%4 != 0:
+		var shaded := world != null and world.network().under_flyover(point)
+		if step == 0 and float(data["gap"]) > 1.65 and (code%9 == 0 if shaded else code%4 != 0):
 			var side: Vector2 = data["side"]
 			var wide: float = float(data["gap"])*0.5-0.65
 			for row: float in ([0.0] if wide < 0.7 else [-1.0,1.0]):
-				_plant_bush(base+Vector3(side.x,0,side.y)*row*minf(wide*0.62,1.7),scheme,code+int(row)*17)
+				_plant_bush(base+Vector3(side.x,0,side.y)*row*minf(wide*0.62,1.7),scheme,code+int(row)*17,shaded)
+		if shaded:
+			continue # keep large trees and collision clear of the elevated deck
 		if _trees_set >= most:
 			if step > 0 or _bushes_set >= MAX_BUSHES:
 				break
@@ -514,7 +533,7 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 			if i >= _lit:
 				_solids[MAX_TREES+i].set_deferred("disabled",true)
 		_shine(center)
-	for shape in 4:
+	for shape in SHAPE_COUNT:
 		_woods[shape].visible_instance_count = _near_set[shape]+_far_set[shape]
 		_crowns[shape].visible_instance_count = _near_set[shape]
 		_far_crowns[shape].visible_instance_count = _far_set[shape]
@@ -562,12 +581,14 @@ func _plant_banyan(base: Vector3, code: int) -> void:
 	_place_solid(_trees_set,base)
 	_trees_set += 1
 
-func _plant_bush(base: Vector3, scheme: Dictionary, code: int) -> void:
+func _plant_bush(base: Vector3, scheme: Dictionary, code: int, shaded: bool = false) -> void:
 	if _bushes_set >= MAX_BUSHES:
 		return
 	var plant: Array = scheme["bushes"][absi(code/3)%scheme["bushes"].size()]
 	var spread := Basis(Vector3.UP,float(absi(code)%62)*0.1).scaled(Vector3(1.0,0.85+float(absi(code)%4)*0.12,1.0)*(0.85+float(absi(code)%5)*0.09))
-	_bushes.set_instance_transform(_bushes_set,Transform3D(spread,base+Vector3.UP*0.3))
+	if shaded:
+		spread = spread.scaled(Vector3(0.68,0.42,0.68))
+	_bushes.set_instance_transform(_bushes_set,Transform3D(spread,base+Vector3.UP*(0.14 if shaded else 0.3)))
 	_bushes.set_instance_color(_bushes_set,(plant[0] as Color).lerp(Color(0.73,0.77,0.63),0.78))
 	_bushes.set_instance_custom_data(_bushes_set,_flowering((plant[1] as Color).lerp(Color("#aa987d"),0.30),float(plant[2])*0.33,float(plant[3])*0.33))
 	_bushes_set += 1
@@ -579,6 +600,9 @@ func _plant_tree(step: int, base: Vector3, scheme: Dictionary, code: int, away: 
 		# Footpaths and yards keep more of the ordinary shade trees, with a palm here and there.
 		tree = [Shape.PALM if step == 2 and code%11 < 2 else Shape.BROAD,LILAC,0.0,0.0]
 	var shape: int = tree[0]
+	# Keep an avenue coherent without repeating the same crown down the entire block.
+	if step > 0 and shape != Shape.PALM:
+		shape = [shape,Shape.LEANING,Shape.LAYERED,Shape.UMBRELLA,Shape.BROAD,Shape.BROAD,Shape.LEANING,Shape.COLUMN][posmod(code/19,8)]
 	if shape == Shape.PALM and code%4 != 0:
 		shape = Shape.UMBRELLA if step == 0 else Shape.BROAD
 	var size: float = ([0.72,0.88,0.92][step] as float)+float(code%40)/([110.0,100.0,80.0][step] as float)
@@ -590,7 +614,7 @@ func _plant_tree(step: int, base: Vector3, scheme: Dictionary, code: int, away: 
 	var close: bool = away < FULL_CROWN
 	var crowns: MultiMesh = _crowns[shape] if close else _far_crowns[shape]
 	var slot: int = _near_set[shape] if close else _far_set[shape]
-	crowns.set_instance_transform(slot,Transform3D(turn,base+turn*Vector3([0.0,0.0,0.0,0.18][shape],[4.35,4.2,4.0,6.4][shape],0.0)))
+	crowns.set_instance_transform(slot,Transform3D(turn,base+turn*Vector3([0.0,0.0,0.0,0.18,0.0,0.0][shape],[4.35,4.2,4.0,6.4,4.35,4.45][shape],0.0)))
 	crowns.set_instance_color(slot,_greens[code%_greens.size()])
 	crowns.set_instance_custom_data(slot,_flowering((tree[1] as Color).lerp(Color("#c3a9a3"),0.23),float(tree[2])*0.34*(0.75+float(code%6)*0.08),float(tree[3])*0.35))
 	if close:
