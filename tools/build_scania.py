@@ -47,6 +47,9 @@ class Bus:
 
 COACH = Bus("scania", [], (9., 9.), [(0., "front_0"), (6.50, "rear_1"), (7.89, "rear_2")])
 CITY = Bus("dhaka_bus", [(4.35, 5.65), (7.16, 8.55)], (1.24, 1.50), [(0., "front_0"), (5.20, "rear_1")])
+HIGHWAY = Bus("highway_bus", [(7.16, 8.55)], (1.24, 1.36), [(0., "front_0"), (6.50, "rear_1")])
+# How far each is taken from the Scania's own flat face: bow, lean, brow, lip (see bend() in build_local_bus.py).
+SHAPE = {"dhaka_bus": (.36, .16, .09, .06), "highway_bus": (.30, .14, .04, .05)}
 
 
 def original(path):
@@ -134,7 +137,7 @@ def shell(bus, seen):
     zs += [bus.back - k for k in (1.15, .75, .45, .24, .10)] + [bus.back + .15]
     zs = np.array(sorted(zs))
     zs = zs[np.r_[True, np.diff(zs) > .02]]
-    ys = np.array([bus.sill, 1.12, 1.32, 1.62, 1.95, 2.30, 2.62, 2.86, 3.02, 3.8 - (3.64 - bus.top)]) if bus is CITY else np.array([bus.sill, 1.12, 1.42, 1.80, 2.19, 2.60, 2.95, 3.14, 3.30, 3.8])
+    ys = np.array([bus.sill, 1.12, 1.32, 1.62, 1.95, 2.30, bus.top - .76, bus.top - .52, bus.top - .36, 3.8 - (3.64 - bus.top)]) if bus is not COACH else np.array([bus.sill, 1.12, 1.42, 1.80, 2.19, 2.60, 2.95, 3.14, 3.30, 3.8])
     xs = np.array([-1.4, -1.16, -1.0, -.78, -.42, 0., .42, .78, 1.0, 1.16, 1.4])
     floor = np.full(len(zs), bus.sill)
     for at, _ in bus.axles:
@@ -142,7 +145,7 @@ def shell(bus, seen):
         floor[near] = np.maximum(bus.sill, AXLE_Y + np.sqrt(np.maximum(ARCH ** 2 - (zs[near] - at) ** 2, 0)))
 
     def pull(s):
-        a = np.stack([np.clip(s[..., 0], -.72, .72), np.minimum(s[..., 1], 2.45 if bus is CITY else 2.7), np.clip(s[..., 2], bus.front + .85, bus.back - .5)], -1)
+        a = np.stack([np.clip(s[..., 0], -.72, .72), np.minimum(s[..., 1], 2.7 if bus is COACH else bus.top - .93), np.clip(s[..., 2], bus.front + .85, bus.back - .5)], -1)
         steps = np.linspace(0, 1, 400)
         ok = np.stack([within(bus, seen, a + (s - a) * k) for k in steps])
         first = np.argmin(ok, 0)
@@ -239,11 +242,12 @@ ZONES = {
     "dhaka_bus": {"front": [("lamp", -1.12, -.66, .76, .98), ("lamp", .66, 1.12, .76, .98), ("plate", -.29, .29, .37, .55)],
                   "rear": [("lamp", -1.12, -.90, .92, 1.34), ("lamp", .90, 1.12, .92, 1.34), ("plate", -.29, .29, .62, .80)]},
 }
+ZONES["highway_bus"] = ZONES["dhaka_bus"]
 
 
 def arm(side, bus):
     """The big mirror on a curved arm that every Dhaka coach carries."""
-    a, b, c, d = (np.array(k, float) for k in ((side * .84, 2.93, bus.front + .80), (side * 1.16, 3.10, bus.front + .05), (side * 1.36, 2.98, bus.front - .34), (side * 1.36, 2.62, bus.front - .36)))
+    a, b, c, d = (np.array(k, float) for k in ((side * .84, bus.top - .45, bus.front + 1.0), (side * 1.16, bus.top - .28, bus.front + .22), (side * 1.34, bus.top - .40, bus.front - .16), (side * 1.34, bus.top - .76, bus.front - .18)))
     rings = []
     for t in np.linspace(0, 1, 9):
         m = (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d
@@ -261,7 +265,7 @@ def arm(side, bus):
             n = (k + 1) % 6
             out += [[rings[i, k], rings[i + 1, k], rings[i + 1, n]], [rings[i, k], rings[i + 1, n], rings[i, n]]]
     # Housing: a rounded slab, its glass looking back at the driver.
-    middle, size = np.array([side * 1.36, 2.36, bus.front - .34]), np.array([.12, .27, .055])
+    middle, size = np.array([side * 1.34, bus.top - 1.02, bus.front - .16]), np.array([.12, .27, .055])
     outline = [(np.sign(np.cos(k)) * abs(np.cos(k)) ** .55, np.sign(np.sin(k)) * abs(np.sin(k)) ** .55) for k in np.linspace(0, 2 * np.pi, 13)[:-1]]
     near = [middle + size * (p, q, 1) for p, q in outline]
     far = [middle + size * (p * .8, q * .86, -1) for p, q in outline]
@@ -318,6 +322,9 @@ def build(bus, seen):
         for _, a0, a1, y0, y1 in zones:
             for ax, at in ((2, a0), (2, a1), (1, y0), (1, y1)):
                 q = local.split(q, ax, at)
+        shape = SHAPE.get(bus.name)
+        if shape:
+            q = local.bend(q, bus.long, bus.top, *shape)[0]
         sheet, kind, m = plan["place"](name, q), np.full(len(q), PAINTED if bus is COACH else SHELL), q.mean(1)
         for what, a0, a1, y0, y1 in zones:
             here = (m[:, 2] > a0) & (m[:, 2] < a1) & (m[:, 1] > y0) & (m[:, 1] < y1)
@@ -327,9 +334,20 @@ def build(bus, seen):
                 kind[here] = fleet.PLATE
                 across = (a1 - q[here][..., 2]) if name == "front" else (q[here][..., 2] - a0)
                 sheet[here] = np.stack([across / (a1 - a0), (y1 - q[here][..., 1]) / (y1 - y0)], -1) * 2048
+        if shape:
+            q = local.warp(q, bus.long, bus.top, *shape)
         add(np.stack([q[..., 2], q[..., 1], q[..., 0] + bus.front], -1), sheet, (1, 1, 1), kind, .3)
+    if bus is not COACH:
+        d = np.stack([dark[..., 2] - bus.front, dark[..., 1], dark[..., 0]], -1)
+        d = local.warp(d, bus.long, bus.top, *SHAPE[bus.name])
+        dark = np.stack([d[..., 2], d[..., 1], d[..., 0] + bus.front], -1)
     add(dark, (0, 0), (.10, .10, .105), fleet.BLACK)
-    if bus is CITY:
+    if bus is not COACH:
+        top = faces["roof"].reshape(-1, 3)
+        ridge = top[np.abs(top[:, 0]) < .1]
+        ridge = ridge[np.argsort(ridge[:, 2])]
+        q = local.domes(bus.long, lambda t: np.interp(t + bus.front, ridge[:, 2], ridge[:, 1]))
+        add(np.stack([local.warp(q, bus.long, bus.top, *SHAPE[bus.name])[..., k] + (bus.front if k == 0 else 0) for k in (2, 1, 0)], -1), plan["place"]("roof", q), (1, 1, 1), SHELL)
         for side in (-1, 1):
             body, glass = arm(side, bus)
             x, y = plan["spots"]["swatch"]
@@ -424,7 +442,9 @@ def main(path):
     coach_sheet(seen, plan)
     plan = build(CITY, seen)
     import paint_dhaka_bus
-    paint_dhaka_bus.paint(CITY, plan, bake(CITY, seen, plan, "light"), lens)
+    paint_dhaka_bus.paint(CITY, plan, bake(CITY, seen, plan, "light"), paint_dhaka_bus.CITY)
+    plan = build(HIGHWAY, seen)
+    paint_dhaka_bus.paint(HIGHWAY, plan, bake(HIGHWAY, seen, plan, "light"), paint_dhaka_bus.HIGHWAY)
 
 
 if __name__ == "__main__":

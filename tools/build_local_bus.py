@@ -21,6 +21,7 @@ RIGHT_AT, FRONT_AT, REAR_AT, WHEELS_AT, ROOF_AT = (0, 562), (0, 1130), (680, 113
 WHEELS = (604, 580, 1012, 816)   # on the author's sheet
 SWATCH = {"mirror": (1370, 1500), "arch": (1440, 1500)}
 PICTURE, PANE = 18, 17
+SHAPE = (.40, .30, .05, .05)     # bow, lean, brow and lip of bend()
 SS = 2
 
 # Zones that need their own material: panel -> [(kind, across0, across1, y0, y1)]
@@ -68,10 +69,56 @@ def split(faces, axis, at):
     return np.array(done)
 
 
+def bend(q, long, top, bow, lean, brow=0., lip=0.):
+    """Take the box out of a bus: q holds triangles of (t, y, x). They are cut finely where the shape turns, then the
+    ends are bowed, the windscreen leans back, the flanks lean in and the roof is crowned."""
+    q = np.asarray(q, float)
+    ends = lambda a: (a[..., 0].max(1) < 1.65) | (a[..., 0].min(1) > long - 1.25)
+    def cut(axis, places, only):
+        nonlocal q
+        for at in places:
+            near = only(q)
+            q = np.concatenate([q[~near], split(q[near], axis, at)]) if near.any() else q
+    everywhere = lambda a: np.ones(len(a), bool)
+    cut(0, (.18, .42, .80, 1.2, 1.6, long - 1.2, long - .7, long - .3), everywhere)
+    cut(2, (-1.1, -.92, -.6, 0., .6, .92, 1.1), ends)
+    cut(1, (.62, .74, 1.7, 2.2, top - .42, top - .30, top - .16), ends)
+    return q, lambda p: warp(p, long, top, bow, lean, brow, lip)
+
+
+def warp(p, long, top, bow, lean, brow, lip):
+    t, y, x = p[..., 0], p[..., 1], p[..., 2]
+    u = np.clip(np.abs(x) / 1.24, 0, 1)
+    up = np.clip((y - 1.15) / (top - 1.15), 0, 1)
+    front, back = np.clip(1 - t / 1.6, 0, 1) ** 2, np.clip(1 - (long - t) / 1.2, 0, 1) ** 2
+    smooth = lambda a, b, k: (lambda v: v * v * (3 - 2 * v))(np.clip((k - a) / (b - a), 0, 1))
+    move = front * (bow * (.72 * u ** 3.2 + .28 * u ** 2) + lean * up ** 1.5 - lip * (1 - smooth(.62, .74, y)) - brow * np.exp(-((y - top + .30) / .15) ** 2) * (1 - u ** 4))
+    move = move - back * (bow * .5 * u ** 3 + lean * .45 * up ** 1.5)
+    slim = (1 - .050 * up ** 1.6) * (1 - .045 * front - .03 * back)
+    crown = .085 * (1 - u ** 2) * smooth(top - .45, top - .1, y) - (.13 * front + .08 * back) * smooth(top - .40, top, y) * (.35 + .65 * u ** 3)
+    return np.stack([t + move, y + crown, x * slim], -1)
+
+
+def domes(long, height):
+    """Ventilators along the roof."""
+    out = []
+    for k in range(5):
+        at, r = 2.0 + k * (long - 3.6) / 4, .20
+        y = height(at)
+        rings = [[(at + r * c * np.cos(a), y + h, r * c * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 11)[:-1]] for c, h in ((1., -.06), (.88, .045), (.52, .085))]
+        for lower, upper in zip(rings, rings[1:]):
+            for i in range(10):
+                j = (i + 1) % 10
+                out += [[lower[i], upper[i], upper[j]], [lower[i], upper[j], lower[j]]]
+        out += [[rings[-1][i], (at, y + .10, 0.), rings[-1][(i + 1) % 10]] for i in range(10)]
+    return np.array(out)
+
+
 def model(source):
     corners, uv, *_ = fleet.load(source)
     author = Image.open(__import__("io").BytesIO(picture(source))).convert("RGB")
     corners = corners - (10.57, 0, -40.71)
+    corners[..., 1] = np.minimum(corners[..., 1], 2.89)     # its air conditioner; Dhaka makes do with ventilators
     p = np.stack([corners[..., 0], corners[..., 1], -corners[..., 2]], -1)   # t, y, x
     pixels, look = uv * 1024, np.asarray(author, int)
     label = fleet.pieces(corners)
@@ -80,6 +127,7 @@ def model(source):
 
     def add(points, sheet, tone, kind, extra=0.):
         n = len(points)
+        points = warp(points, LONG, TOP, *SHAPE)
         sets["P"].append(np.stack([points[..., 2], points[..., 1], points[..., 0] - LONG / 2], -1) * K)
         sets["U"].append(np.broadcast_to(np.asarray(sheet, float), (n, 3, 2)) / 2048)
         sets["B"].append(np.tile([0., 0, 1, 1], (n, 1)))
@@ -99,7 +147,7 @@ def model(source):
         elif sizes[i] < 200 and high[1] < 2.9:
             add(q, (SWATCH["mirror"][0] + 30, SWATCH["mirror"][1] + 30), (1, 1, 1), PICTURE)
         elif sizes[i] < 200:
-            add(q, place("roof", q), (1, 1, 1), PICTURE)
+            continue
         else:
             normal = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
             # (t, y, x) is a left-handed order; turn the normals back outwards.
@@ -119,14 +167,15 @@ def model(source):
             panel[skirt & (facing == 2)] = np.where(normal[skirt & (facing == 2), 2] < 0, "left", "right")
             under = loose & ~skirt & (((dark | (normal[:, 1] < -.5)) & (q[..., 1].max(1) < 2.75)) | (q[..., 1].max(1) < 1.5))
             add(q[under], (0, 0), (.13, .13, .135), fleet.BLACK)
-            roof = (panel == "roof ") & ~under
-            add(q[roof], place("roof", q[roof]), (1, 1, 1), PICTURE)
+            roof = bend(q[(panel == "roof ") & ~under], LONG, TOP, *SHAPE)[0]
+            add(roof, place("roof", roof), (1, 1, 1), PICTURE)
             for name, zones in ZONES.items():
                 faces = q[(panel == name) & ~under]
                 axis = 0 if name in ("left", "right") else 2
                 for _, a0, a1, y0, y1 in zones:
                     for ax, at in ((axis, a0), (axis, a1), (1, y0), (1, y1)):
                         faces = split(faces, ax, at)
+                faces = bend(faces, LONG, TOP, *SHAPE)[0]
                 kind = np.full(len(faces), PICTURE)
                 m = faces.mean(1)
                 sheet = place(name, faces)
@@ -142,6 +191,8 @@ def model(source):
                         sheet[here] = np.stack([across / (a1 - a0), (y1 - faces[here][..., 1]) / (y1 - y0)], -1) * 2048
                 add(faces, sheet, (1, 1, 1), 0, .3)
                 sets["K"][-1] = kind
+    q = domes(LONG, lambda t: 2.89)
+    add(q, place("roof", q), (1, 1, 1), PICTURE)
     body = {n: np.concatenate(v) for n, v in sets.items()}
     body["G"] = np.zeros(len(body["P"]), int)
     parts = []
@@ -179,17 +230,21 @@ def picture(source):
 
 # ---------------------------------------------------------------- paint
 HAND, HEAVY = "tools/fonts/Atma-Bengali.ttf", "tools/fonts/BalooDa2-Bengali-ExtraBold.ttf"
+MARKS = "tools/fonts/BalooDa2-Latin-ExtraBold.ttf"
 LATIN = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 class Sheet:
     """Draws in source metres on one panel; t runs from the front on both flanks."""
+    facing = False
 
     def __init__(self, ground):
         self.im = Image.new("RGB", (2048 * SS, 2048 * SS), ground)
         self.d = ImageDraw.Draw(self.im)
 
     def at(self, panel, a, y):
+        if panel == "front" and self.facing:
+            a = -a          # laid out as one sees it from the road, left to right
         p = np.array([a, y, 0.]) if panel in ("left", "right", "roof") else np.array([0., y, a])
         return tuple(float(k) * SS for k in place(panel, p))
 
@@ -207,11 +262,23 @@ class Sheet:
 
     def text(self, panel, a, y, words, file, height, ink, bold=0, wobble=0, edge=None):
         scale = (SIDE if panel in ("left", "right") else END * .92) * SS
-        face = ImageFont.truetype(file if file.startswith("/") else str(ROOT / file), round(height * scale), layout_engine=ImageFont.Layout.RAQM)
-        area = face.getbbox(words, language="bn" if not words.isascii() else None, stroke_width=round(bold * SS))
+        # The Bengali fonts carry no punctuation: those runs come from the Latin cut.
+        runs = [["", None]]
+        for c in words:
+            plain = c in "-(),./" and not words.isascii()
+            if runs[-1][1] not in (None, plain):
+                runs.append(["", plain])
+            runs[-1] = [runs[-1][0] + c, plain]
+        size, w = round(height * scale), round(bold * SS)
+        name = lambda k: k if k.startswith("/") else str(ROOT / k)
+        parts = [(c, ImageFont.truetype(name(MARKS if plain else file), size, layout_engine=ImageFont.Layout.RAQM), {} if plain or c.isascii() else {"language": "bn"}) for c, plain in runs]
+        boxes = [f.getbbox(c, anchor="ls", stroke_width=w, **o) for c, f, o in parts]
+        starts = np.concatenate([[0], np.cumsum([f.getlength(c, **o) for c, f, o in parts])[:-1]])
+        area = (min(k + b[0] for k, b in zip(starts, boxes)), min(b[1] for b in boxes), max(k + b[2] for k, b in zip(starts, boxes)), max(b[3] for b in boxes))
         pad = 8 * SS
-        tile = Image.new("L", (area[2] - area[0] + 2 * pad, area[3] - area[1] + 2 * pad), 0)
-        ImageDraw.Draw(tile).text((pad - area[0], pad - area[1]), words, font=face, fill=255, stroke_width=round(bold * SS), language="bn" if not words.isascii() else None)
+        tile = Image.new("L", (int(area[2] - area[0]) + 2 * pad, int(area[3] - area[1]) + 2 * pad), 0)
+        for k, (c, f, o) in zip(starts, parts):
+            ImageDraw.Draw(tile).text((pad - area[0] + k, pad - area[1]), c, font=f, fill=255, stroke_width=w, anchor="ls", **o)
         if wobble:
             # A sign painter's hand: the line drifts and the strokes swell a little.
             import cv2

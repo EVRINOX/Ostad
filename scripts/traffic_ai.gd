@@ -19,14 +19,16 @@ const LOCAL_BUS_TURNS := [Vector3(1.05,0.76,4.90),Vector3(0.93,1.25,4.94)]
 const DHAKA_BUS := preload("res://assets/traffic/dhaka_bus.glb")
 const DHAKA_BUS_SIZE := Vector3(2.44,3.30,11.14)
 const DHAKA_BUS_LAMPS := [Vector3(0.84,0.88,5.30),Vector3(1.01,1.24,5.52)]
+# A longer one with a higher waist for the highway operators.
+const HIGHWAY_BUS := preload("res://assets/traffic/highway_bus.glb")
 const DHAKA_BUS_TURNS := [Vector3(1.05,0.87,5.20),Vector3(1.01,1.08,5.54)]
 # A model key is selected once per traffic vehicle. Route rules still use the class.
 const VARIANTS := {
 	"sedan":["sedan","camry","sonata","prius","azera","accent"],
 	"microbus":["microbus","commuter","quest","voyager"],
-	"city_bus":["local_number6","city_victor","city_raida","local_taranga","city_boishakhi","local_brtc","city_agradut"],
+	"city_bus":["city_turag","local_number6","city_victor","city_ochim","city_raida","city_projapoti","local_taranga","city_boishakhi","city_azmeri","local_brtc","city_prochesta","city_agradut","city_asmani"],
 	"truck":["truck","hino500","dutro","hinobox"],
-	"coach":["selega","scania"]
+	"coach":["selega","highway_ena","scania"]
 }
 # Collision dimensions in metres.
 const GEOMETRY := {
@@ -46,6 +48,7 @@ const GEOMETRY := {
 	"quest":Vector3(1.87,1.54,4.35),
 	"local_number6":Vector3(2.44,2.94,10.01),"local_taranga":Vector3(2.44,2.94,10.01),"local_brtc":Vector3(2.44,2.94,10.01),
 	"city_victor":DHAKA_BUS_SIZE,"city_raida":DHAKA_BUS_SIZE,"city_boishakhi":DHAKA_BUS_SIZE,"city_agradut":DHAKA_BUS_SIZE,
+	"city_turag":DHAKA_BUS_SIZE,"city_ochim":DHAKA_BUS_SIZE,"city_projapoti":DHAKA_BUS_SIZE,"city_azmeri":DHAKA_BUS_SIZE,"city_prochesta":DHAKA_BUS_SIZE,"city_asmani":DHAKA_BUS_SIZE,"highway_ena":Vector3(2.44,3.70,12.44),
 	"police":Vector3(1.80,2.05,5.25),
 	"selega":Vector3(2.45,3.38,11.97),
 	"scania":Vector3(2.40,3.57,13.80),
@@ -66,6 +69,7 @@ const AXLES := {
 	"ambulance":Vector2(1.52,1.18), "cng":Vector2(1.09,0.905),
 	"motorbike":Vector2(0.66,0.62), "rickshaw":Vector2(0.785,0.665),
 	"city_victor":Vector2(2.905,2.295),"city_raida":Vector2(2.905,2.295),"city_boishakhi":Vector2(2.905,2.295),"city_agradut":Vector2(2.905,2.295),
+	"city_turag":Vector2(2.905,2.295),"city_ochim":Vector2(2.905,2.295),"city_projapoti":Vector2(2.905,2.295),"city_azmeri":Vector2(2.905,2.295),"city_prochesta":Vector2(2.905,2.295),"city_asmani":Vector2(2.905,2.295),"highway_ena":Vector2(3.555,2.945),
 	"local_number6":Vector2(2.785,2.32),"local_taranga":Vector2(2.785,2.32),"local_brtc":Vector2(2.785,2.32),
 		"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
 	# Midway between the drive axle and the trailing one.
@@ -89,6 +93,7 @@ const MODELS := {
 	"quest":preload("res://assets/traffic/quest.glb"),
 	"local_number6":LOCAL_BUS,"local_taranga":LOCAL_BUS,"local_brtc":LOCAL_BUS,
 	"city_victor":DHAKA_BUS,"city_raida":DHAKA_BUS,"city_boishakhi":DHAKA_BUS,"city_agradut":DHAKA_BUS,
+	"city_turag":DHAKA_BUS,"city_ochim":DHAKA_BUS,"city_projapoti":DHAKA_BUS,"city_azmeri":DHAKA_BUS,"city_prochesta":DHAKA_BUS,"city_asmani":DHAKA_BUS,"highway_ena":HIGHWAY_BUS,
 	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/altima.glb"),"hatchback":preload("res://assets/traffic/march.glb"),
 	"suv":preload("res://assets/traffic/cruiser.glb"),"pickup":preload("res://assets/traffic/master.glb"),"microbus":preload("res://assets/traffic/hiace.glb"),
 	"truck":preload("res://assets/traffic/kamaz.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
@@ -116,6 +121,7 @@ const LAMPS := {
 	"sonata":[Vector3(0.666,0.694,2.225),Vector3(0.664,0.875,2.258)],
 	"local_number6":LOCAL_BUS_LAMPS,"local_taranga":LOCAL_BUS_LAMPS,"local_brtc":LOCAL_BUS_LAMPS,
 	"city_victor":DHAKA_BUS_LAMPS,"city_raida":DHAKA_BUS_LAMPS,"city_boishakhi":DHAKA_BUS_LAMPS,"city_agradut":DHAKA_BUS_LAMPS,
+	"city_turag":DHAKA_BUS_LAMPS,"city_ochim":DHAKA_BUS_LAMPS,"city_projapoti":DHAKA_BUS_LAMPS,"city_azmeri":DHAKA_BUS_LAMPS,"city_prochesta":DHAKA_BUS_LAMPS,"city_asmani":DHAKA_BUS_LAMPS,"highway_ena":[Vector3(0.84,0.88,5.95),Vector3(1.01,1.24,6.06)],
 	"voyager":[Vector3(0.653,0.696,2.132),Vector3(0.749,0.857,2.115)],
 	"cng":[Vector3(0.240,0.800,1.050),Vector3(0.520,0.620,1.320)],
 	"motorbike":[Vector3(0.000,0.860,0.860),Vector3(0.000,0.740,0.980)],
@@ -144,6 +150,7 @@ const INDICATORS := {
 	"sonata":[Vector3(0.804,0.694,2.151),Vector3(0.802,0.875,2.179)],
 	"local_number6":LOCAL_BUS_TURNS,"local_taranga":LOCAL_BUS_TURNS,"local_brtc":LOCAL_BUS_TURNS,
 	"city_victor":DHAKA_BUS_TURNS,"city_raida":DHAKA_BUS_TURNS,"city_boishakhi":DHAKA_BUS_TURNS,"city_agradut":DHAKA_BUS_TURNS,
+	"city_turag":DHAKA_BUS_TURNS,"city_ochim":DHAKA_BUS_TURNS,"city_projapoti":DHAKA_BUS_TURNS,"city_azmeri":DHAKA_BUS_TURNS,"city_prochesta":DHAKA_BUS_TURNS,"city_asmani":DHAKA_BUS_TURNS,"highway_ena":[Vector3(1.05,0.87,5.80),Vector3(1.01,1.08,6.06)],
 	"voyager":[Vector3(0.791,0.696,2.070),Vector3(0.749,1.016,2.075)],
 	"cng":[Vector3(0.340,0.780,1.050),Vector3(0.620,0.600,1.320)],
 	"motorbike":[Vector3(0.260,0.840,0.860),Vector3(0.260,0.720,0.980)],
@@ -1866,7 +1873,7 @@ func _ground(car: Dictionary, point: Vector2) -> float:
 
 static func _livery(key: String) -> String:
 	# Models that share a mesh, or have their sheet beside them, name it here.
-	return key if key.begins_with("local_") or key.begins_with("city_") or key == "scania" else ""
+	return key if key.begins_with("local_") or key.begins_with("city_") or key.begins_with("highway_") or key == "scania" else ""
 
 func _borrow(kind: String) -> Body:
 	var spare: Array = _spare.get(kind,[])
@@ -1974,7 +1981,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 			tone = TRUCK_PAINT[number%TRUCK_PAINT.size()]
 		# Private cars carry white plates, the rest green ones.
 		VehicleLook.paint(_bodies[slot].lit,tone,number%8+(0 if kind in ["sedan","hatchback","suv"] else 8))
-		VehicleLook.seat(_bodies[slot].lit,"local_bus" if model_key.begins_with("local_") else ("dhaka_bus" if model_key.begins_with("city_") else model_key),int(car["uid"]))
+		VehicleLook.seat(_bodies[slot].lit,"local_bus" if model_key.begins_with("local_") else ("dhaka_bus" if model_key.begins_with("city_") else ("highway_bus" if model_key.begins_with("highway_") else model_key)),int(car["uid"]))
 
 func _paint_bike(node: Node3D, number: int) -> void:
 	var tone: Color = BIKE_PAINT[number%BIKE_PAINT.size()]

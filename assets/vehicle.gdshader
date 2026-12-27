@@ -167,47 +167,65 @@ vec2 behind(vec3 p, vec3 d, float deep) {
 	return vec2(q.x * sign(p.x), q.y);
 }
 
-float bowl(vec2 q, float size) {
-	return length(q) / size;
+vec3 cup(vec2 q, vec3 d, float steep) {
+	// Polished bowl: each point throws back the street in front of the car, upside down as a real reflector does.
+	return surroundings(reflect(d, normalize(vec3(-q * steep, -1.0))), 0.16);
 }
 
-void head_lamp(vec3 p, vec3 d, vec3 r, out vec3 base, out vec3 glow, float turn) {
-	// Clear cover, dark housing, two chromed bowls with their bulbs, and an amber one at the outer end.
+void head_lamp(vec3 p, vec3 d, out vec3 base, out vec3 glow, float turn) {
+	// Clear cover over a satin housing: a projector for the dipped beam, a smooth bowl for the main beam and
+	// an amber strip at the outer end.
 	float wide = head_lens.y - head_lens.x;
 	float tall = head_lens.w - head_lens.z;
-	float size = min(tall * 0.43, wide * 0.24);
-	vec2 rim = behind(p, d, 0.035) - vec2(head_lens.x, head_lens.z + tall * 0.5);
-	vec2 deep = behind(p, d, 0.085) - vec2(head_lens.x, head_lens.z + tall * 0.5);
-	vec3 sky = sky_glow.rgb;
-	base = vec3(0.045, 0.047, 0.05);
-	glow = sky * 0.03 * smoothstep(-0.5, 0.5, rim.y / tall);
+	float size = min(tall * 0.40, wide * 0.21);
+	vec2 from = vec2(head_lens.x, head_lens.z + tall * 0.5);
+	vec2 rim = behind(p, d, 0.020) - from;
+	vec2 deep = behind(p, d, 0.060) - from;
+	vec3 sky = vec3(dot(sky_glow.rgb, vec3(0.3, 0.55, 0.15))) * 0.55 + sky_glow.rgb * 0.45;
+	vec3 flat_d = vec3(d.x * sign(p.x), d.yz);
 	float beam = signals.x;
-	for (int i = 0; i < 3; i++) {
-		float at = i == 0 ? 0.24 : (i == 1 ? 0.62 : 0.90);
-		float reach = i == 2 ? size * 0.52 : size;
-		float edge = bowl(rim - vec2(wide * at, 0.0), reach);
-		if (edge < 1.0) {
-			vec2 q = deep - vec2(wide * at, 0.0);
-			float far = bowl(q, reach);
-			// Chrome throws back sky from its lower half and road from its upper.
-			float ribs = 0.82 + 0.18 * sin(atan(q.y, q.x + 0.0001) * 18.0);
-			float light = mix(0.16, 0.95, smoothstep(0.55, -0.75, q.y / reach)) * ribs * (0.55 + 0.45 * smoothstep(0.2, 0.9, far));
-			vec3 chrome = sky * light * 0.62;
-			float bulb = 1.0 - smoothstep(0.24, 0.32, far);
-			if (i == 2) {
-				chrome *= vec3(1.0, 0.40, 0.07);
-				glow = mix(chrome, vec3(0.42, 0.12, 0.01) * sky, bulb) + vec3(1.0, 0.27, 0.015) * turn * (0.30 + 1.5 * exp(-far * far * 3.0));
-			} else {
-				glow = mix(chrome, sky * vec3(0.10, 0.12, 0.15) + vec3(0.25) * sky * smoothstep(0.12, 0.05, length(q / reach - vec2(-0.08, 0.10))), bulb);
-				glow += vec3(1.0, 0.94, 0.82) * beam * (i == 1 ? 1.0 : 0.55) * (0.16 + 2.6 * exp(-far * far * 5.5));
-			}
-			glow *= mix(0.35, 1.0, smoothstep(1.0, 0.90, edge));
-		} else if (i < 2) {
-			// The polished ring around each bowl.
-			glow += sky * 0.30 * smoothstep(1.13, 1.06, edge) * smoothstep(1.0, 1.05, edge);
+	vec3 lit = vec3(1.0, 0.95, 0.85);
+	base = vec3(0.10);
+	// The housing steps back in shallow terraces and is brighter towards the ground.
+	float terrace = 0.90 + 0.10 * smoothstep(0.1, 0.3, abs(fract(deep.y / tall * 5.0) - 0.5));
+	glow = sky * mix(0.30, 0.13, smoothstep(-0.45, 0.45, rim.y / tall)) * terrace;
+	// Outer strip.
+	float strip = smoothstep(0.86, 0.872, rim.x / wide);
+	float flute = 0.75 + 0.45 * smoothstep(0.5, -0.5, deep.y / tall);
+	glow = mix(glow, vec3(0.85, 0.36, 0.05) * sky * 0.72 * flute + vec3(1.0, 0.30, 0.02) * turn * (0.75 + 0.75 * exp(-dot(deep - vec2(wide * 0.93, 0.0), deep - vec2(wide * 0.93, 0.0)) / (size * size))), strip);
+	for (int i = 0; i < 2; i++) {
+		vec2 at = vec2(wide * (i == 0 ? 0.24 : 0.64), 0.0);
+		float edge = length(rim - at) / size;
+		if (edge > 1.12) {
+			continue;
 		}
+		vec2 q = (deep - at) / size;
+		float far = length(q);
+		vec3 seen;
+		if (i == 1) {
+			// Projector: black shroud, then a thick glass ball with the street hanging in it.
+			seen = mix(sky * 0.06, sky * 0.42, smoothstep(0.70, 0.78, far) * smoothstep(0.90, 0.84, far));
+			vec2 ball = q / 0.68;
+			float inner = length(ball);
+			if (inner < 1.0) {
+				vec3 n = normalize(vec3(ball * 0.95, -sqrt(max(1.0 - inner * inner * 0.9, 0.0))));
+				seen = surroundings(reflect(flat_d, n), 0.05) * 0.40 + sky * 0.10 * smoothstep(0.3, -0.9, ball.y);
+				seen += sky * 0.9 * smoothstep(0.20, 0.08, length(ball - vec2(-0.32, 0.40)));
+			}
+			seen += lit * beam * (0.10 + 3.2 * exp(-far * far * 3.6));
+		} else {
+			seen = cup(q, flat_d, 1.25) * mix(0.62, 0.92, smoothstep(0.15, 0.95, far));
+			seen = mix(seen, sky * 0.20, smoothstep(0.24, 0.19, far));
+			seen += lit * beam * (0.10 + 1.5 * exp(-far * far * 4.5));
+		}
+		glow = mix(glow, seen, smoothstep(1.0, 0.95, edge));
+		// A thin bright bezel.
+		glow = mix(glow, sky * mix(0.75, 0.28, smoothstep(-0.9, 0.9, rim.y / size)), smoothstep(0.95, 0.99, edge) * smoothstep(1.12, 1.05, edge));
 	}
-	glow += vec3(1.0, 0.94, 0.82) * beam * 0.05;
+	// The seal round the lens.
+	vec2 away = min(rim - vec2(0.0, -tall * 0.5), vec2(wide, tall * 0.5) - rim);
+	glow *= mix(0.45, 1.0, smoothstep(-0.004, 0.010, min(away.x, away.y)));
+	glow += lit * beam * 0.07 * (1.0 - strip);
 }
 
 void tail_lamp(vec3 p, vec3 d, float side_turn, out vec3 base, out vec3 glow) {
@@ -333,21 +351,21 @@ void fragment() {
 		vec3 d = normalize(here - eye);
 		vec2 q = vec2(abs(here.x), here.y);
 		if (here.z < 0.0 && q.x > head_lens.x - 0.05 && q.y > head_lens.z - 0.05 && q.y < head_lens.w + 0.05) {
-			head_lamp(here, d, r, base, glow, here.x > 0.0 ? signals.w : signals.z);
+			head_lamp(here, d, base, glow, here.x > 0.0 ? signals.w : signals.z);
 		} else {
 			base = vec3(0.10, 0.105, 0.11);
 			glow = sky_glow.rgb * 0.12 * smoothstep(-0.4, 0.8, n.y);
 		}
 		rough = 0.05;
 		shine = 0.7;
-		mirror = 0.05 + 0.85 * edge;
+		mirror = 0.06 + 0.80 * edge;
 	} else if (kind == 5) {
 		// A round lamp: fluted glass over a stepped bowl.
 		vec2 q = UV * 2.0 - 1.0;
 		vec3 d = normalize(here - eye);
 		q += vec2(d.x, -d.y) * 0.30 / max(abs(d.z), 0.4);
 		float d2 = length(q);
-		float ribs = 0.8 + 0.2 * sin(q.x * 40.0);
+		float ribs = 0.92 + 0.08 * sin(q.x * 30.0);
 		float bulb = 1.0 - smoothstep(0.20, 0.30, d2);
 		base = vec3(0.05);
 		glow = sky_glow.rgb * mix(0.12, 0.62, smoothstep(0.5, -0.8, -q.y)) * ribs * (1.0 - smoothstep(0.88, 1.0, d2));
