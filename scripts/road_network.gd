@@ -255,10 +255,18 @@ func island_open(point: Vector2, road: Road, narrow: bool) -> bool:
 	# Honor mapped connector geometry including shallow-angle U loops. The
 	# larger end clearance is for turning swept paths, not invented openings.
 	for other: Road in near(point):
-		if other == road or absf(level_at(other,point)-level_at(road,point)) > 0.65:
+		if other == road:
+			continue
+		var delta := absf(level_at(other,point)-level_at(road,point))
+		# A low ramp can straddle a surface median while the median's
+		# collision wall still rises into the vehicle's swept volume.
+		if other.bridge and not road.bridge and delta < 1.55:
+			if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.85:
+				return true
+		if delta > 0.65:
 			continue
 		var connector := is_slip(other)
-		var twin := other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not connector
+		var twin := other.bridge == road.bridge and other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not connector
 		if twin and narrow:
 			continue
 		var margin := -0.05 if twin else (3.4 if connector else 1.35)
@@ -269,6 +277,14 @@ func island_open(point: Vector2, road: Road, narrow: bool) -> bool:
 # Median reserve is derived from both opposing carriageways, not from stale
 # hand-listed OSM building IDs. Same-grade only; no arbitrary building removal
 # in an ordinary city block between unrelated roads.
+func low_ramp_crosses(point: Vector2, road: Road) -> bool:
+	if road.bridge:
+		return false
+	for other: Road in near(point):
+		if other.bridge and level_at(other,point) < 1.55 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.85:
+			return true
+	return false
+
 func in_median(point: Vector2) -> bool:
 	for road: Road in near(point):
 		if not road.major or road.flow == 0 or road.bridge or is_slip(road):
@@ -294,9 +310,17 @@ func deck_shared(point: Vector2, road: Road) -> bool:
 	# extension beyond its ends, causing holes along bends and ramp joins.
 	var level := level_at(road,point)
 	for other: Road in near(point):
-		if other == road or absf(level_at(other,point)-level) > 0.35:
+		if other == road:
 			continue
-		if not other.bridge and level > 0.18:
+		var delta := absf(level_at(other,point)-level)
+		# Where the mapped low ramp occupies the same space as the surface
+		# carriageway, keep a clear swept path until the ramp separates.
+		# Never cut a parapet across a high, grade-separated road.
+		if not other.bridge and level < 2.20:
+			var away := Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point)
+			if away < minf(1.8,other.half*0.65):
+				return true
+		if delta > 0.35 or (not other.bridge and level > 0.18):
 			continue
 		if (partner(road,road.a) == other or partner(road,road.b) == other) and absf(other.half-road.half) < 0.3:
 			continue

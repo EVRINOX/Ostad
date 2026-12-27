@@ -1871,7 +1871,7 @@ func _light_up() -> void:
 				flash += 1
 		if not lamps:
 			# Brake lenses on textured vehicles also need a daytime stop signal.
-			if braking and lamp_key in ["truck","quest","cng","motorbike"]:
+			if braking and lamp_key in ["truck","quest","cng","motorbike","hino500"]:
 				var stop: Vector3 = LAMPS[lamp_key][1]
 				for hand: float in ([0.0] if kind == "motorbike" else [-1.0,1.0]):
 					_glows.set_instance_transform(glow,pose*Transform3D(Basis.IDENTITY,Vector3(stop.x*hand,stop.y,stop.z+0.03)))
@@ -1925,6 +1925,11 @@ func _borrow(kind: String) -> Body:
 		body.rig = finish_cng(body.node)
 	elif not body.node is TwoWheeler:
 		body.rig = WheelRig.of(body.node)
+		# The imported far vehicle remains one draw; near wheels share
+		# cached physical tyre/rim profiles without extra scene nodes.
+		for wheel: MeshInstance3D in body.node.find_children("wheel_*","MeshInstance3D",true,false):
+			if wheel.name.begins_with("wheel_front") or wheel.name.begins_with("wheel_rear"):
+				TrafficWheel.refine(wheel,wheel.position.y,wheel.position.y >= 0.38)
 	for part: MeshInstance3D in body.node.find_children("*","MeshInstance3D",true,false):
 		if body.rig == null and part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			body.casters.append(part)
@@ -1958,6 +1963,9 @@ static func finish_cng(model: Node3D, crewed: bool = true) -> WheelRig:
 		mesh.name = "Tyre"
 		pivot.add_child(mesh)
 		mesh.position = -centre
+		if crewed:
+			TrafficWheel.refine(mesh,pivot.position.y,true)
+			mesh.position = Vector3(-centre.x,0,0)
 	var light: Node3D = LIGHT_CNG.instantiate()
 	for part: Node3D in light.find_children("wheel_*","Node3D",true,false):
 		part.hide()

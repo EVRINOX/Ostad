@@ -26,22 +26,36 @@ func _run() -> void:
 			var shell := body.lit[0]
 			assert(shell.mesh.get_surface_count() > 0)
 			var codes := {}
+			var lamps := {5: [false,false],6: [false,false]}
+			var indicators := [false,false]
+			var lens: Array = VehicleLook.LENSES.get(VehicleLook.frame(key),[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0])
 			for surface in shell.mesh.get_surface_count():
 				assert(shell.get_active_material(surface) != null)
 				var arrays := shell.mesh.surface_get_arrays(surface)
-				if arrays[Mesh.ARRAY_TEX_UV2] != null:
-					for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
-						codes[roundi(uv.x)] = true
-						if roundi(uv.x) in [5,6] and uv.y > 0.05 and uv.y < 0.86:
-							# The indicator shares the lens; its place there says which side.
-							codes[7 if uv.y < 0.47 else 8] = true
-			if codes.has(14) and codes.has(15):
-				# Lamps on the texture sheet carry their own indicators.
-				codes.merge({5:true,6:true,7:true,8:true})
-			# Bus livery shader encodes transparent panes in the authored
-			# sheet (17/19/20), not the old separate glass material (3).
+				if arrays[Mesh.ARRAY_TEX_UV2] == null:
+					continue
+				for i in arrays[Mesh.ARRAY_TEX_UV2].size():
+					var uv: Vector2 = arrays[Mesh.ARRAY_TEX_UV2][i]
+					var vertex: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
+					var code := roundi(uv.x)
+					var side := 0 if vertex.x < 0.0 else 1
+					codes[code] = true
+					if code in [5,6,14,15] and absf(vertex.x) > 0.15:
+						var light := 5 if code in [5,14] else 6
+						lamps[light][side] = true
+						# Projector/tail-lamp shader uses the actual model X
+						# coordinate, not an obsolete separate indicator UV code.
+						var offset := 0 if light == 5 else 4
+						if code in [14,15]:
+							indicators[0 if uv.y < 0.5 else 1] = true
+						elif lens[offset+1] > lens[offset] and absf(vertex.x) > lens[offset]-0.08 and absf(vertex.x) < lens[offset+1]+0.08:
+							indicators[side] = true
+					if code in [7,8]:
+						indicators[code-7] = true
 			assert(codes.has(3) or codes.has(17) or codes.has(19) or codes.has(20))
-			assert(codes.has_all([5,6,7,8]))
+			assert(lamps[5][0] and lamps[5][1] and lamps[6][0] and lamps[6][1],key+" missing head/tail lenses")
+			assert(indicators[0] and indicators[1],key+" missing left/right signals")
+			assert(TrafficAI.INDICATORS.has(key) and TrafficAI.INDICATORS[key].size() == 2)
 		body.node.free()
 	assert(TrafficAI.VARIANTS["city_bus"].size() == 13)
 	for company: String in TrafficAI.VARIANTS["city_bus"]:

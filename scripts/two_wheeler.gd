@@ -5,6 +5,7 @@ extends Node3D
 const PULLERS: int = 8
 const WHEEL := {"rickshaw":0.355,"motorbike":0.30}
 static var _library: Dictionary = {}
+static var _wheel_materials: Dictionary = {}
 var kind: String
 var _wheels: Array[Node3D] = []
 var _cranks: Node3D
@@ -40,6 +41,8 @@ func _assemble() -> void:
 		var wheel := _frame.find_child(name,true,false) as Node3D
 		if wheel != null:
 			_wheels.append(wheel)
+			if wheel is MeshInstance3D:
+				_finish_spoked(wheel as MeshInstance3D)
 	_cranks = _frame.find_child("cranks",true,false) as Node3D
 	_driver = MeshInstance3D.new()
 	_frame.add_child(_driver)
@@ -54,6 +57,20 @@ func _assemble() -> void:
 		_shell = VehicleLook.wear(helmet)
 		_frame.add_child(helmet)
 	dress(0)
+
+func _finish_spoked(wheel: MeshInstance3D) -> void:
+	if not _wheel_materials.has(kind):
+		var source := wheel.mesh.surface_get_material(0) as BaseMaterial3D
+		if source == null or source.albedo_texture == null:
+			return
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://assets/traffic_spoked_wheel.gdshader")
+		finish.set_shader_parameter("art",source.albedo_texture)
+		finish.set_shader_parameter("radius",WHEEL[kind])
+		finish.set_shader_parameter("rubber_start",0.88 if kind == "rickshaw" else 0.70)
+		finish.set_shader_parameter("tread_width",0.024 if kind == "rickshaw" else 0.048)
+		_wheel_materials[kind] = finish
+	wheel.set_surface_override_material(0,_wheel_materials[kind])
 
 func dress(number: int, fare: bool = true) -> void:
 	if kind == "rickshaw":

@@ -89,7 +89,10 @@ func _run() -> void:
 				break
 		for key in ["steer_left","steer_right","accelerate"]:
 			Input.action_release(key)
-		print(pair," deck height reached ",snappedf(highest,0.1)," over ",roundi(CityRouter.length(line))," m, end gap ",snappedf(Vector2(player.position.x,player.position.z).distance_to(line[-1]),0.1))
+		var end_gap := Vector2(player.position.x,player.position.z).distance_to(line[-1])
+		print(pair," deck height reached ",snappedf(highest,0.1)," over ",roundi(CityRouter.length(line))," m, end gap ",snappedf(end_gap,0.1))
+		if end_gap >= 7.0:
+			stuck.append("%s incomplete route: %.1f m remaining" % [str(pair),end_gap])
 		if highest > 4.0:
 			climbed += 1
 		# Straight along a surface road that runs below a deck.

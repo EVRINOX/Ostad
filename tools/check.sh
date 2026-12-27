@@ -24,6 +24,7 @@ godot --headless --path . --script res://tests/premium_environment_test.gd
 godot --headless --path . --script res://tests/arterial_vegetation_test.gd
 godot --headless --path . --script res://tests/dhaka_corridor_test.gd
 godot --headless --path . --script res://tests/bus_visual_detail_test.gd
+godot --headless --path . --script res://tests/traffic_wheel_finish_test.gd
 godot --headless --path . --script res://tests/dhaka_real_corridor_test.gd
 godot --headless --path . --script res://tests/render_budget_test.gd
 godot --headless --path . --script res://tests/terrain_bridge_test.gd
@@ -36,6 +37,8 @@ timeout 150 godot --headless --fixed-fps 60 --path . --script res://tests/city_c
 godot --headless --fixed-fps 60 --path . --script res://tests/street_layout_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/shift_flow_test.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/street_motion_test.gd
+godot --headless --path . --script res://tests/flyover_ramp_clearance_test.gd
+godot --headless --fixed-fps 60 --path . --script res://tests/flyover_ramp_drive_test.gd
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/flyover_test.gd
 timeout 300 godot --headless --fixed-fps 60 --path . --script res://tests/vehicle_motion_test.gd
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/hailing_test.gd

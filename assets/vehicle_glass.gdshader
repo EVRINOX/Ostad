@@ -8,7 +8,7 @@ uniform sampler2D street_day : source_color, filter_linear_mipmap, repeat_disabl
 uniform sampler2D street_night : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
 uniform sampler2D clouds : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform float tint = 0.55;
-instance uniform float travel = 0.0;
+instance uniform float travel : instance_index(7) = 0.0;
 varying vec3 here;
 varying vec3 eye;
 varying vec3 face;

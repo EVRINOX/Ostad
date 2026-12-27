@@ -1049,7 +1049,14 @@ func _island_piece(road: RoadNetwork.Road, from: float, to: float, gap0: float, 
 	for i in pieces+1:
 		var open := i == pieces
 		for part: float in [0.05,0.5,0.95]:
-			open = open or _open(road,lerpf(from,to,(float(i)+part)/pieces),probe*right,narrow)
+			var along := lerpf(from,to,(float(i)+part)/pieces)
+			open = open or _open(road,along,probe*right,narrow)
+			# Median walls and rounded noses can cross a low ramp farther
+			# into the reserve than the near-edge probe. Test the actual
+			# half-island from its kerb to the shared centre.
+			if not open and not narrow:
+				for fraction: float in [0.25,0.5,0.75,1.0]:
+					open = open or net.low_ramp_crosses(road.at(along,(road.half+gap*0.5*fraction)*right),road)
 		if not open and run < 0.0:
 			run = lerpf(from,to,float(i)/pieces)
 		if open and run >= 0.0:

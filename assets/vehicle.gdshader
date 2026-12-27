@@ -23,7 +23,7 @@ instance uniform vec4 crew = vec4(0.0, 1.5, 0.5, 0.0);
 instance uniform vec4 head_lens = vec4(0.0);
 instance uniform vec4 tail_lens = vec4(0.0);
 // Metres driven: the houses slide through paint and glass. And the curtains of a coach: colour, share of the window.
-instance uniform float travel = 0.0;
+instance uniform float travel : instance_index(7) = 0.0;
 instance uniform vec4 drape : source_color = vec4(0.0);
 uniform bool simple = false;
 varying vec3 here;

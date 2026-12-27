@@ -13,7 +13,10 @@ var _center := Vector2(INF,INF)
 const MAX_BUSHES: int = 320
 var stale: bool = false
 var _bushes: MultiMesh
-var _solids: Array[CollisionShape3D] = []
+# A single body holds the roadside shapes directly. No per-tree scene nodes.
+var _solid_body: StaticBody3D
+var _solid_owners := PackedInt32Array()
+var _solid_positions := PackedVector3Array()
 var _shelter_solid: CollisionShape3D
 const MAX_SKIPS: int = 6
 var _skips: Array[Node3D] = []
@@ -94,24 +97,27 @@ func _ready() -> void:
 	_trunks = _woods[0]
 	_leaves = _crowns[0]
 	_bushes = _batch(_foliage_mesh([Vector3(0,0.05,0),Vector3(0.30,-0.06,0.12),Vector3(-0.22,-0.05,-0.2)],11,Vector3(0.42,0.34,0.42),0.26,19),MAX_BUSHES,Color.WHITE,true,leaf)
-	var solid := StaticBody3D.new()
-	solid.name = "RoadsideSolids"
-	add_child(solid)
+	_solid_body = StaticBody3D.new()
+	_solid_body.name = "RoadsideSolids"
+	add_child(_solid_body)
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.26
+	trunk.height = 3.0
+	var pole := CylinderShape3D.new()
+	pole.radius = 0.14
+	pole.height = 3.0
+	_solid_positions.resize(MAX_TREES+MAX_LIGHTS)
 	for i in MAX_TREES+MAX_LIGHTS:
-		var node := CollisionShape3D.new()
-		var post := CylinderShape3D.new()
-		post.radius = 0.26 if i < MAX_TREES else 0.14
-		post.height = 3.0
-		node.shape = post
-		node.disabled = true
-		solid.add_child(node)
-		_solids.append(node)
+		var owner := _solid_body.create_shape_owner(self)
+		_solid_body.shape_owner_add_shape(owner,trunk if i < MAX_TREES else pole)
+		_solid_body.shape_owner_set_disabled(owner,true)
+		_solid_owners.append(owner)
 	_shelter_solid = CollisionShape3D.new()
 	var bench := BoxShape3D.new()
 	bench.size = Vector3(5.5,2.6,0.6)
 	_shelter_solid.shape = bench
 	_shelter_solid.disabled = true
-	solid.add_child(_shelter_solid)
+	_solid_body.add_child(_shelter_solid)
 	for i in MAX_SKIPS:
 		var skip := preload("res://assets/traffic/dumpster.glb").instantiate() as Node3D
 		var body := StaticBody3D.new()
@@ -331,8 +337,8 @@ func reset() -> void:
 	if _shelter != null:
 		_shelter.hide()
 	_center = Vector2(INF,INF)
-	for node in _solids:
-		node.set_deferred("disabled",true)
+	for i in _solid_owners.size():
+		_disable_solid(i)
 	if _shelter_solid != null:
 		_shelter_solid.set_deferred("disabled",true)
 	tree_spots.clear()
@@ -528,10 +534,10 @@ func plant_group(step: int, center: Vector2, roads: Array[Dictionary], buildings
 	if step == 2:
 		for i in MAX_TREES:
 			if i >= _trees_set:
-				_solids[i].set_deferred("disabled",true)
+				_disable_solid(i)
 		for i in MAX_LIGHTS:
 			if i >= _lit:
-				_solids[MAX_TREES+i].set_deferred("disabled",true)
+				_disable_solid(MAX_TREES+i)
 		_shine(center)
 	for shape in SHAPE_COUNT:
 		_woods[shape].visible_instance_count = _near_set[shape]+_far_set[shape]
@@ -780,10 +786,10 @@ func posts() -> Array[Vector3]:
 	# x, z and radius of everything round and solid beside the road.
 	var result: Array[Vector3] = []
 	for i in tree_spots.size():
-		var spot := _solids[i].position
+		var spot := _solid_positions[i]
 		result.append(Vector3(spot.x,spot.z,0.26))
 	for i in lamp_spots.size():
-		var spot := _solids[MAX_TREES+i].position
+		var spot := _solid_positions[MAX_TREES+i]
 		result.append(Vector3(spot.x,spot.z,0.14))
 	if _shelter.visible:
 		var along := Vector2.from_angle(-_shelter.rotation.y)
@@ -793,8 +799,12 @@ func posts() -> Array[Vector3]:
 	return result
 
 func _place_solid(index: int, base: Vector3) -> void:
-	_solids[index].position = base+Vector3.UP*1.5
-	_solids[index].set_deferred("disabled",false)
+	_solid_positions[index] = base+Vector3.UP*1.5
+	_solid_body.call_deferred("shape_owner_set_transform",_solid_owners[index],Transform3D(Basis.IDENTITY,_solid_positions[index]))
+	_solid_body.call_deferred("shape_owner_set_disabled",_solid_owners[index],false)
+
+func _disable_solid(index: int) -> void:
+	_solid_body.call_deferred("shape_owner_set_disabled",_solid_owners[index],true)
 
 func _overhangs(point: Vector2, buildings: Array) -> bool:
 	# Keep crowns out of walls.
