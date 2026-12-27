@@ -394,3 +394,15 @@ Nii3 by smivit (https://sketchfab.com/smivit)
 https://sketchfab.com/3d-models/nii3-fc532f91749742fd8caaf93b64c0cb55
 CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 assets/scenery/institute.glb
+
+City bus in three liveries
+Japanese bus "Nagoya City Bus" (Aichi) by VRC-IW (https://sketchfab.com/VRC-IW)
+https://sketchfab.com/3d-models/japanese-bus-nagoya-city-bus-aichi-37c0a04a7aef4139b6aa037d17e768e5
+CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+assets/traffic/local_bus.glb, assets/traffic/buses/local_number6.jpg, local_taranga.jpg, local_brtc.jpg
+NON-COMMERCIAL ONLY. Replace this model, or get the author's written permission, before the game is sold,
+offered by subscription or earns from advertising.
+Changes (tools/build_local_bus.py): scaled to 10 m, hidden tyres removed, wheels separated, faces laid out on a new
+sheet, panes, lamps and plates marked. The author's livery is not used; the wheel picture is. The three liveries are
+this project's own drawing after photographs from the owner. Operator names are real; no affiliation is implied.
+Lettering drawn with Atma and Baloo Da 2 (SIL Open Font License 1.1, https://fonts.google.com), kept in tools/fonts.

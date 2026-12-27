@@ -147,6 +147,18 @@ void fragment() {
 		glow = tone * flash * 3.0;
 		mirror = 0.08 + 0.5 * edge;
 		rough = 0.2;
+	} else if (kind == 17) {
+		// Panes painted on a livery sheet: people and curtains behind a reflection.
+		base = texture(art, UV).rgb;
+		rough = 0.16;
+		shine = 0.65;
+		mirror = 0.07 + 0.30 * edge;
+	} else if (kind == 18) {
+		// Livery sheet on a hard-worked bus: brushed paint, little shine left.
+		base = texture(art, UV).rgb;
+		rough = 0.5;
+		shine = 0.4;
+		mirror = 0.02 + 0.20 * edge;
 	} else if (kind == 11) {
 		// Windows of distant vehicles: no cabin behind them, only the reflection.
 		mirror = 0.20 + 0.7 * edge;

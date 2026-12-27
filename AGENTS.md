@@ -25,6 +25,7 @@ Android-first Bangladesh transport and rental simulator (Godot 4.8, GDScript, Co
 - scripts/traffic_ai.gd: budgeted left-hand traffic graph, pooled licensed CNG/bus render instances and collision shapes.
 - scripts/junctions.gd, scripts/street_controls.gd, assets/signal.gdshader: right of way, five and ten second signals and their posts. Run tests/junction_test.gd.
 - tools/import_fleet.py, tools/visible_faces.c, tools/import_building.py: convert owner-supplied originals (hidden faces dropped, wheels split, lamps and glass coded). Plans per vehicle are in FLEET.
+- tools/build_local_bus.py: the everyday city bus (number 6, Taranga Plus, BRTC women's service): one mesh, three sheets in assets/traffic/buses/local_*.jpg, chosen by model key. The mesh is CC BY-NC: it must be replaced before any commercial release.
 - tools/unpack_textures.py: after adding a GLB with packed pictures, run this and set embedded_image_handling=1. Do not embed as Basis Universal; it is suspected of closing the editor during import on the owner's machine.
 - tools/refine_traffic.py: repairs a converted traffic model once (normals, arches, lamps); it skips files already marked. Start from the unrefined file when changing the tool.
 - tools/build_android.sh: local signed debug APK; see README for device installation.

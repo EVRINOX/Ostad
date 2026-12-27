@@ -11,11 +11,16 @@ const SIZES := {
 	"cng":Vector3(1.4,1.8,2.66),"sedan":Vector3(1.79,1.43,4.66),"hatchback":Vector3(1.66,1.51,3.72),"suv":Vector3(1.84,2.01,4.93),"pickup":Vector3(1.98,2.40,5.10),"microbus":Vector3(1.76,1.98,4.82),
 	"city_bus":Vector3(2.35,3.05,9.0),"bus":Vector3(2.35,3.54,9.11),"truck":Vector3(2.47,2.68,7.50),"ambulance":Vector3(1.75,2.05,4.75),
 	"police":Vector3(1.80,2.05,5.25),"coach":Vector3(2.45,3.38,11.97)}
+# One mesh wears three liveries, see tools/build_local_bus.py. Its licence is non-commercial: assets/ATTRIBUTION.txt.
+const LOCAL_BUS := preload("res://assets/traffic/local_bus.glb")
+const LOCAL_BUS_LAMPS := [Vector3(0.88,0.76,4.94),Vector3(0.93,1.25,4.92)]
+const LOCAL_BUS_TURNS := [Vector3(1.05,0.76,4.90),Vector3(0.93,1.25,4.94)]
 # A model key is selected once per traffic vehicle. Route rules still use the class.
 const VARIANTS := {
 	"sedan":["sedan","camry","sonata","prius","azera","accent"],
 	"microbus":["microbus","commuter","quest","voyager"],
-	"city_bus":["city_bus","town_bus","etalon","etalon655"],
+	# Three in four are the big city bus in its three liveries; the short buses fill in.
+	"city_bus":["local_number6","local_taranga","local_brtc","local_number6","local_taranga","local_number6","local_taranga","local_brtc","city_bus","town_bus","etalon"],
 	"truck":["truck","hino500","dutro","hinobox"],
 	"coach":["selega","scania"]
 }
@@ -38,6 +43,7 @@ const GEOMETRY := {
 	"truck":Vector3(2.47,2.68,7.50),
 	"quest":Vector3(1.87,1.54,4.35),
 	"town_bus":Vector3(2.35,2.78,9.0),
+	"local_number6":Vector3(2.44,2.94,10.01),"local_taranga":Vector3(2.44,2.94,10.01),"local_brtc":Vector3(2.44,2.94,10.01),
 	"police":Vector3(1.80,2.05,5.25),
 	"selega":Vector3(2.45,3.38,11.97),
 	"scania":Vector3(2.40,3.57,13.80),
@@ -58,6 +64,7 @@ const AXLES := {
 	"ambulance":Vector2(1.52,1.18), "cng":Vector2(1.09,0.905),
 	"motorbike":Vector2(0.66,0.62), "rickshaw":Vector2(0.785,0.665),
 	"city_bus":Vector2(2.945,2.07), "bus":Vector2(2.945,2.07),
+	"local_number6":Vector2(2.785,2.32),"local_taranga":Vector2(2.785,2.32),"local_brtc":Vector2(2.785,2.32),
 	"town_bus":Vector2(2.40,1.765), "etalon":Vector2(2.73,1.80),
 	"etalon655":Vector2(2.74,1.81),
 	"police":Vector2(1.588,1.202), "selega":Vector2(3.277,2.723),
@@ -83,6 +90,7 @@ const MODELS := {
 	"etalon655":preload("res://assets/traffic/etalon655.glb"),
 	"quest":preload("res://assets/traffic/quest.glb"),
 	"town_bus":preload("res://assets/traffic/town_bus.glb"),
+	"local_number6":LOCAL_BUS,"local_taranga":LOCAL_BUS,"local_brtc":LOCAL_BUS,
 	"cng":preload("res://assets/vehicles/cng.glb"),"sedan":preload("res://assets/traffic/altima.glb"),"hatchback":preload("res://assets/traffic/march.glb"),
 	"suv":preload("res://assets/traffic/cruiser.glb"),"pickup":preload("res://assets/traffic/master.glb"),"microbus":preload("res://assets/traffic/hiace.glb"),"city_bus":preload("res://assets/traffic/toyota_local.glb"),
 	"bus":preload("res://assets/traffic/toyota_rack.glb"),"truck":preload("res://assets/traffic/kamaz.glb"),"ambulance":preload("res://assets/traffic/ambulance.glb")}
@@ -112,6 +120,7 @@ const LAMPS := {
 	"quest":[Vector3(0.623,0.713,1.948),Vector3(0.709,0.943,1.968)],
 	"sonata":[Vector3(0.666,0.694,2.225),Vector3(0.664,0.875,2.258)],
 	"town_bus":[Vector3(0.836,0.873,4.382),Vector3(0.791,1.112,4.453)],
+	"local_number6":LOCAL_BUS_LAMPS,"local_taranga":LOCAL_BUS_LAMPS,"local_brtc":LOCAL_BUS_LAMPS,
 	"city_bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
 	"bus":[Vector3(0.899,0.962,4.268),Vector3(0.948,0.944,4.463)],
 	"voyager":[Vector3(0.653,0.696,2.132),Vector3(0.749,0.857,2.115)],
@@ -143,6 +152,7 @@ const INDICATORS := {
 	"quest":[Vector3(0.761,0.713,1.902),Vector3(0.709,1.102,1.939)],
 	"sonata":[Vector3(0.804,0.694,2.151),Vector3(0.802,0.875,2.179)],
 	"town_bus":[Vector3(0.989,0.873,4.357),Vector3(0.944,1.112,4.428)],
+	"local_number6":LOCAL_BUS_TURNS,"local_taranga":LOCAL_BUS_TURNS,"local_brtc":LOCAL_BUS_TURNS,
 	"city_bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
 	"bus":[Vector3(1.052,0.962,4.243),Vector3(1.101,0.944,4.439)],
 	"voyager":[Vector3(0.791,0.696,2.070),Vector3(0.749,1.016,2.075)],
@@ -1954,7 +1964,7 @@ func _dress(slot: int, car: Dictionary) -> void:
 		_paint_bike(node,number)
 	elif kind != "cng" and kind != "rickshaw":
 		if kind == "city_bus":
-			VehicleLook.wear(node,COMPANIES[number%COMPANIES.size()])
+			VehicleLook.wear(node,model_key if model_key.begins_with("local_") else COMPANIES[number%COMPANIES.size()])
 		var tone: Color = CAR_PAINT[number%CAR_PAINT.size()]
 		if kind == "ambulance":
 			tone = Color("#ecece8")
