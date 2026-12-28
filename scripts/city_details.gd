@@ -91,7 +91,10 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 	for poi in pois:
 		if poi["kind"] not in ["tree","bus_stop","taxi","ferry_terminal","station","traffic_signals","crossing","bench","toilets","parking","shelter","boat_rental"] and poi["p"].distance_to(center)<100:
 			candidates.append(poi)
-	candidates.sort_custom(func(a: Dictionary,b: Dictionary): return a["p"].distance_to(center)<b["p"].distance_to(center))
+	candidates.sort_custom(func(a: Dictionary,b: Dictionary):
+		if bool(a.get("important",false)) != bool(b.get("important",false)):
+			return bool(a.get("important",false))
+		return a["p"].distance_to(center)<b["p"].distance_to(center))
 	var count: int = 0
 	for poi in candidates.slice(0,24):
 		if count >= MAX_SIGNS:
@@ -102,7 +105,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 		var facade := Vector2.ZERO
 		var frontage := 0.0
 		for polygon: PackedVector2Array in near_buildings:
-			if polygon[0].distance_to(point)>65 or not Geometry2D.is_point_in_polygon(point,polygon):
+			if polygon[0].distance_to(point)> (150.0 if poi.get("important",false) else 65.0) or not Geometry2D.is_point_in_polygon(point,polygon):
 				continue
 			for i in polygon.size():
 				var a: Vector2 = polygon[i]
@@ -117,7 +120,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 				for road in nearby_roads:
 					var road_point := Geometry2D.get_closest_point_to_segment(wall,road["a"],road["b"])
 					var dist: float = road_point.distance_to(wall)
-					if dist > 28.0 or dist < 1.0:
+					if dist > (110.0 if poi.get("important",false) else 28.0) or dist < 1.0:
 						continue
 					var score := gap+dist*0.25
 					if score >= best:
@@ -136,7 +139,7 @@ func refresh(center: Vector2, roads: Array[Dictionary], footprints: Array, pois:
 		var text: String = String(poi["bn"]).strip_edges() if not String(poi["bn"]).strip_edges().is_empty() else String(poi["name"]).strip_edges()
 		if text.strip_edges().is_empty():
 			continue
-		var width := minf(frontage*0.86,clampf(text.length()*0.22,1.5,5.5))
+		var width := minf(frontage*0.86,clampf(text.length()*0.22,1.5,9.0 if poi.get("important",false) else 5.5))
 		var occupied := false
 		for previous in wanted:
 			if Vector2(previous[2].x,previous[2].z).distance_to(facade) < maxf(width,float(previous[4]))*0.72:

@@ -610,8 +610,8 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 	var free_view: bool = shift.active and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	rider_button.visible = free_view and riders_waiting > 1 and not onboard and not returning and not station_wanted and not _bargain.visible
 	rider_button.text = "Other rider (%d)" % riders_waiting
-	station_button.visible = free_view and not charging and not _bargain.visible and (low_charge or station_wanted or (not _overview.stations.is_empty() and shift.remaining_charge() < 0.999))
-	station_button.text = "Cancel route" if station_wanted else "Charge · Tk 2/%"
+	station_button.visible = free_view and not charging and not _bargain.visible and (low_charge or station_wanted or not _overview.stations.is_empty())
+	station_button.text = "Cancel route" if station_wanted else "Charge / Repair"
 	garage_button.position.x = get_viewport().get_visible_rect().size.x-16-garage_button.size.x
 	garage_button.visible = shift.active and not returning and shift.can_settle() and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_early_button.disabled = not shift.active

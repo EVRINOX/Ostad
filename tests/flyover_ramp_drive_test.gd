@@ -1,5 +1,5 @@
 extends SceneTree
-# Focused real-data physical driving regression for the three V6 stall locations.
+# Focused real-data physical driving regression for the three V6 stall locations and the V7 elevated merge.
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -14,7 +14,7 @@ func _run() -> void:
 	player.drive_allowed = stream.can_drive_at
 	player.power_available = true
 	player.input_locked = false
-	for point: Vector2 in [Vector2(996.8915,-2470.472),Vector2(3815.585,-746.9836),Vector2(3260.448,-1080.293)]:
+	for point: Vector2 in [Vector2(996.8915,-2470.472),Vector2(3815.585,-746.9836),Vector2(3260.448,-1080.293),Vector2(1473.997,-1782.765),Vector2(1418.59,-1761.49)]:
 		stream.update_center(point,false)
 		await physics_frame
 		await physics_frame
@@ -41,5 +41,5 @@ func _run() -> void:
 		var here := Vector2(player.position.x,player.position.z)
 		assert((here-point).dot(direction) > 5.0,"CNG failed to drive past former stall at %s" % point)
 		print("Drove former stall ",point," -> ",here)
-	print("PASS: physical CNG driving through three formerly blocked ramp approaches")
+	print("PASS: physical CNG driving through five formerly blocked ramp approaches")
 	quit()

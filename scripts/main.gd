@@ -190,14 +190,11 @@ func _open_real_region() -> bool:
 	if not stream.terrain.available():
 		_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_update_tiles()
-	player.ground_height = func(xz: Vector2): return stream.surface_near(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
+	player.ground_height = func(xz: Vector2): return stream.player_surface(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
 	player.drive_allowed = stream.can_drive_at
-	player.kerb_shift = func(corners: PackedVector2Array, moved: Vector2):
-		# Up on a flyover the footpaths of the street below do not matter.
-		var level := player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(corners[0])
-		return Vector2.ZERO if level > 1.5 else stream.kerb_shift(corners,moved)
+	player.sidewalk_height = func(xz: Vector2): return stream.sidewalk_rise_at(xz) if player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(xz) < 1.0 else 0.0
 	stream.dropped_kerbs.assign([Vector2(garage.x,garage.z)])
-	player.bump_height = stream.bump_at
+	player.bump_height = func(xz: Vector2): return stream.bump_at(xz)+stream.pothole_at(xz) if player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(xz) < 1.0 else 0.0
 	if traffic == null:
 		traffic = TrafficAI.new()
 		add_child(traffic)
@@ -451,8 +448,14 @@ func _drive_city(delta: float) -> void:
 		enabled = false
 	dropoff = goal if passenger_onboard else dropoff
 	pickup = goal if target != null and not passenger_onboard else pickup
+	var repair := _repair_station(here)
+	var repair_action := not repair.is_empty() and player.condition < 99.5
+	if repair_action:
+		task = "Workshop · condition %d%%" % roundi(player.condition)
+		action = "REPAIR · Tk %d" % ShiftLedger.repair_cost(player.condition)
+		enabled = true
 	_talk(here)
-	if enabled and passenger_onboard and not player.input_locked:
+	if enabled and not repair_action and passenger_onboard and not player.input_locked:
 		_board_wait += delta
 		if _board_wait >= 0.45:
 			_board_wait = 0.0
@@ -601,7 +604,7 @@ func _route_to_station(station: Dictionary) -> void:
 	_station = station
 	_to_station = true
 	_nav_goal = -1
-	_message = "Park under the canopy to charge · Tk 2 per 1%"
+	_message = "Park under canopy · Charge Tk 2/% · Repair available"
 
 func _toggle_station() -> void:
 	if dispatch == null or _charging:
@@ -716,10 +719,29 @@ func _show_boarding() -> void:
 	tween.tween_property(_boarder,"position",_boarder.position+to*maxf(0.0,1.0-1.1/maxf(1.1,to.length())),clampf(to.length()/2.6,0.4,1.8))
 	tween.tween_callback(_boarder.hide)
 
+func _repair_station(here: Vector2) -> Dictionary:
+	if not shift.active or dispatch == null or absf(player.speed_mps) >= 0.5:
+		return {}
+	var station := dispatch.nearest_station(here)
+	if station.is_empty():
+		return {}
+	var offset: Vector2 = here-station.center
+	var facing: Vector2 = station.facing
+	if absf(offset.dot(facing.orthogonal())) < float(station.width)*0.5 and absf(offset.dot(facing)) < float(station.depth)*0.5:
+		return station
+	return {}
+
 func _perform_action() -> void:
 	if not _region_loaded:
 		return
 	_board_wait = 0.0
+	if player.condition < 99.5 and not _repair_station(Vector2(player.position.x,player.position.z)).is_empty():
+		var paid := shift.repair_vehicle(player.condition)
+		if paid > 0:
+			player.condition = 100.0
+			_message = "Vehicle repaired · Paid Tk %d" % paid
+			_save_progress()
+		return
 	if not shift.active:
 		if shift.rent(int(selected["rent"])):
 			player.condition = 100.0

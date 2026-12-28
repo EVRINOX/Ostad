@@ -147,7 +147,8 @@ func add(item: Dictionary) -> void:
 	var facade_paint := Color("#d6d2cc") if target == brick else paint
 	var trim := Color("#aaa69c") if target == brick else paint
 	var mapped_identity := bool(item.get("mapped_identity",false)) or not String(item.get("name","")).strip_edges().is_empty()
-	var trades: bool = not mapped_identity and floors >= 2 and not blank and kind not in INSTITUTIONS and kind not in ["bank","office","hotel","apartments"] and (area < 1800.0 or kind == "market")
+	var regional_lod := not detailed and terrain.available()
+	var trades: bool = not regional_lod and not mapped_identity and floors >= 2 and not blank and kind not in INSTITUTIONS and kind not in ["bank","office","hotel","apartments"] and (area < 1800.0 or kind == "market")
 	for i in polygon.size():
 		var a := polygon[i]
 		var b := polygon[(i+1)%polygon.size()]
@@ -159,8 +160,8 @@ func add(item: Dictionary) -> void:
 		var shopfront: bool = trades and road != null and length > 2.8 and ((road.major and code%10 < 8) or (not road.major and code%10 < (4 if detailed else 2)) or item.has("shop") or kind == "market")
 		var start: float = SHOP if shopfront else 0.0
 		# A plinth only where someone can see it; elsewhere the facade runs into the ground.
-		var sunk: float = 0.0 if road != null else base-low+0.4
-		if road != null:
+		var sunk: float = 0.0 if road != null and not regional_lod else base-low+0.4
+		if road != null and not regional_lod:
 			_wall_quad(plain,a,b,low-0.4,base+0.02,normal,Color("#75726b"),length/3.0,(base-low+0.4)/3.0)
 		if shopfront:
 			_shops(a,b,base,normal,code+i*5,trim)
@@ -179,7 +180,7 @@ func add(item: Dictionary) -> void:
 				_street_details(a,b,normal,base+start,(height-start)/levels,bays,levels,code+i,trim)
 				if not shopfront and height > 2.9:
 					_ground_floor(a,b,normal,base,height,bays,code+i*3,trim)
-		if height > 2.6 and kind != "roof" and (road != null or floors > 4):
+		if height > 2.6 and kind != "roof" and (road != null or floors > 4) and (not regional_lod or area > 600.0):
 			_wall_quad(plain,a,b,base+height,base+height+(0.9 if floors > 1 else 0.3),normal,trim,length/3.0,0.3)
 			if detailed and road != null and floors > 1 and length > 2.5:
 				# Roof slab nosing and parapet coping break the flat silhouette.
@@ -242,6 +243,41 @@ func _forecourt(center: Vector2, facing: Vector2, axis: Vector2, width: float, d
 				corners.append(Vector3(p.x-origin.x,terrain.height_at(p)+0.07,p.y-origin.y))
 				uv.append(p*0.5)
 		paving.quad(corners[0],corners[1],corners[2],corners[3],Vector3.UP,uv[0],uv[1],uv[2],uv[3],Color("#b9b6ae"))
+
+# Architectural approximation of the new campus at its real OSM site:
+# planted podium, raised academic volumes, breezeways and terraces.
+func campus_proxy(center: Vector2, ring: PackedVector2Array) -> void:
+	var base := terrain.height_at(center)
+	var axis := Vector2.RIGHT
+	var facing := Vector2.DOWN
+	_use_block(center)
+	reserve_model(ring,base,44.0,true)
+	var concrete_tint := Color("#b6b8ac")
+	var greenery := Color("#657a40")
+	_box(plain,center,axis,Vector2(31,26),base,base+1.0,concrete_tint)
+	for x in [-26.0,-12.0,12.0,26.0]:
+		for z in [-20.0,0.0,20.0]:
+			_box(plain,center+Vector2(x,z),axis,Vector2(0.75,0.75),base+1.0,base+7.0,concrete_tint)
+	for section: Vector2 in [Vector2(-17.0,0.0),Vector2(17.0,0.0)]:
+		var at := center+section
+		var half := Vector2(13.0,25.0)
+		_box(plain,at,axis,half,base+7.0,base+40.0,Color("#888d83"))
+		# A continuous window grid with inset shadowed glazing is already batched
+		# in the school's facade material; concrete fins give actual silhouette depth.
+		for side: float in [-1.0,1.0]:
+			var a := at+Vector2(-half.x,half.y*side)
+			var b := at+Vector2(half.x,half.y*side)
+			_wall_quad(school,a+facing*side*0.035,b+facing*side*0.035,base+7.2,base+39.7,facing*side,Color("#c5c7bc"),5.0,5.0)
+			for fin in 11:
+				var position := at+Vector2(-half.x+fin*half.x*0.2,half.y*side)
+				_box(plain,position,axis,Vector2(0.18,0.5),base+7.0,base+40.0,concrete_tint)
+		for floor in [7.0,17.0,27.0,37.0]:
+			_box(plain,at,axis,half+Vector2(0.8,0.8),base+floor,base+floor+0.48,concrete_tint)
+		_box(plain,at,axis,half+Vector2(0.2,0.2),base+40.0,base+40.5,greenery)
+		_box(plain,at+Vector2(0,7),axis,Vector2(9,10),base+40.5,base+44.0,concrete_tint)
+	for z in [-16.0,16.0]:
+		_box(plain,center+Vector2(0,z),axis,Vector2(5.0,5.0),base+22.0,base+26.0,concrete_tint)
+		_box(plain,center+Vector2(0,z),axis,Vector2(5.2,5.2),base+26.0,base+26.35,greenery)
 
 func _charging_station(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float) -> void:
 	# Open forecourt under a canopy: charge points along the back, office in the corner.

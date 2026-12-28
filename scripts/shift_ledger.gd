@@ -69,6 +69,16 @@ func charge_at_station(delta: float) -> bool:
 	wallet_bdt -= whole
 	return true
 
+static func repair_cost(condition: float) -> int:
+	return ceili((100.0-clampf(condition,0.0,100.0))*3.0) if is_finite(condition) else 0
+
+func repair_vehicle(condition: float) -> int:
+	if not active:
+		return 0
+	var cost := repair_cost(condition)
+	wallet_bdt -= cost
+	return cost
+
 static func recovery_fee(distance_m: float) -> int:
 	return 0 if distance_m <= 0.0 else RECOVERY_BASE_BDT+ceili(distance_m/1000.0)*RECOVERY_PER_KM_BDT
 

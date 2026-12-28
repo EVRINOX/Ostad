@@ -15,6 +15,10 @@ var net: RoadNetwork
 var terrain: TerrainGrid
 var origin: Vector2
 var signals: Array[Vector2] = []
+var driveways: Array[Dictionary] = []
+var mapped_crossings: Array[Vector2] = []
+var potholes: Array[Dictionary] = []
+var _flat_walks: Array[Dictionary] = []
 # Island centre lines in region metres, used for planting and pedestrians.
 var islands: Array[Dictionary] = []
 var barrier := PackedVector3Array()
@@ -74,6 +78,7 @@ func build(tile: Vector2i) -> void:
 				_lines(road)
 			continue
 		_speed_breaker(road)
+		_road_wear(road)
 		_litter(road)
 		var island_side := 0
 		if road.major and road.flow != 0:
@@ -93,6 +98,7 @@ func build(tile: Vector2i) -> void:
 						beside.append([road,path,float(side)])
 		if road.major:
 			_lines(road)
+		_mapped_zebras(road)
 
 	# Footpaths come last, clipped where some other road has already made the ground an island.
 	var cells: Dictionary = {}
@@ -113,6 +119,7 @@ func build(tile: Vector2i) -> void:
 		var side: float = item[2]
 		var count := maxi(1,ceili((path.y-path.x)/1.0))
 		var run: float = -1.0
+		var flat: float = -1.0
 		for i in count+1:
 			var along := lerpf(path.x,path.y,float(i)/count)
 			var on_island: bool = false
@@ -120,6 +127,17 @@ func build(tile: Vector2i) -> void:
 				var spot := road.at(along,(road.half+reach)*side)
 				for island: Array in cells.get(Vector2i((spot/10.0).floor()),[]):
 					on_island = on_island or Geometry2D.get_closest_point_to_segment(spot,island[0],island[1]).distance_to(spot) < float(island[2])
+			var gate := false
+			for reach: float in [0.0,0.8,1.5]:
+				gate = gate or driveway_at(road.at(along,(road.half+reach)*side))
+			if gate and not on_island and flat < 0.0:
+				flat = along
+			if flat >= 0.0 and (not gate or on_island or i == count):
+				if along-flat > 1.0:
+					var lateral := (road.half+0.8)*side
+					_flat_walks.append({"a":road.at(flat,lateral),"b":road.at(along,lateral),"rise":0.0,"crossing":false,"road":road})
+				flat = -1.0
+			on_island = on_island or gate
 			if not on_island and run < 0.0:
 				run = along
 			if run >= 0.0 and (on_island or i == count):
@@ -133,6 +151,14 @@ func build(tile: Vector2i) -> void:
 						_paths[key] = []
 					_paths[key].append(piece)
 				run = -1.0
+
+func driveway_at(point: Vector2) -> bool:
+	for yard: Dictionary in driveways:
+		var offset: Vector2 = point-yard.gate
+		var facing: Vector2 = yard.facing
+		if absf(offset.dot(facing.orthogonal())) < minf(float(yard.width)*0.5,7.0)+0.4 and absf(offset.dot(facing)) < 7.0:
+			return true
+	return false
 
 const KERB_CELL: float = 16.0
 
@@ -167,6 +193,7 @@ func kerbs() -> Dictionary:
 func walkways(is_clear: Callable) -> Array[Dictionary]:
 	# Continuous strips people can walk: footpaths on main roads, road edges in lanes and alleys.
 	var result: Array[Dictionary] = crossings.duplicate()
+	result.append_array(_flat_walks)
 	for road: RoadNetwork.Road in net.roads(_tile):
 		if road.bridge or road.length < 2.0 or road.kind in ["motorway","motorway_link","trunk_link"]:
 			continue
@@ -196,7 +223,20 @@ func walkways(is_clear: Callable) -> Array[Dictionary]:
 					if run >= 0.0 and (not open or i == steps):
 						var stop := along if open else lerpf(span.x,span.y,float(i-1)/steps)
 						if stop-run > 2.5:
-							result.append({"a":road.at(run,lateral),"b":road.at(stop,lateral),"rise":FOOTPATH_RISE if road.major else -0.13,"crossing":false,"road":road})
+							# Mid-block zebras need graph nodes on each footpath,
+							# otherwise only their paint exists and no walker can join.
+							var cuts: Array[float] = [run,stop]
+							for crossing: Dictionary in crossings:
+								if crossing.road != road:
+									continue
+								var middle: Vector2 = (Vector2(crossing.a)+Vector2(crossing.b))*0.5
+								var crossing_at := (middle-road.a).dot(road.dir)
+								if crossing_at > run+0.5 and crossing_at < stop-0.5:
+									cuts.append(crossing_at)
+							cuts.sort()
+							for j in cuts.size()-1:
+								if cuts[j+1]-cuts[j] > 0.2:
+									result.append({"a":road.at(cuts[j],lateral),"b":road.at(cuts[j+1],lateral),"rise":FOOTPATH_RISE if road.major else -0.13,"crossing":false,"road":road})
 						run = -1.0
 	return result
 
@@ -303,6 +343,8 @@ func _deck(road: RoadNetwork.Road) -> void:
 					Vector2(0.085,PARAPET_HEIGHT),Vector2(0.20,PARAPET_HEIGHT),
 					Vector2(0.245,0.80),Vector2(0.27,0.27),Vector2(0.33,0.06),Vector2(0.33,0.0),
 				]
+				if terrain.smoothing <= 0:
+					profile = [Vector2(0.24,-DECK_DEPTH),Vector2(0.0,-0.46),Vector2(0.0,-0.06),Vector2(0.085,PARAPET_HEIGHT),Vector2(0.20,PARAPET_HEIGHT),Vector2(0.33,0.0)]
 				var shades := [Color("858982"),Color("717a77"),Color("a5a8a1"),Color("838983"),Color("b9bbb1"),Color("c4c4b7"),Color("d2d2c8"),Color("c0c2b8"),Color("b0b3a9"),Color("a7aaa0"),Color("979b94")]
 				for band in profile.size()-1:
 					var r: Vector2 = profile[band]
@@ -334,7 +376,7 @@ func _deck(road: RoadNetwork.Road) -> void:
 
 	# Shallow construction seams along the girder bays, no loss of vehicle
 	# clearance or new collision shapes. Keep the slab closed.
-	if road.half > 2.4:
+	if road.half > 2.4 and terrain.smoothing > 0:
 		for lateral: float in [-road.half*0.45,road.half*0.45]:
 			_strip(deck,road,0.0,road.length,lateral-0.035,lateral+0.035,-DECK_DEPTH-0.006,0.30,Color("#686f6a"),null,INF,true)
 	# Physical rubber expansion seals, and a sparse line of elevated lamp poles.
@@ -344,7 +386,8 @@ func _deck(road: RoadNetwork.Road) -> void:
 		if _lift(road,joint)>2.5:
 			_strip(deck,road,joint-0.025,joint+0.025,-road.half+0.34,road.half-0.34,0.007,0.5,Color("565b58"))
 		joint += 24.0
-	var station := ceilf((road.phase+0.1)/36.0)*36.0-road.phase
+	var lamp_stride := 36.0 if terrain.smoothing > 0 else 72.0
+	var station := ceilf((road.phase+0.1)/lamp_stride)*lamp_stride-road.phase
 	while station < road.length-0.10:
 		if _lift(road,station)>2.5:
 			var side := 1.0 if int((road.phase+station)/36.0)%2 == 0 else -1.0
@@ -357,7 +400,7 @@ func _deck(road: RoadNetwork.Road) -> void:
 			_bridge_beam(top,top+arm*0.50+Vector3.UP*0.32,0.042,0.035)
 			_bridge_beam(top+arm*0.50+Vector3.UP*0.32,top+arm*1.44+Vector3.UP*0.43,0.035,0.032)
 			_bridge_beam(top+arm*1.30+Vector3.UP*0.42,top+arm*1.82+Vector3.UP*0.42,0.10,0.075)
-		station += 36.0
+		station += lamp_stride
 
 func _bridge_beam(a: Vector3, b: Vector3, r0: float, r1: float) -> void:
 	var axis := (b-a).normalized()
@@ -395,8 +438,9 @@ func _pier_section(center: Vector2, along: Vector2, low: Vector2, high: Vector2,
 		var outline := [Vector2(-h.x+bevel,-h.y),Vector2(h.x-bevel,-h.y),Vector2(h.x,-h.y+bevel),Vector2(h.x,h.y-bevel),Vector2(h.x-bevel,h.y),Vector2(-h.x+bevel,h.y),Vector2(-h.x,h.y-bevel),Vector2(-h.x,-h.y+bevel)]
 		if rounded:
 			outline.clear()
-			for spoke in 16:
-				outline.append(Vector2.from_angle(TAU*spoke/16.0)*h)
+			var sides := 16 if terrain.smoothing > 0 else 8
+			for spoke in sides:
+				outline.append(Vector2.from_angle(TAU*spoke/float(sides))*h)
 		var ring := PackedVector3Array()
 		for p: Vector2 in outline:
 			var q := center+along*p.x+side*p.y-origin
@@ -416,7 +460,7 @@ func _pier_section(center: Vector2, along: Vector2, low: Vector2, high: Vector2,
 		if collides:
 			barrier.append_array([a,b,c,c,b,d])
 	# Cap triangles use a duplicate point in a quad, kept in one existing batch.
-	for row in 2:
+	for row in (2 if terrain.smoothing > 0 else 1):
 		var center3 := Vector3(center.x-origin.x,bottom if row == 0 else top,center.y-origin.y)
 		for i in sides:
 			var a := rings[row][i]
@@ -458,6 +502,32 @@ func _speed_breaker(road: RoadNetwork.Road) -> void:
 			# Hand-painted bars: the kerb paint sheet, stretched along the hump.
 			kerb.quad(_point(p,h0),_point(q,h0),_point(r,h1),_point(s,h1),Vector3(lean.x,1,lean.y).normalized(),
 				Vector2(0,0.1+0.15*i),Vector2(width,0.1+0.15*i),Vector2(0,0.25+0.15*i),Vector2(width,0.25+0.15*i))
+
+func _road_wear(road: RoadNetwork.Road) -> void:
+	if terrain.smoothing <= 0 or road.bridge or road.length < 14.0 or road.half < 1.7 or _is_poured(road):
+		return
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([road.way,road.a])
+	if random.randf() > 0.27:
+		return
+	var along := random.randf_range(5.0,road.length-5.0)
+	var lateral := random.randf_range(-road.half*0.55,road.half*0.55)
+	var at := road.at(along,lateral)
+	if net.blocked(at,road,1.0) or driveway_at(at):
+		return
+	var radius := random.randf_range(0.28,0.62)
+	var depth := random.randf_range(0.035,0.075)
+	potholes.append({"at":at,"radius":radius,"depth":depth})
+	var ring := PackedVector2Array()
+	for i in 9:
+		ring.append(at+Vector2.from_angle(TAU*i/9.0)*radius*random.randf_range(0.86,1.14))
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i+1)%ring.size()]
+		var c := at.lerp(a,0.62)
+		var d := at.lerp(b,0.62)
+		asphalt.quad(_point(a,DECK+0.014),_point(b,DECK+0.014),_point(c,DECK+0.014),_point(d,DECK+0.014),Vector3.UP,a*0.2,b*0.2,c*0.2,d*0.2,Color(0.66,0.62,0.55),Color(0.29,0.27,0.25))
+		asphalt.quad(_point(c,DECK+0.014),_point(d,DECK+0.014),_point(at,DECK+0.014),_point(at,DECK+0.014),Vector3.UP,c*0.2,d*0.2,at*0.2,at*0.2,Color(0.28,0.26,0.24),Color(0.19,0.18,0.17))
 
 func dirtiness(point: Vector2) -> float:
 	# Broad neighbourhoods are swept, others are not; zero is spotless.
@@ -1028,7 +1098,7 @@ func _island(road: RoadNetwork.Road) -> bool:
 		if gap > RoadNetwork.MAX_ISLAND:
 			continue
 		found = true
-		if absf(gap0-gap1) > 4.0:
+		if not is_finite(gap0) or not is_finite(gap1) or absf(gap0-gap1) > 4.0:
 			gap0 = gap
 			gap1 = gap
 		_island_piece(road,from,to,gap0,gap1,right)
@@ -1056,7 +1126,7 @@ func _island_piece(road: RoadNetwork.Road, from: float, to: float, gap0: float, 
 			# half-island from its kerb to the shared centre.
 			if not open and not narrow:
 				for fraction: float in [0.25,0.5,0.75,1.0]:
-					open = open or net.low_ramp_crosses(road.at(along,(road.half+gap*0.5*fraction)*right),road)
+					open = open or net.low_ramp_crosses(road.at(along,(road.half+gap*0.5*fraction)*right),road) or net.island_open(road.at(along,(road.half+gap*0.5*fraction)*right),road,false)
 		if not open and run < 0.0:
 			run = lerpf(from,to,float(i)/pieces)
 		if open and run >= 0.0:
@@ -1243,7 +1313,7 @@ func _lines(road: RoadNetwork.Road) -> void:
 		for start: bool in [true,false]:
 			var end := span.x if start else span.y
 			var touches_junction := end > 0.05 if start else end < road.length-0.05
-			if touches_junction and span.y-span.x > 9.0 and _signalled(road.at(end,0.0)):
+			if not road.bridge and touches_junction and span.y-span.x > 12.0 and (_signalled(road.at(end,0.0)) or (road.flow == 0 and road.kind in ["primary","secondary","tertiary"])):
 				var approaching := road.flow == 0 or (road.flow > 0) != start
 				_crossing(road,end,1.0 if start else -1.0,approaching)
 				if start:
@@ -1266,6 +1336,20 @@ func _signalled(point: Vector2) -> bool:
 		if signal_point.distance_to(point) < 32.0:
 			return true
 	return false
+
+func _mapped_zebras(road: RoadNetwork.Road) -> void:
+	if road.bridge or road.flow != 0 or road.half < 2.5 or road.length < 8.0:
+		return
+	for location: Vector2 in mapped_crossings:
+		var along := (location-road.a).dot(road.dir)
+		if along < 4.0 or along > road.length-4.0 or road.at(along,0.0).distance_to(location) > road.half:
+			continue
+		var at := road.at(along,0.0)
+		if crossings.any(func(c: Dictionary): return ((Vector2(c.a)+Vector2(c.b))*0.5).distance_to(at) < 9.0):
+			continue
+		if net.blocked(at,road,0.5) or driveway_at(at):
+			continue
+		_crossing(road,along-2.3,1.0,true)
 
 func _crossing(road: RoadNetwork.Road, end: float, inward: float, approaching: bool) -> void:
 	var bars := floori((road.half*2.0-0.6)/1.0)

@@ -131,6 +131,7 @@ const EXTRA_YARDS := [
 	Vector2i(11486,-158313), # Uttara
 ]
 var extra_stations: Array[Dictionary] = []
+var station_driveways: Array[Dictionary] = []
 var _tea_sites: Dictionary = {}
 
 func _index_yards(directory: String) -> void:
@@ -161,6 +162,7 @@ var _hidden: Dictionary = {}
 var _bumps: Dictionary = {}
 var _dumps: Dictionary = {}
 var _stations: Dictionary = {}
+var _potholes: Dictionary = {}
 var _slim_posts: Dictionary = {}
 
 static func _bridge_concrete() -> ShaderMaterial:
@@ -273,9 +275,10 @@ func open_region(directory: String) -> bool:
 	_infill.clear()
 	_tea_sites.clear()
 	extra_stations.clear()
+	station_driveways.clear()
 	_deck_heights.clear()
 	_hidden.clear()
-	for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts]:
+	for store: Dictionary in [_bumps,_dumps,_stations,_slim_posts,_potholes]:
 		store.clear()
 	_litter.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	_litter.alpha_scissor_threshold = 0.5
@@ -320,6 +323,15 @@ func open_region(directory: String) -> bool:
 			if plots is Dictionary and int(plots.get("record_bytes",0)) == 10:
 				_infill = _compact(plots.get("index",{}))
 				_index_yards(directory)
+	station_driveways.append_array(extra_stations)
+	var yards: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("stations.json"))) if FileAccess.file_exists(directory.path_join("stations.json")) else null
+	if yards is Dictionary:
+		for raw: Array in yards.get("stations",[]):
+			if raw.size() < 5:
+				continue
+			var facing := Vector2.from_angle(float(raw[2]))
+			var center := Vector2(float(raw[0]),float(raw[1]))
+			station_driveways.append({"center":center,"facing":facing,"width":float(raw[3]),"depth":float(raw[4]),"gate":center+facing*(float(raw[4])*0.5+4.5)})
 	_rail_mat.vertex_color_use_as_albedo = true
 	_rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ground_material.albedo_texture = preload("res://assets/textures/ground_dust.jpg") if _city_mode else preload("res://assets/textures/ground.png")
@@ -376,7 +388,7 @@ func update_center(region_position: Vector2, spread: bool = false) -> void:
 			_loaded.erase(tile)
 			road_revision += 1
 			station_revision += 1
-			for store: Dictionary in [_bridges,_road_cache,_footprints,_mapped_sites,_pois,_rails,_islands,_solids,_walkways,_kerbs,_bumps,_dumps,_stations,_slim_posts]:
+			for store: Dictionary in [_bridges,_road_cache,_footprints,_mapped_sites,_pois,_rails,_islands,_solids,_walkways,_kerbs,_bumps,_dumps,_stations,_slim_posts,_potholes]:
 				store.erase(tile)
 	for tile: Vector2i in _ring.keys():
 		if maxi(absi(tile.x-center.x),absi(tile.y-center.y)) > VIEW_RADIUS+1:
@@ -960,6 +972,12 @@ func _mesh_streets(job: TileJob) -> void:
 		var point := Vector2(float(item["p"][0]),float(item["p"][1]))
 		if point.distance_to(tile_origin+Vector2.ONE*chunk_size*0.5) < chunk_size:
 			streets.signals.append(point)
+	for poi: Dictionary in job.pois:
+		if poi.kind == "crossing":
+			streets.mapped_crossings.append(poi.p)
+	for station: Dictionary in station_driveways:
+		if Rect2(tile_origin,Vector2.ONE*chunk_size).grow(40.0).has_point(station.gate):
+			streets.driveways.append(station)
 	streets.build(job.tile)
 	_add_piers(streets,job.tile)
 	job.streets = streets
@@ -968,6 +986,7 @@ func _add_streets(chunk: Node3D, job: TileJob) -> void:
 	var streets := job.streets
 	_islands[job.tile] = streets.islands
 	_bumps[job.tile] = streets.bumps
+	_potholes[job.tile] = streets.potholes
 	var mesh := ArrayMesh.new()
 	streets.asphalt.commit(mesh,_asphalt,true)
 	streets.concrete.commit(mesh,_concrete)
@@ -1188,6 +1207,20 @@ func _attach_models(job: TileJob) -> void:
 				mesh.visibility_range_end_margin = 6.0
 		job.chunk.add_child(model)
 
+# Named campus/hospital anchor footprints from the bundled OSM extract.
+# Only the existing mapped footprint is restyled; its dimensions are not replaced.
+const INSTITUTION_ANCHORS := {
+	"263802748":["Square Hospitals","hospital","স্কয়ার হাসপাতাল"],
+	"464663187":["National Heart Foundation Hospital","hospital","ন্যাশনাল হার্ট ফাউন্ডেশন হাসপাতাল"],
+	"380529177":["Dhaka College · Main Building","college","ঢাকা কলেজ"],
+	"345028439":["Dhaka College · Main Building","college","ঢাকা কলেজ"],
+	"1238985984":["East West University","university","ইস্ট ওয়েস্ট ইউনিভার্সিটি"],
+	"223071218":["University of Dhaka · Faculty of Social Science","university","ঢাকা বিশ্ববিদ্যালয়"],
+	"1036301057":["Dhaka Medical College Hospital","hospital","ঢাকা মেডিক্যাল কলেজ হাসপাতাল"],
+	"296799763":["PG Hospital · Emergency","hospital","পিজি হাসপাতাল"],
+	"296798802":["PG Hospital · Block D","hospital","পিজি হাসপাতাল"],
+}
+
 func _classify_building(item: Dictionary, origin: Vector2, pois: Array[Dictionary]) -> Dictionary:
 	var ring := PackedVector2Array()
 	for pair: Array in item.get("footprint",[]):
@@ -1208,6 +1241,15 @@ func _classify_building(item: Dictionary, origin: Vector2, pois: Array[Dictionar
 			conflict = conflict or (not detected.is_empty() and detected != candidate)
 			detected = candidate
 	var result := item.duplicate()
+	var key := String(item.get("way",""))
+	if _city_mode and INSTITUTION_ANCHORS.has(key):
+		var identity: Array = INSTITUTION_ANCHORS[key]
+		result["name"] = identity[0]
+		result["type"] = identity[1]
+		result["bn"] = identity[2]
+		result["mapped_identity"] = true
+		result["institution_anchor"] = true
+		return result
 	if named:
 		result["mapped_identity"] = true
 	if String(item.get("type","yes")) in ["yes","building"] and not detected.is_empty() and not conflict:
@@ -1228,15 +1270,21 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 				if blocks.footprints.size() > before:
 					var ring: PackedVector2Array = blocks.footprints[before]
 					job.mapped_sites.append(ring)
-					var title := String(item.get("name","")).strip_edges()
+					var title := String(typed.get("name","")).strip_edges()
 					if not title.is_empty():
 						var point := Vector2.ZERO
 						for v: Vector2 in ring:
 							point += v/float(ring.size())
+						if not Geometry2D.is_point_in_polygon(point,ring):
+							var triangles := Geometry2D.triangulate_polygon(ring)
+							if triangles.size() >= 3:
+								point = (ring[triangles[0]]+ring[triangles[1]]+ring[triangles[2]])/3.0
 						if Geometry2D.is_point_in_polygon(point,ring):
-							job.pois.append({"id":"w"+String(item.get("way","")),"p":point,"kind":"building","name":title,"bn":item.get("bn","")})
+							job.pois.append({"id":"w"+String(item.get("way","")),"p":point,"kind":"building","name":title,"bn":typed.get("bn",""),"important":typed.get("institution_anchor",false)})
 	for polygon in blocks.footprints+blocks.walls:
 		job.solids.add(polygon)
+	if _city_mode:
+		_brac_campus(job)
 	if _city_mode:
 		_local_footbridge(job)
 	var existing_footprints := blocks.footprints.size()
@@ -1251,6 +1299,29 @@ func _mesh_buildings(job: TileJob, buildings: Array) -> void:
 			var ring := PackedVector2Array([site+Vector2(-1.29,-1),site+Vector2(1.29,-1),site+Vector2(1.29,1),site+Vector2(-1.29,1)])
 			_place_model(job,"monument",site,PI*0.5,ring,4.1,true)
 		_street_models(job)
+
+func _brac_campus(job: TileJob) -> void:
+	# OSM w1239676644 marks the new campus but lacks a renderable building
+	# outline in this extract. Original illustrative architectural proxy, not
+	# an invented OSM building: conservative footprint at the actual POI.
+	if job.tile != Vector2i(13,-18):
+		return
+	for poi: Dictionary in job.pois:
+		if poi.id != "w1239676644":
+			continue
+		var site: Vector2 = poi.p
+		var ring := PackedVector2Array()
+		for corner: Vector2 in [Vector2(-31,-26),Vector2(31,-26),Vector2(31,26),Vector2(-31,26)]:
+			ring.append(site+corner)
+		for x in range(-30,31,10):
+			for z in range(-25,26,10):
+				var sample := site+Vector2(x,z)
+				if _network.on_carriageway(sample,2.0) or not job.solids.clear(sample,3.0):
+					return
+		job.blocks.campus_proxy(site,ring)
+		job.solids.add(ring)
+		poi["important"] = true
+		return
 
 func _raise_buildings() -> void:
 	if _raising == null:
@@ -1722,7 +1793,7 @@ func surface_near(xz: Vector2, level: float = INF) -> float:
 			best_score = score
 		elif delta > STEP and not held and best_score == INF and delta < absf(best-level):
 			best = deck
-	return best+(bump_at(xz) if best-ground < 1.0 else 0.0)
+	return best+((bump_at(xz)+pothole_at(xz)) if best-ground < 1.0 else 0.0)
 
 func bump_at(xz: Vector2) -> float:
 	# Rise of the nearest speed breaker under this spot.
@@ -1731,6 +1802,14 @@ func bump_at(xz: Vector2) -> float:
 		var along := absf(offset.dot(bump["dir"]))
 		if along < StreetMesher.BUMP_HALF and absf(offset.dot(bump["dir"].orthogonal())) < float(bump["half"]):
 			return StreetMesher.BUMP_RISE*cos(along/StreetMesher.BUMP_HALF*PI*0.5)
+	return 0.0
+
+func pothole_at(point: Vector2) -> float:
+	for tile in _neighbourhood(Vector2i((point/chunk_size).floor())):
+		for pit: Dictionary in _potholes.get(tile,[]):
+			var relative := point.distance_to(pit.at)/float(pit.radius)
+			if relative < 1.0:
+				return -float(pit.depth)*(1.0-relative*relative)
 	return 0.0
 
 func gather(store: String) -> Array:
@@ -1761,6 +1840,15 @@ static func over_kerb(point: Vector2, kerbs: Array) -> Array:
 			deepest = depth
 			out = kerb[3]
 	return [deepest,out]
+
+func sidewalk_rise_at(point: Vector2) -> float:
+	var depth := float(over_kerb(point,kerbs_at(point))[0])
+	# A rounded 12 cm curb lip rather than an infinitely high wall.
+	return StreetMesher.FOOTPATH_RISE*smoothstep(0.0,0.12,depth) if depth <= StreetMesher.FOOTPATH else 0.0
+
+func player_surface(xz: Vector2, level: float) -> float:
+	var surface := surface_near(xz,level)
+	return surface+sidewalk_rise_at(xz) if surface-terrain.height_at(xz) < 1.0 else surface
 
 func kerb_shift(corners: PackedVector2Array, moved: Vector2) -> Vector2:
 	# What to add to a move so the vehicle stays off the footpath. One that already stands on it may leave.

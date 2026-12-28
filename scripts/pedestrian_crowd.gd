@@ -224,6 +224,12 @@ func _choose_next(walker: Walker) -> void:
 				var gap: float = end.distance_to(option[2])
 				if is_same(path,walker.path) or gap > LINK:
 					continue
+				if gap > 0.8 and not path["crossing"] and not walker.path["crossing"]:
+					var crosses := false
+					for fraction: float in [0.2,0.4,0.6,0.8]:
+						crosses = crosses or _stream.network().on_carriageway(end.lerp(option[2],fraction),-0.15)
+					if crosses:
+						continue
 				if gap > 0.8 and not (_stream.is_open(end.lerp(option[2],0.5),BODY) and _stream.is_open(end.lerp(option[2],0.25),BODY) and _stream.is_open(end.lerp(option[2],0.75),BODY)):
 					continue
 				var onward: Vector2 = (path["b"]-path["a"]).normalized()*(1.0 if option[1] else -1.0)
@@ -244,8 +250,7 @@ func _choose_next(walker: Walker) -> void:
 	walker.next = chosen[0]
 	walker.next_toward_b = chosen[1]
 	walker.goal = chosen[2]
-	var through_traffic: bool = end.distance_to(chosen[2]) > 2.0 and _stream.network().on_carriageway(end.lerp(chosen[2],0.5),0.0)
-	walker.on_road = through_traffic or chosen[0]["crossing"]
+	walker.on_road = chosen[0]["crossing"] or walker.path["crossing"]
 	walker.state = WAITING if walker.on_road else LINKING
 	walker.timer = 0.0
 
@@ -308,7 +313,11 @@ func tick(delta: float, center: Vector2, vehicles: Array) -> void:
 		if (_frame+i)%every == 0:
 			_step(walker,delta,delta*every,vehicles)
 		elif walker.going != Vector2.ZERO:
-			walker.at += walker.going*delta
+			var proposed := walker.at+walker.going*delta
+			if _crowd_clear(walker,proposed):
+				walker.at = proposed
+			else:
+				walker.going = Vector2.ZERO
 			walker.visual.position = Vector3(walker.at.x,walker.visual.position.y,walker.at.y)
 		if walker.on_road and walker.state != WAITING:
 			in_road.append(walker.at)
@@ -395,7 +404,9 @@ func _step(walker: Walker, step_time: float, delta: float, all_vehicles: Array) 
 			speed *= clampf(1.15-absf(turn)*0.75,0.15,1.0)
 	var before := walker.at
 	if speed > 0.02:
-		walker.at = _slide(walker.at,walker.at+walker.velocity.normalized()*speed*step_time,vehicles)
+		var proposed := _slide(walker.at,walker.at+walker.velocity.normalized()*speed*step_time,vehicles)
+		if _crowd_clear(walker,proposed):
+			walker.at = proposed
 	walker.going = (walker.at-before)/maxf(step_time,0.001)
 	var pace := walker.going.length()
 	if wish != Vector2.ZERO and pace < walker.pace*0.2:
@@ -560,6 +571,16 @@ func _steer(walker: Walker, wish: Vector2) -> Vector2:
 		if ahead < 0.75:
 			brake = minf(brake,0.4)
 	return (forward+side*clampf(shift,-1.1,1.1)).normalized()*wish.length()*brake
+
+# Hard separation also on interpolated distant ticks; allow existing overlap to escape.
+func _crowd_clear(walker: Walker, proposed: Vector2) -> bool:
+	for other in walkers:
+		if other == walker or not other.live:
+			continue
+		var distance := proposed.distance_squared_to(other.at)
+		if distance < 0.34*0.34 and distance < walker.at.distance_squared_to(other.at)+0.000001:
+			return false
+	return true
 
 func _slide(from: Vector2, to: Vector2, vehicles: Array) -> Vector2:
 	# Resolve against round posts and boxy vehicles, then refuse any step into a wall.

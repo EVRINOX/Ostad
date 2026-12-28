@@ -20,6 +20,8 @@ var _bump_lift: float = 0.0
 var _heave: float = 0.0
 var _heave_rate: float = 0.0
 var bump_height: Callable
+var sidewalk_height: Callable
+var _last_kerb: float = 0.0
 var _wheels: WheelRig
 var _rolled: float = 0.0
 var condition: float = 100.0
@@ -211,6 +213,16 @@ func _ride_bumps(xz: Vector2, delta: float) -> void:
 			_impact_shake = maxf(_impact_shake,clampf((speed-5.0)*0.018,0.05,0.2))
 			speed_mps *= 0.82
 			jolted.emit(speed)
+	if lift < -0.012 and _bump_lift >= -0.012 and absf(speed_mps) > 0.5:
+		_heave_rate -= clampf(absf(speed_mps)*absf(lift)*3.0,0.0,1.2)
+		_impact_shake = maxf(_impact_shake,clampf(absf(speed_mps)*0.012,0.02,0.15))
+		jolted.emit(absf(speed_mps))
+	var kerb := float(sidewalk_height.call(xz)) if sidewalk_height.is_valid() else 0.0
+	if absf(kerb-_last_kerb) > 0.025 and absf(speed_mps) > 0.5:
+		_heave_rate += clampf((kerb-_last_kerb)*absf(speed_mps)*5.0,-1.6,1.6)
+		_impact_shake = maxf(_impact_shake,clampf(absf(speed_mps)*0.018,0.04,0.19))
+		jolted.emit(absf(speed_mps))
+	_last_kerb = kerb
 	_bump_lift = lift
 	_heave_rate += (-_heave*95.0-_heave_rate*9.0)*delta
 	_heave += _heave_rate*delta

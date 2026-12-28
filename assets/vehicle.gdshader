@@ -121,7 +121,7 @@ vec3 inside(vec3 p, vec3 d, float far, float lamp) {
 	} else {
 		seen = vec3(0.16, 0.155, 0.15) * (sky * 0.4 + warm);
 	}
-	if (far > 60.0 || simple) {
+	if (far > 42.0 || simple) {
 		return mix(seen, vec3(0.06) * sky, 0.35);
 	}
 	bool lengthwise = abs(face.z) > 0.6;
@@ -190,18 +190,52 @@ vec3 inside(vec3 p, vec3 d, float far, float lamp) {
 				seen = shirt * (0.30 + 0.45 * max(n.y, 0.0) + 0.45 * abs(n.x)) * (sky + warm * 1.6);
 			}
 		}
-		// Head, with hair over the top and back; some wear a scarf.
-		o = p - seat;
-		m = dot(o, d);
-		disc = m * m - dot(o, o) + 0.0100;
+		// Anatomical ellipsoid rather than a round ball. Small head tilt, varied
+		// seated height, a natural hairline, cheek shading and restrained facial detail.
+		vec3 head = seat + vec3((fract(who * 41.0) - 0.5) * 0.03, (fract(who * 13.0) - 0.5) * 0.05, 0.0);
+		size = vec3(0.084, 0.119, 0.092);
+		o = (p - head) / size;
+		e = d / size;
+		k = dot(e, e);
+		m = dot(o, e) / k;
+		disc = m * m - (dot(o, o) - 1.0) / k;
 		if (disc > 0.0) {
 			float hit = -m - sqrt(disc);
 			if (hit > 0.0 && hit < best) {
 				best = hit;
-				vec3 n = (o + d * hit) * 10.0;
-				bool hair = n.y > 0.30 - n.z * 0.9 || n.z > 0.45;
-				vec3 cover = fract(who * 23.0) > 0.76 && row > 0.5 ? shirt.zxy : vec3(0.012, 0.010, 0.010);
-				seen = (hair ? cover : skin) * (0.38 + 0.4 * max(n.y, 0.0) + 0.5 * abs(n.x)) * (sky + warm * 1.6);
+				vec3 q = o + e * hit;
+				vec3 n = normalize(q / size);
+				float hairline = smoothstep(0.28, 0.43, q.y + q.z * 0.58 + 0.055 * sin(q.x * 9.0));
+				float sideburn = smoothstep(0.48, 0.68, q.z) * smoothstep(-0.50, -0.12, q.y);
+				bool wrapped = fract(who * 23.0) > 0.76 && row > 0.5;
+				vec3 cover = wrapped ? shirt.zxy : vec3(0.018, 0.015, 0.012);
+				vec3 tone = skin * (1.0 - 0.10 * smoothstep(0.55, 0.95, abs(q.x)));
+				if (q.z < -0.46) {
+					float eye_mark = exp(-pow(abs(abs(q.x) - 0.38) / 0.17, 2.0) - pow(abs(q.y - 0.12) / 0.075, 2.0));
+					float brow = exp(-pow(abs(abs(q.x) - 0.38) / 0.21, 2.0) - pow(abs(q.y - 0.27) / 0.055, 2.0));
+					float mouth = exp(-pow(abs(q.x) / 0.30, 2.0) - pow(abs(q.y + 0.46) / 0.055, 2.0));
+					float nose = exp(-pow(abs(q.x) / 0.23, 2.0) - pow(abs(q.y + 0.15) / 0.27, 2.0));
+					tone = mix(tone, vec3(0.025, 0.018, 0.014), clamp(eye_mark * 0.58 + brow * 0.48, 0.0, 0.72));
+					tone *= 1.0 - 0.22 * mouth + 0.11 * nose;
+				}
+				tone = mix(tone, cover, max(hairline, sideburn));
+				seen = tone * (0.52 + 0.42 * max(n.y, 0.0) + 0.24 * abs(n.x)) * (sky + warm * 1.6);
+			}
+		}
+		// The neck joins the head to the shoulders instead of leaving a floating
+		// sphere. Reuse the analytic ray/ellipsoid math; no meshes, textures or nodes.
+		size = vec3(0.057, 0.104, 0.060);
+		o = (p - head + vec3(0.0, 0.155, 0.0)) / size;
+		e = d / size;
+		k = dot(e, e);
+		m = dot(o, e) / k;
+		disc = m * m - (dot(o, o) - 1.0) / k;
+		if (disc > 0.0) {
+			float hit = -m - sqrt(disc);
+			if (hit > 0.0 && hit < best) {
+				best = hit;
+				vec3 n = normalize((o + e * hit) / size);
+				seen = skin * (0.42 + 0.35 * max(n.y, 0.0) + 0.20 * abs(n.x)) * (sky + warm * 1.6);
 			}
 		}
 	}
