@@ -80,5 +80,10 @@ func _run() -> void:
 	police.tick(0.1,Vector3(500,0,0),10.0)
 	assert(scene.shift.wallet_bdt == money-Police.VEHICLE_FINE*3)
 	wall.free()
+	# Every listed place has a Bangla name and is announced on arrival.
+	for place: Dictionary in d.places:
+		assert(not String(place["bn"]).is_empty())
+	scene._announce_place(d.places[-1]["at"])
+	assert(scene._here_name == d.places[-1]["name"])
 	print("issues test passed")
 	quit()

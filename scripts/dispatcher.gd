@@ -62,7 +62,7 @@ func open(directory: String, jobs: Dictionary) -> bool:
 		var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(named))
 		if listed is Dictionary:
 			for raw: Dictionary in listed.get("places",[]):
-				places.append({"name":String(raw["name"]),"at":Vector2(float(raw["p"][0]),float(raw["p"][1])),"rank":int(raw["rank"])})
+				places.append({"name":String(raw["name"]),"bn":String(raw.get("bn",raw["name"])),"at":Vector2(float(raw["p"][0]),float(raw["p"][1])),"rank":int(raw["rank"])})
 	stations.clear()
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("stations.json")))
 	if parsed is Dictionary:

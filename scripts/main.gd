@@ -62,6 +62,7 @@ var sky: DayCycle
 var pacer: FramePacer
 var calls: StreetCalls
 var police: Police
+var _here_name := ""
 var _line: int = 0
 var _rider_shout: Array[float] = []
 var _rider_words: Array[float] = []
@@ -518,6 +519,7 @@ func _drive_city(delta: float) -> void:
 	hud.low_charge = shift.active and shift.remaining_charge() < 0.45 and not _charging
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action,enabled,_message,distance_m,_region_label,words,stream.attribution,passenger_onboard,_returning,atan2(local.x,-local.z))
 	hud.recovery_fee = _recovery_fee()
+	_announce_place(here)
 	hud.set_destination_name("GARAGE" if goal == garage else ("CHARGING" if _to_station or _charging else ("DROP OFF" if passenger_onboard else "PICK UP")))
 	hud.update_minimap(stream,player,goal,shift.active,delta,_nav_path,_rider_spots())
 	_save_timer += delta
@@ -728,6 +730,29 @@ func _set_service(line: int) -> void:
 		dispatch.riders.clear()
 		_refresh_wait = 0.0
 	_save_progress()
+
+func _announce_place(here: Vector2) -> void:
+	# Only the nearest name counts, so close neighbours do not take turns.
+	var best := {}
+	var reach := 90.0
+	for place: Dictionary in dispatch.places:
+		var away := here.distance_to(place["at"])
+		if away < reach:
+			best = place
+			reach = away
+	if best.is_empty() or best["name"] == _here_name:
+		return
+	_here_name = best["name"]
+	_message = "এখন %s · %s" % [best["bn"],best["name"]]
+	_speak(best["bn"])
+
+func _speak(words: String) -> void:
+	# The phone's own Bengali voice, if it has one; otherwise the name is only shown.
+	if calls.muted or not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		return
+	var voices := DisplayServer.tts_get_voices_for_language("bn")
+	if not voices.is_empty():
+		DisplayServer.tts_speak(words,voices[0],roundi(AudioMix.volume("Voice")*100.0))
 
 func needs_repair() -> bool:
 	return shift.active and player.condition < REPAIR_BELOW
