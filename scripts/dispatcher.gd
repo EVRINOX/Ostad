@@ -7,7 +7,7 @@ const MAX_RIDERS: int = 4
 const FARE_BASE: float = 70.0
 const FARE_PER_KM: float = 110.0
 # What a run is worth relative to a CNG.
-const VEHICLE_RATE := {"cng":1.0,"bus":1.5,"dump_truck":1.35}
+const VEHICLE_RATE := {"cng":1.0,"bus":1.5,"dump_truck":1.35,"car":1.2,"rickshaw":0.35,"leguna":0.9,"chander_gari":1.25}
 
 class Rider:
 	var stand: int

@@ -340,13 +340,20 @@ func _build_inventory() -> void:
 	_garage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_garage_label.custom_minimum_size = Vector2(350,64)
 	list.add_child(_garage_label)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(365,220)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	list.add_child(scroll)
 	for profile in VehicleCatalog.VEHICLES:
 		var id: String = profile["id"]
 		var item := _button("%s   ·   Tk %d/day" % [profile["label"],profile["rent"]],Vector2(365,48))
 		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		item.toggle_mode = true
 		item.pressed.connect(func(): _inspect_vehicle(id))
-		list.add_child(item)
+		rows.add_child(item)
 		_vehicle_rows.append(item)
 	_rent_button = _button("Rent vehicle",Vector2(365,56),true)
 	_rent_button.pressed.connect(func(): action_requested.emit())

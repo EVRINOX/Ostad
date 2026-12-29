@@ -62,6 +62,7 @@ var sky: DayCycle
 var pacer: FramePacer
 var calls: StreetCalls
 var police: Police
+var stalls: MarketStalls
 var _here_name := ""
 var _line: int = 0
 var _rider_shout: Array[float] = []
@@ -104,6 +105,8 @@ func _ready() -> void:
 	hud.mute_requested.connect(func(off: bool): calls.muted = off)
 	player.impact.connect(func(_severity: float,_collider: Object):
 		_message="Collision · vehicle condition %d%%" % roundi(player.condition))
+	stalls = MarketStalls.new()
+	add_child(stalls)
 	police = Police.new()
 	add_child(police)
 	police.notice.connect(func(text: String): _message = text)
@@ -520,6 +523,7 @@ func _drive_city(delta: float) -> void:
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action,enabled,_message,distance_m,_region_label,words,stream.attribution,passenger_onboard,_returning,atan2(local.x,-local.z))
 	hud.recovery_fee = _recovery_fee()
 	_announce_place(here)
+	stalls.update(stream,dispatch.places+dispatch.areas,here)
 	hud.set_destination_name("GARAGE" if goal == garage else ("CHARGING" if _to_station or _charging else ("DROP OFF" if passenger_onboard else "PICK UP")))
 	hud.update_minimap(stream,player,goal,shift.active,delta,_nav_path,_rider_spots())
 	_save_timer += delta
@@ -548,8 +552,8 @@ func _call_over(i: int, rider: Dispatcher.Rider, away: float, delta: float) -> v
 	_riders[i].hail(waiting and away < 75.0)
 	_rider_shout[i] -= delta
 	_rider_words[i] -= delta
-	if waiting and away < 42.0 and _rider_shout[i] <= 0.0 and selected["id"] == "cng" and not player.input_locked:
-		var line := calls.shout(_riders[i].position,"cng",rider.model,shift.day+calls.heard)
+	if waiting and away < 42.0 and _rider_shout[i] <= 0.0 and selected["id"] in ["cng","rickshaw"] and not player.input_locked:
+		var line := calls.shout(_riders[i].position,selected["id"],rider.model,shift.day+calls.heard)
 		if line != "":
 			_rider_shout[i] = 5.0+float((rider.model*7+calls.heard)%5)
 			_rider_words[i] = 1.8

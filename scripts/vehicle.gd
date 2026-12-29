@@ -251,10 +251,13 @@ func configure_vehicle(id: String) -> bool:
 	var profile := VehicleCatalog.get_vehicle(id)
 	if profile.is_empty():
 		return false
-	var scene := load(String(profile.get("model","res://assets/vehicles/%s.glb" % id))) as PackedScene
-	if scene == null:
-		return false
-	var instance := scene.instantiate() as Node3D
+	var instance: Node3D
+	if profile.has("build"):
+		instance = SimpleVehicle.build(id)
+	else:
+		var scene := load(String(profile.get("model","res://assets/vehicles/%s.glb" % id))) as PackedScene
+		if scene != null:
+			instance = scene.instantiate() as Node3D
 	if instance == null:
 		return false
 	for child in $Model.get_children():

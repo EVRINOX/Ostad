@@ -85,5 +85,12 @@ func _run() -> void:
 		assert(not String(place["bn"]).is_empty())
 	scene._announce_place(d.places[-1]["at"])
 	assert(scene._here_name == d.places[-1]["name"])
+	# Every rentable vehicle loads; box-built ones have four turning wheels.
+	for profile in VehicleCatalog.VEHICLES:
+		assert(scene.player.configure_vehicle(profile["id"]))
+		if profile.has("build"):
+			assert(scene.player._wheels.count() == 4)
+		d.set_vehicle(profile["id"])
+		assert(Dispatcher.VEHICLE_RATE.has(profile["id"]))
 	print("issues test passed")
 	quit()

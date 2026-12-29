@@ -38,6 +38,9 @@ PLACES = [
     ("Mohakhali", "মহাখালী", 23.7779, 90.3985, 0, True),
     ("Gulshan 2", "গুলশান ২", 23.7945, 90.4145, 2, True),
     # Asked for by players; approximate centres.
+    ("Gulistan", "গুলিস্তান", 23.7250, 90.4128, 1, True),
+    ("Hanif Flyover", "হানিফ ফ্লাইওভার", 23.7150, 90.4245, 1, True),
+    ("Elevated Expressway", "এলিভেটেড এক্সপ্রেসওয়ে", 23.7930, 90.4003, 1, True),
     ("Bijoy Sarani", "বিজয় সরণি", 23.7643, 90.3890, 0, True),
     ("Doel Chattar", "দোয়েল চত্বর", 23.7278, 90.4001, 1, True),
     ("Zero Point", "জিরো পয়েন্ট", 23.7281, 90.4112, 0, True),

@@ -60,7 +60,7 @@ func update_speed(speed: float, throttle: bool, id: String, enabled: bool) -> vo
 			_engine.play()
 	var load: float = clampf(absf(speed)/22.0,0,1)
 	_engine.pitch_scale = lerpf(_engine.pitch_scale,0.88+load*0.72+(0.16 if throttle else 0.0),0.12)
-	_engine.volume_db = -80.0 if _muted or not enabled or id == "electric_sedan" else -13.0+load*5.0+(2.0 if throttle else 0.0)
+	_engine.volume_db = -80.0 if _muted or not enabled or id in ["electric_sedan","rickshaw"] else -13.0+load*5.0+(2.0 if throttle else 0.0)
 	_road.volume_db = -80.0 if _muted else lerpf(-70.0,-24.0,load)
 	_ambient.volume_db = -80.0 if _muted else -19.0
 

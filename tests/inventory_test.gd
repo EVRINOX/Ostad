@@ -8,7 +8,7 @@ func _run() -> void:
 	scene.region_path = "res://world/regions/dhaka_university"
 	root.add_child(scene)
 	var player: DriverVehicle = scene.get_node("Vehicle")
-	assert(VehicleCatalog.VEHICLES.size() == 3)
+	assert(VehicleCatalog.VEHICLES.size() == 7)
 	assert(not player.configure_vehicle("not_a_vehicle"))
 	for profile in VehicleCatalog.VEHICLES:
 		scene._select_vehicle(profile["id"])
@@ -47,5 +47,5 @@ func _run() -> void:
 	scene._restore_state({"version":1,"ledger":old.snapshot(),"vehicle":"laguna"})
 	assert(not scene.shift.active and scene.shift.wallet_bdt == 425)
 	assert(scene.shift.fares_bdt == 0)
-	print("PASS: three licensed inventory models, profiles, rental prices, locked active shift")
+	print("PASS: seven inventory vehicles, profiles, rental prices, locked active shift")
 	quit()
