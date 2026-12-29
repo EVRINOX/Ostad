@@ -2,6 +2,17 @@ extends SceneTree
 
 func _initialize() -> void:
 	var shift := ShiftLedger.new()
+	var bill := ShiftLedger.new()
+	assert(bill.rent())
+	bill.record_distance(ShiftLedger.RANGE_METERS)
+	assert(not bill.charge_at_station(-1.0))
+	assert(bill.charge_at_station(0.05))
+	var resumed := ShiftLedger.new()
+	assert(resumed.restore(bill.snapshot()))
+	assert(resumed.charge_at_station(0.95))
+	assert(resumed.wallet_bdt == -14)
+	assert(resumed.charge_at_station(30.0))
+	assert(resumed.wallet_bdt == -200 and resumed.remaining_charge() == 1.0)
 	assert(not shift.settle())
 	assert(not shift.complete_trip(200))
 	assert(shift.rent())

@@ -15,9 +15,40 @@ var _index: int = -1
 var _animation: AnimationPlayer
 var _model: Node
 var hailing: bool = false
+# Poses are worked out here rather than by the player itself: every frame close by, less often
+# far away, and not at all while hidden or behind the camera.
+const SHADOW_VIEW: float = 30.0
+var _owed: float = 0.0
+var _beat: int = 0
+var _casters: Array[GeometryInstance3D] = []
+var _casting: bool = true
 
 func _ready() -> void:
 	choose(0)
+	_beat = get_index()
+	set_process(is_visible_in_tree())
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+func _process(delta: float) -> void:
+	_owed += delta
+	_beat += 1
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		var away := camera.global_position.distance_to(global_position)
+		if (away < SHADOW_VIEW) != _casting:
+			_casting = not _casting
+			for part in _casters:
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _casting else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if away > 25.0 and _beat%(2 if away < 50.0 else 4) != 0:
+			return
+		if away > 4.0 and not camera.is_position_in_frustum(global_position+Vector3.UP) and not camera.is_position_in_frustum(global_position+Vector3.UP*1.9) and not camera.is_position_in_frustum(global_position):
+			return
+	if is_instance_valid(_animation):
+		_animation.advance(_owed)
+	_owed = 0.0
 
 func choose(index: int) -> void:
 	index = posmod(index,MODELS.size())
@@ -32,8 +63,11 @@ func choose(index: int) -> void:
 	_model = model
 	add_child(model)
 	move_child(model,0)
+	_casters.assign(model.find_children("*","GeometryInstance3D",true,false))
+	_casting = true
 	for node in model.find_children("*","AnimationPlayer",true,false):
 		_animation = node as AnimationPlayer
+		_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		if not _libraries.has(index):
 			_libraries[index] = Gait.build(model,_animation)
 		if _animation.has_animation_library("gait"):

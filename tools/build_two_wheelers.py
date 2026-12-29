@@ -404,33 +404,6 @@ def motorbike(material, paint):
     return parts, place, mats
 
 
-def helmet(material):
-    p = Part()
-    rows = []
-    for i in range(9):
-        a = math.pi * .72 * i / 8
-        rows.append([V(math.sin(a) * math.cos(-k * math.tau / 14) * .142, math.cos(a) * .165, math.sin(a) * math.sin(-k * math.tau / 14) * .172) for k in range(14)])
-    p.grid(rows, np.broadcast_to(np.array(tone('white')), (9, 14, 2)), close=True, flip=True)
-    v = []
-    for y in (.045, -.055):
-        v.append([V(math.sin(a) * .147, y, -math.cos(a) * .177) for a in np.linspace(-1.15, 1.15, 9)])
-    p.grid(v, np.broadcast_to(np.array(tone('black')), (2, 9, 2)), flip=True)
-    return p.mesh(material)
-
-
-def export(name, built):
-    parts, place, mats = built
-    scene = trimesh.Scene()
-    total = 0
-    for key, part in parts.items():
-        m = part.mesh(mats[key])
-        total += len(m.faces)
-        t = np.eye(4); t[:3, 3] = place[key]
-        scene.add_geometry(m, node_name=key, geom_name=key, transform=t)
-    (OUT / f'{name}.glb').write_bytes(scene.export(file_type='glb', include_normals=True))
-    print(name, total, 'triangles', scene.bounds.round(2).tolist())
-
-
 if __name__ == '__main__':
     art = sheet()
     base = PBRMaterial(name='painted', baseColorTexture=art, metallicFactor=0.0, roughnessFactor=.55)
@@ -438,6 +411,4 @@ if __name__ == '__main__':
     export('rickshaw', rickshaw(base))
     flat = Image.new('RGB', (SIZE, SIZE)); flat.paste(small, (0, SIZE - 128)); flat = flat.resize((256, 256), Image.NEAREST)
     export('motorbike', motorbike(PBRMaterial(name='plain', baseColorTexture=flat, metallicFactor=0.0, roughnessFactor=.45), PBRMaterial(name='body', baseColorFactor=[255, 255, 255, 255], metallicFactor=0.0, roughnessFactor=.3)))
-    s = trimesh.Scene(); s.add_geometry(helmet(PBRMaterial(name='plain', baseColorTexture=flat, metallicFactor=0.0, roughnessFactor=.35)), node_name='helmet')
-    (OUT / 'helmet.glb').write_bytes(s.export(file_type='glb', include_normals=True))
     art.save('/tmp/rickart.png')

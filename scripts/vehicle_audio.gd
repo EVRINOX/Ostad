@@ -8,7 +8,14 @@ const ENGINES := {
 }
 const DIESEL := preload("res://assets/audio/diesel_engine.ogg")
 const IMPACT := preload("res://assets/audio/impact.ogg")
-const HORN := preload("res://assets/audio/real_horn.ogg")
+# Recorded horns without a silent start; the loop inside the note holds it while the button is down.
+const HORNS := {"horn_small":preload("res://assets/audio/horn_small.wav"),"horn_large":preload("res://assets/audio/horn_large.wav")}
+const HORN_LOOPS := {"horn_small":[7052,22725],"horn_large":[9610,51537]}
+# Which recording each vehicle has, and its pitch.
+const HORN_OF := {"cng":["horn_small",1.12],"bus":["horn_large",0.80],"dump_truck":["horn_large",0.66]}
+var honking: bool = false
+var _horn: AudioStreamPlayer
+var _horn_fade: Tween
 var _engine: AudioStreamPlayer
 var _road: AudioStreamPlayer
 var _ambient: AudioStreamPlayer
@@ -25,6 +32,8 @@ func _ready() -> void:
 	_effect.volume_db = -6.0
 	_effect.bus = "Vehicle"
 	add_child(_effect)
+	_horn = AudioStreamPlayer.new()
+	add_child(_horn)
 
 func _stream(source: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
 	var stream: AudioStreamOggVorbis = source.duplicate()
@@ -56,12 +65,35 @@ func update_speed(speed: float, throttle: bool, id: String, enabled: bool) -> vo
 	_ambient.volume_db = -80.0 if _muted else -19.0
 
 func effect(id: String) -> void:
-	# Recorded horn only. Avoid synthetic beeps masquerading as real-world sounds.
-	if DisplayServer.get_name() != "headless" and not _muted and id == "horn" and _effect != null:
-		_effect.stream = HORN
-		_effect.pitch_scale = 1.0
-		_effect.volume_db = -6.0
-		_effect.play()
+	# Recorded sounds only. Avoid synthetic beeps masquerading as real-world sounds.
+	if id == "horn":
+		sound_horn(true)
+
+func sound_horn(on: bool) -> void:
+	# Starts with the press itself and stops with the release.
+	if on == honking:
+		return
+	honking = on
+	if _horn == null or DisplayServer.get_name() == "headless":
+		return
+	if _horn_fade != null:
+		_horn_fade.kill()
+	if on and not _muted:
+		var voice: Array = HORN_OF.get(_vehicle_id,HORN_OF["cng"])
+		var note: AudioStreamWAV = HORNS[voice[0]]
+		note.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		note.loop_begin = HORN_LOOPS[voice[0]][0]
+		note.loop_end = HORN_LOOPS[voice[0]][1]
+		_horn.stream = note
+		_horn.pitch_scale = voice[1]
+		_horn.volume_db = -5.0
+		_horn.play()
+	elif _horn.playing:
+		# A tap still gives a proper short beep.
+		_horn_fade = create_tween()
+		_horn_fade.tween_interval(maxf(0.0,0.14-_horn.get_playback_position()))
+		_horn_fade.tween_property(_horn,"volume_db",-50.0,0.09)
+		_horn_fade.tween_callback(_horn.stop)
 
 func play_impact(severity: float) -> void:
 	if DisplayServer.get_name() == "headless" or _muted or _effect == null:
@@ -75,11 +107,12 @@ func set_muted(enabled: bool) -> void:
 	_muted = enabled
 	if enabled:
 		_effect.stop()
+		_horn.stop()
 		for audio in [_engine,_road,_ambient]:
 			audio.volume_db = -80.0
 
 func _exit_tree() -> void:
-	for audio in [_engine,_road,_ambient,_effect]:
+	for audio in [_engine,_road,_ambient,_effect,_horn]:
 		if is_instance_valid(audio):
 			audio.stop()
 			audio.stream = null

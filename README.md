@@ -73,5 +73,31 @@ Traffic follows rounded lane lines with a rear-axle steering model: every vehicl
 ## 0.12 — wheels, calls, lamps and a dressed rickshaw puller
 Wheels of every vehicle turn with the distance covered and the front ones steer; `tools/split_wheels.py` separates them from the licensed models without remodelling anything. People at the kerb wave at free rickshaws and autos and call out; some drivers pull up and the person climbs in. Riders waiting for the player wave and call "এই অটো!" when a CNG comes near. The voices are synthetic Bangla speech (see credits), not street recordings; replace the clips in `assets/audio/calls` to use real ones. Streets have curved-arm lamp posts about every 25 m, twin-armed on islands, lit after dark. Traffic switches its lamps on driver by driver at dusk and in fog. The player's lamps come on by themselves at dusk and can be switched with the lamp button or L; brake lights always work. Rickshaw pullers wear a checked lungi, gamcha and sandals modelled for this project (`tools/bake_riders.gd`). No physical phone performance has been measured.
 
+## 0.13 — lighter and smoother
+Textures are GPU-compressed, the streets ahead are worked out on background threads, and distant traffic and people think, animate and cast shadows less. On a phone the game watches its own frame time and steps picture quality down or back up (render scale, window depth, sun shadows); **Graphics: Low** starts further down. Measured on a desktop software renderer against 0.12: texture memory 124 to 31 MB, worst frame while driving 1.6 km across the city 191 to 19 ms, draw calls 483 to 313 and triangles 395k to 211k in the same view. These are comparisons, not phone frame rates; the build still needs a real-device run.
+
+## 0.14 — real vehicles, Dhaka's buses, indicators
+Cars, a microbus, an ambulance, city buses, a double-decker and a painted truck are now modelled bodies with cut-out windows, glass you can see through, lamps, plates, wheels and people inside. City buses run as Raida, Victor Classic, Turag, No. 6, BRTC, Asmani and Rajdhani. Names and places served are real; the paint schemes are our own drawing and the companies are not affiliated with the game. Vehicles signal before turning, changing lanes and pulling in; the player's indicators follow the steering. Everything except rickshaws drives about a quarter faster, each part of the day lasts nine minutes with a long, slow change, and no building stands on a central island or junction triangle any more.
+
+## 0.15 — lanes, horn and greenery
+Lanes have covered drains, poured or patched surfaces, concrete poles with tangled cables, yard walls with gates, posters, doorways and tea stalls. These are illustrative, like the infill plots: they are not map records, and every poster is invented. Junction pockets are kerbed, planted islands with rounded ends instead of stray pieces of footpath, and footpaths slope down to side roads. There are about three times as many trees, with lighter crowns far away. The horn is a real recording that starts with the touch and sounds for as long as it is held; drivers ahead move over or hug the kerb, and people in the road hurry. Indicators have their own buttons (Q and E on a keyboard) and cancel after the turn. There are about a quarter fewer pedestrians. No physical phone performance has been measured.
+
+## 0.16 — signals, junctions and repaired vehicles
+Junctions where main roads meet have traffic signals with a countdown at every stop line. One phase goes at a time: ten seconds for a wide main road, five for a small street; phases nobody waits for are skipped. Everywhere else drivers go in order of arrival, and nobody enters a junction without room to leave it. Vehicles that still end up in each other's way squeeze past, back out or, when out of the player's sight, leave the scene. The nineteen licensed vehicle models used in traffic were repaired with `tools/refine_traffic.py`: smooth panels, closed wheel arches, lamps set into the artist's own lenses, indicators, and a timber goods body on the truck. Positions of mapped signal nodes come from OpenStreetMap; the posts, further signalled junctions, timing and officers are simulated. No physical phone performance has been measured.
+
+## 0.17 — kerbs, coaches, goods vehicles and a police pickup
+Signalled junctions now run two phases at most, so a red light lasts about as long as one green for the other street. Raised footpaths can no longer be driven on: the player's tyres slide along the kerb (charging station gates and the garage stay open, and a vehicle already on the footpath can leave), and traffic swings wide before a corner and checks its body against the kerb while turning. New in traffic are a Dhaka Metropolitan Police pickup with working roof lights, two long-distance coaches, a Hino with a timber goods body and two box trucks. Coaches keep to roads at least nine metres wide. A supplied institute block stands on wide invented college plots. `tools/import_fleet.py` and `tools/import_building.py` convert the originals; the coach name and goods body are our own. No physical phone performance has been measured.
+
+### Local environment pack
+Ten original Bangladesh-inspired scenery models (tea stall, grocery, fruit,
+fish market, factory, bank, office, jewellery shop, pharmacy and pedestrian
+bridge) are integrated with the Dhaka illustrative infill system. Existing
+mapped OSM footprints, routes, stations and landmarks stay unchanged. The pack
+uses a single mipmapped, VRAM-compressed atlas and three explicitly authored
+visual LODs. Footbridges are illustrative, placed only on suitable clear
+two-way roads; the approach clearance check can leave a tile without one.
+See [local environment notes](assets/scenery/local_environment/README.md).
+Physical-device profiling and full-map visual acceptance remain required.
+
 ## Bus group boarding
 After the fare is agreed, others at the same stop board the bus (8-seat gameplay limit), each paying a seat share to their own destination; nearest drop-off comes first. No mid-route pickups yet.

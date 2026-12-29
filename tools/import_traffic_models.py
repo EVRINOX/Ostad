@@ -13,14 +13,8 @@ from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent / 'assets/traffic'
 # name: folder, mesh, real length in metres, forward sign along the source y axis
-VEHICLES = {
-    'sedan': ('prius_hybrid', 'Hybrid.obj', 4.45),
-    'hatchback': ('hatchback', 'hatchback.obj', 3.95),
-    'suv': ('suv', 'suv.obj', 4.75),
-    'pickup': ('pickup', 'pickup.dae', 5.2),
-    'city_bus': ('bus', 'bus.obj', 9.4),
-    'ambulance': ('ambulance', 'ambulance.obj', 5.9),
-}
+# The cars this once converted were replaced by tools/build_vehicles.py; the skip remains.
+VEHICLES = {}
 PROPS = {'dumpster': ('dumpster', 'dumpster.dae', 1.9)}
 
 

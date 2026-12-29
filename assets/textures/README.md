@@ -10,3 +10,6 @@ All road/pavement textures have mipmaps; the road normal uses OpenGL orientation
 
 ## 0.8 street and facade sheets
 `tools/build_street_materials.py SOURCE_DIR` derives `road_albedo/road_normal` (cracks removed so they no longer repeat), `ground_dust`, `kerb_paint`, `wall_plaster`, `facade_plaster/brick/office`, `shop_bays` and `leaves` from the CC0 Poly Haven photographs listed above. SOURCE_DIR must hold the 0.7 versions of the JPGs, e.g. extracted from commit 58e36fd. Windows, shop interiors, kerb paint and leaves are drawn at real dimensions; shop signs name generic trades only, never real businesses.
+
+## 0.15 lanes
+`tools/build_lane_art.py` draws `lane_concrete`, `drain` and `posters` from noise and the bundled Bangla font. All poster texts are invented; no real person, number or business appears.

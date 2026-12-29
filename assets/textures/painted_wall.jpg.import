@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgbsjcqmdvltn"
-path="res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.ctex"
+path.s3tc="res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.s3tc.ctex"
+path.etc2="res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/painted_wall.jpg"
-dest_files=["res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.ctex"]
+dest_files=["res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.s3tc.ctex", "res://.godot/imported/painted_wall.jpg-9d28245ae4c69c36ea92129cd12c147a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

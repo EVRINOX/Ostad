@@ -29,6 +29,69 @@ LANDMARKS = [(8, (28, 38), (17, 21), 6.3, (5, 8), 1000), (7, (21, 25), (14, 16),
              (2, (18, 26), (15, 19), 4, (9, 15), 70)]
 
 
+def medians(roads, taken):
+    """Ground that lies between the carriageways of one road, or inside a junction, is never a building plot."""
+    h, w = taken.shape
+    barred = np.zeros((h, w), np.uint8)
+    # 1. Between two opposite one-way carriageways.
+    cells = {}
+    for i, (a, b, half, way, _k) in enumerate(roads):
+        if way:
+            for t in np.linspace(0, 1, max(2, int(math.dist(a, b)/12)+1)):
+                q = a+(b-a)*t
+                cells.setdefault((int(q[0]//40), int(q[1]//40)), set()).add(i)
+    for a, b, half, way, _k in roads:
+        length = math.dist(a, b)
+        if not way or length < 2:
+            continue
+        axis = (b-a)/length*way
+        # Traffic keeps left, so the opposite carriageway is on the right hand.
+        right = np.array([-axis[1], axis[0]])
+        strip = []
+        for t in np.linspace(0, 1, max(2, int(length/6)+1)):
+            q = a+(b-a)*t
+            best = None
+            key = (int(q[0]//40), int(q[1]//40))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for j in cells.get((key[0]+dx, key[1]+dy), ()):
+                        c, d, half2, way2, _k2 = roads[j]
+                        other = (d-c)/max(math.dist(c, d), .01)*way2
+                        if other @ axis > -.8:
+                            continue
+                        # Where the line across from q meets it.
+                        det = right[0]*-(d-c)[1]+right[1]*(d-c)[0]
+                        if abs(det) < 1e-6:
+                            continue
+                        u = c-q
+                        across = (u[0]*-(d-c)[1]+u[1]*(d-c)[0])/det
+                        along = (right[0]*u[1]-right[1]*u[0])/det
+                        if -.02 <= along <= 1.02 and 0 < across < 46 and (best is None or across < best):
+                            best = across
+            if best is not None:
+                strip.append((q, q+right*best))
+            if len(strip) > 1 and best is not None:
+                (p0, p1), (p2, p3) = strip[-2], strip[-1]
+                if math.dist(p0, p2) < 14:
+                    cv2.fillConvexPoly(barred, cv2.convexHull(np.int32(np.round(np.array([p0, p1, p3, p2])*16))), 1, shift=4)
+    between = barred.copy()
+    # 2. Slivers and triangles fully enclosed by main roads and their links.
+    walls = np.zeros((h, w), np.uint8)
+    for a, b, half, way, key in roads:
+        if key:
+            cv2.line(walls, tuple(np.int32(a*16).tolist()), tuple(np.int32(b*16).tolist()), 1, max(3, int(half*2)), shift=4)
+    count, labels, stats, _c = cv2.connectedComponentsWithStats((walls == 0).astype(np.uint8), connectivity=4)
+    room = cv2.distanceTransform((walls == 0).astype(np.uint8), cv2.DIST_L2, 3)
+    for n in range(1, count):
+        x, y, wide, tall, area = stats[n]
+        if area > 60000:
+            continue
+        part = labels[y:y+tall, x:x+wide] == n
+        if area < 2600 or room[y:y+tall, x:x+wide][part].max() < 17:
+            barred[y:y+tall, x:x+wide][part] = 1
+    return barred, between
+
+
 def main(region):
     manifest = json.loads((region/'manifest.json').read_text())
     size = manifest['chunk_m']
@@ -38,6 +101,7 @@ def main(region):
     homes = np.zeros((h//10+1, w//10+1), np.float32)
     fixed = patches(region)
     roads = []
+    every = []
 
     def px(points, x, z):
         return np.int32(np.round((np.array(points, np.float64)+[x*size-west, z*size-north])*16))
@@ -65,11 +129,28 @@ def main(region):
             p = px([r['a'], r['b']], x, z)
             wide = float(r['width'])+(4.6 if r['class'] in MAJOR else 1.8)
             cv2.line(taken, tuple(map(int, p[0])), tuple(map(int, p[1])), 1, max(3, math.ceil(wide)), shift=4)
+            if not r.get('bridge'):
+                flow = {'yes': 1, '1': 1, 'true': 1, '-1': -1}.get(str(r.get('oneway', '')), 0)
+                main_road = r['class'] in MAJOR or r['class'] in SKIP
+                every.append((p[0]/16, p[1]/16, float(r['width'])/2, flow if main_road else 0, main_road))
             if r['class'] not in SKIP and not r.get('bridge'):
                 roads.append((p[0]/16, p[1]/16, float(r['width'])/2, r['class'] in MAJOR, r['class'] == 'service'))
     for lat, lon, radius in OPEN:
         x, z = project(lat, lon, *manifest['origin'])
         cv2.circle(taken, (int(x-west), int(z-north)), radius, 1, -1)
+    barred, between = medians(every, taken)
+    # Mapped structures standing between two carriageways stay in the map data but are not raised in the game.
+    skipped = []
+    for name, tile in load(region):
+        x, z = tile['tile']
+        for b in tile['buildings']:
+            cx, cy = np.mean(np.array(b['footprint'], float), 0)+[x*size-west, z*size-north]
+            if 0 <= cy < h and 0 <= cx < w and between[int(cy), int(cx)]:
+                skipped.append(str(b['way']))
+    (region/'median_buildings.json').write_text(json.dumps({'source': 'Mapped buildings between two carriageways, not drawn', 'ways': sorted(set(skipped))}, separators=(',', ':')))
+    print('mapped buildings between carriageways', len(set(skipped)))
+    taken |= barred
+    print('median ground', int(barred.sum()), 'square metres')
     # Terrain water cells.
     built = cv2.boxFilter(homes, -1, (41, 41), normalize=False)
     rng = np.random.default_rng(1971)

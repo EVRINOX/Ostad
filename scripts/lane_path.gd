@@ -17,7 +17,9 @@ static func heading(leg: Dictionary) -> Vector2:
 	return (Vector2(edge["b"])-Vector2(edge["a"])).normalized()
 
 # Legs: {"edge", "side" on entry, "goal" side, "hold" metres driven before drifting to it}.
-static func build(legs: Array, trim: float) -> LanePath:
+# width and nose: body width, and from the rear axle to the front bumper. With them the line swings wide
+# enough before and after a corner to keep the whole body off the kerbs.
+static func build(legs: Array, trim: float, width: float = 0.0, nose: float = 0.0) -> LanePath:
 	var path := LanePath.new()
 	var raw := PackedVector2Array()
 	var ends := PackedVector2Array()
@@ -32,10 +34,11 @@ static func build(legs: Array, trim: float) -> LanePath:
 		var goal: float = leg["goal"]
 		var hold: float = float(leg.get("hold",0.0))
 		var room := maxf(0.0,float(edge["length"])-hold)
-		var need := absf(goal-side)/DRIFT
+		var drift: float = leg.get("drift",DRIFT)
+		var need := absf(goal-side)/drift
 		if hold > 0.5 and need > 0.5:
 			_push(raw,Vector2(edge["a"])+way*hold+normal*side,way)
-		var out := move_toward(side,goal,room*DRIFT)
+		var out := move_toward(side,goal,room*drift)
 		if need > 0.5 and need < room-1.0:
 			_push(raw,Vector2(edge["a"])+way*(hold+need)+normal*goal,way)
 		var corner: Vector2 = Vector2(edge["b"])+normal*out
@@ -48,7 +51,30 @@ static func build(legs: Array, trim: float) -> LanePath:
 				corner = Vector2(edge["b"])+(normal+onward.orthogonal()).normalized()*out/cos(bend*0.5)
 			else:
 				next["side"] = next["goal"]
-				var start: Vector2 = Vector2(next["edge"]["a"])+onward.orthogonal()*float(next["goal"])
+				if width > 0.0 and absf(bend) < 2.4:
+					var room_in := float(edge["width"])*0.5-out
+					var room_out := float(next["edge"]["width"])*0.5-float(next["goal"])
+					var cut := trim*clampf(absf(bend)/(PI*0.5),0.4,1.25)
+					if bend < 0.0:
+						# Left, round the near kerb: the inside of the body must clear the corner.
+						var half := (PI-absf(bend))*0.5
+						var lack := 2.0*sin(half)*(width*0.5+0.4+0.5*cut*cos(half))-room_in-room_out
+						if lack > 0.0:
+							var early := clampf(out-_innermost(edge,width,0.05),0.0,lack*0.5)
+							var late := clampf(float(next["goal"])-_innermost(next["edge"],width,-1.0),0.0,lack-early)
+							next["side"] = float(next["goal"])-late
+							if early > 0.1:
+								var swing := minf(12.0,float(edge["length"])*0.6)
+								if float(edge["length"])-swing > hold+need:
+									_push(raw,Vector2(edge["b"])-way*swing+normal*out,way)
+								out -= early
+								corner = Vector2(edge["b"])+normal*out
+					else:
+						# Right, across the junction: the nose sweeps out towards the far kerb.
+						var sweep := sqrt(cut*cut+nose*nose)-cut
+						var lack := sweep+0.3+width*0.5-room_out
+						next["side"] = float(next["goal"])-clampf(lack,0.0,maxf(0.0,float(next["goal"])-_innermost(next["edge"],width,-0.4)))
+				var start: Vector2 = Vector2(next["edge"]["a"])+onward.orthogonal()*float(next["side"])
 				if absf(bend) < 2.7:
 					var meet: Variant = Geometry2D.line_intersects_line(corner,way,start,onward)
 					if meet != null and (meet as Vector2).distance_to(edge["b"]) < 16.0:
@@ -73,6 +99,10 @@ static func build(legs: Array, trim: float) -> LanePath:
 		from = found
 		path.marks.append(path.along[found])
 	return path
+
+static func _innermost(edge: Dictionary, width: float, spare: float) -> float:
+	# How far from the kerb a vehicle may move over: to the other kerb on a one-way street, else about the centre line.
+	return -float(edge["width"])*0.5+width*0.5+0.3 if edge["one_way"] else width*0.5+spare
 
 static func _push(raw: PackedVector2Array, point: Vector2, way: Vector2) -> void:
 	# Offsetting the inside of a tight curve folds the line back on itself; skip those folds.

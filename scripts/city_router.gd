@@ -4,6 +4,8 @@ extends RefCounted
 # Live routing on the directed main-road graph packed by tools/build_city_jobs.py.
 var _graph := AStar2D.new()
 var _stands := PackedInt32Array()
+var _last_point := Vector2.INF
+var _last_id := -1
 var _grid: Dictionary = {}
 const CELL: float = 120.0
 
@@ -22,6 +24,7 @@ func open(path: String) -> bool:
 	_graph.reserve_space(points)
 	_stands.clear()
 	_grid.clear()
+	_last_point = Vector2.INF
 	for i in points:
 		var spot := Vector2(spots[i*2],spots[i*2+1])*0.01
 		_graph.add_point(i,spot)
@@ -54,12 +57,16 @@ func stands_near(point: Vector2, reach: float) -> PackedInt32Array:
 	return result
 
 func nearest_stand(point: Vector2) -> int:
+	if point == _last_point:
+		return _last_id
 	for reach: float in [60.0,250.0,1500.0,30000.0]:
 		var best: int = -1
 		for id in stands_near(point,reach):
 			if best < 0 or spot(id).distance_to(point) < spot(best).distance_to(point):
 				best = id
 		if best >= 0:
+			_last_point = point
+			_last_id = best
 			return best
 	return -1
 
@@ -77,6 +84,9 @@ func from_vehicle(point: Vector2, forward: Vector2, to: int) -> PackedVector2Arr
 	var cost := INF
 	for id in options.slice(0,8):
 		var to_node := spot(id)-point
+		# Straight-line distance bounds any path, even on a flyover.
+		if to_node.length()+spot(id).distance_to(spot(to)) >= cost:
+			continue
 		var path := _graph.get_point_path(id,to)
 		if path.is_empty():
 			continue

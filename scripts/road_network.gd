@@ -14,8 +14,10 @@ class Road:
 	var dir: Vector2
 	var length: float
 	var half: float
+	var source_half: float
 	var kind: String
 	var way: String
+	var name: String
 	var lanes: int
 	var bridge: bool
 	var major: bool
@@ -24,6 +26,7 @@ class Road:
 	var flow: int
 	var phase: float
 	var lift := Vector2.ZERO
+	var surface_bias: float = 0.0
 	# Lateral unit vectors at each end, mitred into the continuing road.
 	var side_a: Vector2
 	var side_b: Vector2
@@ -37,6 +40,41 @@ class Road:
 var _tiles: Dictionary = {}
 var _cells: Dictionary = {}
 var _nodes: Dictionary = {}
+
+# One metre is one world unit. The source width stays intact; only the importer
+# default of 3.1 m per lane on major roads can receive a bounded design correction.
+# Packed Dhaka data does not mark whether every width was surveyed. Restrict the
+# estimate to its exact nominal 3.1 m/lane pattern and never widen local streets,
+# bridges, or distinctly measured widths. Keep the centreline/OSM records unchanged.
+static func design_width(item: Dictionary) -> float:
+	var width := clampf(float(item.get("width",5.0)),2.0,30.0)
+	var count := int(item.get("lane_count",0))
+	if bool(item.get("bridge",false)) or String(item.get("class","")) not in ["motorway","trunk","primary","secondary","tertiary"] or count < 2:
+		return width
+	if absf(width-float(count)*3.1) > 0.025 and absf(width-float(count)*3.0) > 0.025:
+		return width
+	return minf(30.0,minf(width+2.8,float(count)*3.65+0.50))
+
+static func edge_margin(bridge: bool) -> float:
+	return 0.36 if bridge else 0.18
+
+static func direction_width(width: float, one_way: bool, bridge: bool) -> float:
+	return maxf(0.1,(width-2.0*edge_margin(bridge))*(1.0 if one_way else 0.5))
+
+static func total_lanes(width: float, one_way: bool, bridge: bool, requested: int = 0) -> int:
+	var directions := 1 if one_way else 2
+	var usable := direction_width(width,one_way,bridge)
+	var capacity := maxi(1,floori(usable/(3.30 if bridge else 2.75)))
+	var count := clampi(floori((usable+0.20)/3.1),1,capacity)
+	if requested > 0:
+		count = clampi(requested/directions,1,capacity)
+	return count*directions
+
+# Keep normal travel lanes near full-size road design width; excess road
+# corridor remains a shoulder instead of making a CNG look miniature.
+static func travel_lane_width(width: float, one_way: bool, bridge: bool, requested: int = 0) -> float:
+	var count := total_lanes(width,one_way,bridge,requested)/(1 if one_way else 2)
+	return minf(3.75,direction_width(width,one_way,bridge)/count)
 
 func clear() -> void:
 	_tiles.clear()
@@ -79,15 +117,21 @@ func add_tile(tile: Vector2i, items: Array, origin: Vector2) -> void:
 			continue
 		road.length = road.a.distance_to(road.b)
 		road.dir = (road.b-road.a)/road.length
-		road.half = clampf(float(item.get("width",5.0))*0.5,1.0,15.0)
+		road.source_half = clampf(float(item.get("width",5.0))*0.5,1.0,15.0)
+		road.half = clampf(float(item.get("render_width",road.source_half*2.0))*0.5,1.0,15.0)
 		road.kind = String(item.get("class","residential"))
 		road.way = String(item.get("way",""))
-		road.lanes = maxi(int(item.get("lane_count",0)),maxi(1,roundi(road.half*2.0/3.3)))
+		road.name = String(item.get("name",""))
+
 		road.bridge = bool(item.get("bridge",false))
 		road.major = road.kind in MAJOR
 		road.arterial = road.major or road.kind in LINKS or road.kind == "motorway"
 		var oneway := String(item.get("oneway","unknown"))
-		road.flow = 1 if oneway in ["yes","1","true"] else (-1 if oneway == "-1" else 0)
+		road.flow = 1 if oneway in ["yes","1","true"] or (oneway == "unknown" and road.kind in ["motorway","motorway_link"]) else (-1 if oneway == "-1" else 0)
+		road.lanes = total_lanes(road.half*2.0,road.flow != 0,road.bridge,int(item.get("lane_count",0)))
+		# Distinct same-grade ribbons can cross without coplanar z-fighting.
+		# Keep each mapped way continuous, and keep the offset below one centimetre.
+		road.surface_bias = (0.004 if road.arterial else 0.0)+float(posmod(road.way.hash(),997))/997.0*0.003
 		var deck: Array = item.get("deck_offset",[0.0,0.0])
 		road.lift = Vector2(float(deck[0]),float(deck[1]))
 		if previous != null and previous.way == road.way and previous.b.distance_to(road.a) < 0.1:
@@ -127,12 +171,25 @@ func at_node(point: Vector2) -> Array:
 func near(point: Vector2) -> Array:
 	return _cells.get(Vector2i((point/CELL).floor()),[])
 
+# Only an actual elevated deck footprint shades the ground. Do not extend the
+# ends of ramps or classify adjacent sunny medians as covered.
+func under_flyover(point: Vector2) -> bool:
+	for road: Road in near(point):
+		if not road.bridge:
+			continue
+		var along := (point-road.a).dot(road.dir)
+		if along < 0.0 or along > road.length:
+			continue
+		if absf((point-road.a).dot(road.dir.orthogonal())) <= road.half and level_at(road,point) >= 3.0:
+			return true
+	return false
+
 func _best_partner(road: Road, point: Vector2) -> Road:
 	var heading := road.dir if road.b.distance_to(point) < 0.1 else -road.dir
 	var best: Road = null
 	var score: float = 0.5
 	for other: Road in at_node(point):
-		if other == road:
+		if other == road or absf(level_at(other,point)-level_at(road,point)) > 0.35:
 			continue
 		var leaving := other.dir if other.a.distance_to(point) < 0.1 else -other.dir
 		var value := heading.dot(leaving)-absf(other.half-road.half)*0.08+(0.1 if other.way == road.way else 0.0)
@@ -172,6 +229,9 @@ func blocked(point: Vector2, road: Road, margin: float, arterial_only: bool = fa
 	return false
 
 func is_slip(road: Road) -> bool:
+	var label := road.name.to_lower().replace("-"," ").replace("_"," ")
+	if "u loop" in label or "u turn" in label or "uturn" in label:
+		return true
 	if road.slip >= 0:
 		return road.slip == 1
 	var total := road.length
@@ -192,14 +252,51 @@ func is_slip(road: Road) -> bool:
 	return road.slip == 1
 
 func island_open(point: Vector2, road: Road, narrow: bool) -> bool:
-	# True where any mapped movement crosses the central reserve, including shallow slip roads.
+	# Honor mapped connector geometry including shallow-angle U loops. The
+	# larger end clearance is for turning swept paths, not invented openings.
 	for other: Road in near(point):
-		if other == road or other.bridge != road.bridge:
+		if other == road:
 			continue
-		var twin := other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not is_slip(other)
+		var delta := absf(level_at(other,point)-level_at(road,point))
+		# A low ramp can straddle a surface median while the median's
+		# collision wall still rises into the vehicle's swept volume.
+		if other.bridge and not road.bridge and delta < 1.55:
+			if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.85:
+				return true
+		if delta > 0.65:
+			continue
+		var connector := is_slip(other)
+		var twin := other.bridge == road.bridge and other.major and other.flow != 0 and absf(other.dir.dot(road.dir)) > 0.85 and not connector
 		if twin and narrow:
 			continue
-		if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+(-0.05 if twin else 0.9):
+		var margin := -0.05 if twin else (3.4 if connector else 1.35)
+		if Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+margin:
+			return true
+	return false
+
+# Median reserve is derived from both opposing carriageways, not from stale
+# hand-listed OSM building IDs. Same-grade only; no arbitrary building removal
+# in an ordinary city block between unrelated roads.
+func low_ramp_crosses(point: Vector2, road: Road) -> bool:
+	if road.bridge:
+		return false
+	for other: Road in near(point):
+		if other.bridge and level_at(other,point) < 1.55 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.85:
+			return true
+	return false
+
+func in_median(point: Vector2) -> bool:
+	for road: Road in near(point):
+		if not road.major or road.flow == 0 or road.bridge or is_slip(road):
+			continue
+		var along := (point-road.a).dot(road.dir)
+		if along < -0.1 or along > road.length+0.1:
+			continue
+		var lateral := (point-road.a).dot(-road.dir.orthogonal()*float(road.flow))
+		if lateral < road.half-0.25 or lateral > road.half+MAX_ISLAND:
+			continue
+		var gap := twin_gap(road,clampf(along,0,road.length))
+		if gap >= 0.0 and gap <= MAX_ISLAND and lateral <= road.half+gap+0.25:
 			return true
 	return false
 
@@ -208,12 +305,28 @@ static func level_at(road: Road, point: Vector2) -> float:
 	return lerpf(road.lift.x,road.lift.y,along)
 
 func deck_shared(point: Vector2, road: Road) -> bool:
-	# Another carriageway at about the same height overlaps here: no parapet may stand between them.
+	# Only an actual adjoining, almost coplanar deck may interrupt a parapet.
+	# A clamped closest point used to give every connected segment a round
+	# extension beyond its ends, causing holes along bends and ramp joins.
 	var level := level_at(road,point)
 	for other: Road in near(point):
 		if other == road:
 			continue
-		if absf(level_at(other,point)-level) < 1.6 and Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point) < other.half+0.35:
+		var delta := absf(level_at(other,point)-level)
+		# Where the mapped low ramp occupies the same space as the surface
+		# carriageway, keep a clear swept path until the ramp separates.
+		# Never cut a parapet across a high, grade-separated road.
+		if not other.bridge and level < 2.20:
+			var away := Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point)
+			if away < minf(1.8,other.half*0.65):
+				return true
+		if delta > 0.35 or (not other.bridge and level > 0.18):
+			continue
+		if (partner(road,road.a) == other or partner(road,road.b) == other) and absf(other.half-road.half) < 0.3:
+			continue
+		var h := other.half+0.05
+		var ring := PackedVector2Array([other.at(0.0,-h),other.at(other.length,-h),other.at(other.length,h),other.at(0.0,h)])
+		if Geometry2D.is_point_in_polygon(point,ring):
 			return true
 	return false
 
@@ -282,6 +395,25 @@ func twin_gap(road: Road, along: float) -> float:
 				best = minf(best,distance-road.half-other.half)
 	return best
 
+func gap_beside(road: Road, along: float, side: float, limit: float) -> Array:
+	# Clear distance straight out from the edge of this road to the next carriageway, and that
+	# carriageway. [INF, null] when there is none within the limit.
+	var out := road.side_a.lerp(road.side_b,along/road.length).normalized()*side
+	var edge := road.at(along,road.half*side)
+	var gone: float = 0.05
+	while gone < limit:
+		var point := edge+out*gone
+		var clear: float = 0.9
+		for other: Road in near(point):
+			if other == road or other.bridge != road.bridge or not other.arterial:
+				continue
+			var away := Geometry2D.get_closest_point_to_segment(point,other.a,other.b).distance_to(point)-other.half
+			if away < 0.05:
+				return [gone,other]
+			clear = minf(clear,away)
+		gone += maxf(clear,0.1)
+	return [INF,null]
+
 func street_facing(point: Vector2, normal: Vector2, reach: float) -> Road:
 	var best: Road = null
 	var score := INF
@@ -304,3 +436,4 @@ func on_carriageway(point: Vector2, margin: float) -> bool:
 		if Geometry2D.get_closest_point_to_segment(point,road.a,road.b).distance_to(point) < road.half+margin:
 			return true
 	return false
+

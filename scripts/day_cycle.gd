@@ -7,13 +7,14 @@ signal changed(label: String)
 enum Part {DAWN,NOON,EVENING,NIGHT}
 const NAMES: Array[String] = ["Morning","Noon","Evening","Night"]
 const CLOCK: Array = [[5.6,10.0],[10.0,15.6],[15.6,18.9],[18.9,29.6]]
-# One part lasts this many seconds of play; the last quarter blends into the next.
-const PART_SECONDS: float = 240.0
+# One part lasts this many seconds of play; over its last two fifths the light turns slowly into the next.
+const PART_SECONDS: float = 540.0
+const BLEND_FROM: float = 0.58
 # Sun height and bearing, sun colour and energy, sky top and horizon, ambient colour and energy, haze density, exposure, darkness.
 const LOOKS: Array = [
-	{"height":15.0,"bearing":98.0,"sun":Color("#ffc58c"),"power":0.95,"top":Color("#5d88b0"),"rim":Color("#f0cfae"),"fill":Color("#b9bdc9"),"fill_power":0.56,"haze":0.0034,"exposure":0.92,"dark":0.0,"traffic":0.8},
-	{"height":54.0,"bearing":140.0,"sun":Color("#fff3de"),"power":0.98,"top":Color("#3b7fbd"),"rim":Color("#c4dae6"),"fill":Color("#c3ccd2"),"fill_power":0.6,"haze":0.0013,"exposure":0.84,"dark":0.0,"traffic":0.9},
-	{"height":9.0,"bearing":262.0,"sun":Color("#ff9450"),"power":1.25,"top":Color("#48689c"),"rim":Color("#f2b27c"),"fill":Color("#a3a6b8"),"fill_power":0.52,"haze":0.0017,"exposure":0.94,"dark":0.28,"traffic":1.0},
+	{"height":15.0,"bearing":98.0,"sun":Color("#ffc58c"),"power":1.02,"top":Color("#7894ae"),"rim":Color("#e9c7a6"),"fill":Color("#b7bec8"),"fill_power":0.48,"haze":0.0034,"exposure":0.92,"dark":0.0,"traffic":0.8},
+	{"height":54.0,"bearing":140.0,"sun":Color("#fff2dd"),"power":1.10,"top":Color("#6188b0"),"rim":Color("#d3dce0"),"fill":Color("#b7c3ca"),"fill_power":0.47,"haze":0.0018,"exposure":0.86,"dark":0.0,"traffic":0.9},
+	{"height":9.0,"bearing":262.0,"sun":Color("#ff9450"),"power":1.25,"top":Color("#48689c"),"rim":Color("#f2b27c"),"fill":Color("#a3a6b8"),"fill_power":0.45,"haze":0.0022,"exposure":0.94,"dark":0.28,"traffic":1.0},
 	{"height":42.0,"bearing":205.0,"sun":Color("#8fa6d8"),"power":0.13,"top":Color("#0a1122"),"rim":Color("#27304a"),"fill":Color("#6b7694"),"fill_power":0.52,"haze":0.0022,"exposure":1.05,"dark":1.0,"traffic":0.6}]
 const SUMMER: int = 0
 const WINTER: int = 1
@@ -108,11 +109,11 @@ func _process(delta: float) -> void:
 			raining = randf() < 0.3
 	_wait -= delta
 	if _wait <= 0.0:
-		_wait = 0.4
+		_wait = 1.0
 		apply()
 
 func blend() -> float:
-	return smoothstep(0.72,1.0,elapsed/PART_SECONDS)
+	return smoothstep(BLEND_FROM,1.0,elapsed/PART_SECONDS)
 
 func clock() -> String:
 	var span: Array = CLOCK[part]
@@ -170,6 +171,8 @@ func apply() -> void:
 	_sky.sky_cover_modulate = Color(1,1,1)*smoothstep(0.6,1.0,dark)*(0.5 if season == WINTER else 1.0)
 	environment.ambient_light_color = now["fill"]
 	environment.ambient_light_energy = now["fill_power"]
+	# Reduce excessive flat sky fill in daylight; keep night readability.
+	environment.ambient_light_sky_contribution = lerpf(0.32,0.60,dark)
 	environment.fog_light_color = (now["rim"] as Color).lerp(now["top"],0.25)
 	environment.fog_density = now["haze"]
 	environment.fog_sky_affect = 0.75 if season == WINTER and part == Part.DAWN else 0.35
@@ -204,3 +207,4 @@ func restore(value: Variant) -> void:
 	_weather = clampi(int(value.get("weather",-1)),-1,1)
 	raining = bool(value.get("raining",false))
 	apply()
+

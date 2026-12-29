@@ -36,6 +36,7 @@ var fine: Dictionary = {}
 var fine_plain: QuadMesh3D
 var fine_rail: QuadMesh3D
 var fine_dark: QuadMesh3D
+var fine_posters: QuadMesh3D
 # Charging forecourts for the traffic simulation: centre, facing, width, depth, bays.
 var stations: Array[Dictionary] = []
 # Slim posts people walk round: x, z, radius.
@@ -53,10 +54,11 @@ func _init(network: RoadNetwork, ground: TerrainGrid, tile_origin: Vector2) -> v
 func _use_block(at: Vector2) -> void:
 	var key := Vector2i(((at-origin)/BLOCK).floor())
 	if not fine.has(key):
-		fine[key] = [QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new()]
+		fine[key] = [QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new(),QuadMesh3D.new()]
 	fine_plain = fine[key][0]
 	fine_rail = fine[key][1]
 	fine_dark = fine[key][2]
+	fine_posters = fine[key][3]
 
 static func area_of(polygon: PackedVector2Array) -> float:
 	var total: float = 0.0
@@ -76,11 +78,11 @@ static func storeys(item: Dictionary, area: float, code: int, main_road: bool) -
 	if item.get("type") in ["mosque","school","kindergarten"]:
 		return 2 if item["type"] == "mosque" else 3
 	if main_road and area > 230.0 and area < 1100.0 and code%4 == 0:
-		return 8+floori(roll*6.0)
+		return 5+floori(roll*4.0)
 	if area > 1400.0:
 		return 1+floori(roll*3.0)
 	var low := 1 if area < 70.0 else 2
-	var high := 3 if area < 70.0 else (5 if area < 160.0 else 7)
+	var high := 3 if area < 70.0 else (5 if area < 160.0 else 6)
 	return low+floori(pow(roll,0.8)*float(high-low+1))+(1 if main_road and area > 90.0 else 0)
 
 func add(item: Dictionary) -> void:
@@ -144,7 +146,9 @@ func add(item: Dictionary) -> void:
 		paint = PAINTS[0].lerp(paint,0.35)
 	var facade_paint := Color("#d6d2cc") if target == brick else paint
 	var trim := Color("#aaa69c") if target == brick else paint
-	var trades: bool = floors >= 2 and not blank and kind not in INSTITUTIONS and (area < 1800.0 or kind == "market")
+	var mapped_identity := bool(item.get("mapped_identity",false)) or not String(item.get("name","")).strip_edges().is_empty()
+	var regional_lod := not detailed and terrain.available()
+	var trades: bool = not regional_lod and not mapped_identity and floors >= 2 and not blank and kind not in INSTITUTIONS and kind not in ["bank","office","hotel","apartments"] and (area < 1800.0 or kind == "market")
 	for i in polygon.size():
 		var a := polygon[i]
 		var b := polygon[(i+1)%polygon.size()]
@@ -156,21 +160,27 @@ func add(item: Dictionary) -> void:
 		var shopfront: bool = trades and road != null and length > 2.8 and ((road.major and code%10 < 8) or (not road.major and code%10 < (4 if detailed else 2)) or item.has("shop") or kind == "market")
 		var start: float = SHOP if shopfront else 0.0
 		# A plinth only where someone can see it; elsewhere the facade runs into the ground.
-		var sunk: float = 0.0 if road != null else base-low+0.4
-		if road != null:
+		var sunk: float = 0.0 if road != null and not regional_lod else base-low+0.4
+		if road != null and not regional_lod:
 			_wall_quad(plain,a,b,low-0.4,base+0.02,normal,Color("#75726b"),length/3.0,(base-low+0.4)/3.0)
 		if shopfront:
 			_shops(a,b,base,normal,code+i*5,trim)
 		if blank or length < 1.9 or height-start < 2.4:
 			_wall_quad(plain,a,b,base+start-sunk,base+height,normal,trim,length/3.0,(height-start)/3.0)
+			if detailed and road != null and length >= 5.0 and kind in ["industrial","warehouse","hangar"]:
+				_industrial_front(a,b,normal,base,height,code+i,trim)
 		else:
 			var bays := maxi(1,roundi(length/3.0))
 			var levels := maxi(1,roundi((height-start)/FLOOR))
 			var shift := float((code/3+i)%2)*0.5
 			_wall_quad(target,a,b,base+start-sunk,base+height,normal,facade_paint,float(bays)*0.5,float(levels)*0.5,shift,sunk*float(levels)*0.5/(height-start))
+			if detailed and road != null and target in [office,apartment,school,hospital] and length >= 4.5 and (road.major or kind in ["bank","office","commercial","hospital","clinic","school","college","university"]):
+				_civic_front(a,b,normal,base,height,bays,levels,kind,code+i,trim)
 			if detailed and road != null and target in [plaster,brick]:
 				_street_details(a,b,normal,base+start,(height-start)/levels,bays,levels,code+i,trim)
-		if height > 2.6 and kind != "roof" and (road != null or floors > 4):
+				if not shopfront and height > 2.9:
+					_ground_floor(a,b,normal,base,height,bays,code+i*3,trim)
+		if height > 2.6 and kind != "roof" and (road != null or floors > 4) and (not regional_lod or area > 600.0):
 			_wall_quad(plain,a,b,base+height,base+height+(0.9 if floors > 1 else 0.3),normal,trim,length/3.0,0.3)
 			if detailed and road != null and floors > 1 and length > 2.5:
 				# Roof slab nosing and parapet coping break the flat silhouette.
@@ -183,16 +193,16 @@ func add(item: Dictionary) -> void:
 	_roof(polygon,triangles,base+height)
 	if kind == "mosque" and area > 50.0:
 		_mosque_top(polygon,area,base+height)
-		_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
-	elif kind in ["school","kindergarten","college","university"] and not item.has("levels"):
+		if not mapped_identity:
+			_sign_on_longest(polygon,streets,outward,base+3.0,0,4.4)
+	elif not mapped_identity and kind in ["school","kindergarten","college","university"] and not item.has("levels"):
 		_sign_on_longest(polygon,streets,outward,base+3.0,1 if kind != "college" else 3,4.4)
-	elif kind in ["hospital","clinic"]:
+	elif not mapped_identity and kind in ["hospital","clinic"]:
 		_sign_on_longest(polygon,streets,outward,base+height-1.7,9,7.5)
 		_sign_on_longest(polygon,streets,outward,base+3.05,10,3.4)
-	elif kind == "market":
+	elif not mapped_identity and kind == "market":
 		_sign_on_longest(polygon,streets,outward,base+height-1.4,4+code%2,6.0)
-	elif target == apartment and code%3 == 0:
-		_sign_on_longest(polygon,streets,outward,base+3.3,6+code%2,2.6)
+	
 	if detailed and kind != "mosque" and floors >= 2 and area > 55.0 and not blank and (main_road or (beside_road and code%5 == 0) or floors > 6):
 		_rooftop(polygon,area,base+height,code,trim)
 
@@ -233,6 +243,41 @@ func _forecourt(center: Vector2, facing: Vector2, axis: Vector2, width: float, d
 				corners.append(Vector3(p.x-origin.x,terrain.height_at(p)+0.07,p.y-origin.y))
 				uv.append(p*0.5)
 		paving.quad(corners[0],corners[1],corners[2],corners[3],Vector3.UP,uv[0],uv[1],uv[2],uv[3],Color("#b9b6ae"))
+
+# Architectural approximation of the new campus at its real OSM site:
+# planted podium, raised academic volumes, breezeways and terraces.
+func campus_proxy(center: Vector2, ring: PackedVector2Array) -> void:
+	var base := terrain.height_at(center)
+	var axis := Vector2.RIGHT
+	var facing := Vector2.DOWN
+	_use_block(center)
+	reserve_model(ring,base,44.0,true)
+	var concrete_tint := Color("#b6b8ac")
+	var greenery := Color("#657a40")
+	_box(plain,center,axis,Vector2(31,26),base,base+1.0,concrete_tint)
+	for x in [-26.0,-12.0,12.0,26.0]:
+		for z in [-20.0,0.0,20.0]:
+			_box(plain,center+Vector2(x,z),axis,Vector2(0.75,0.75),base+1.0,base+7.0,concrete_tint)
+	for section: Vector2 in [Vector2(-17.0,0.0),Vector2(17.0,0.0)]:
+		var at := center+section
+		var half := Vector2(13.0,25.0)
+		_box(plain,at,axis,half,base+7.0,base+40.0,Color("#888d83"))
+		# A continuous window grid with inset shadowed glazing is already batched
+		# in the school's facade material; concrete fins give actual silhouette depth.
+		for side: float in [-1.0,1.0]:
+			var a := at+Vector2(-half.x,half.y*side)
+			var b := at+Vector2(half.x,half.y*side)
+			_wall_quad(school,a+facing*side*0.035,b+facing*side*0.035,base+7.2,base+39.7,facing*side,Color("#c5c7bc"),5.0,5.0)
+			for fin in 11:
+				var position := at+Vector2(-half.x+fin*half.x*0.2,half.y*side)
+				_box(plain,position,axis,Vector2(0.18,0.5),base+7.0,base+40.0,concrete_tint)
+		for floor in [7.0,17.0,27.0,37.0]:
+			_box(plain,at,axis,half+Vector2(0.8,0.8),base+floor,base+floor+0.48,concrete_tint)
+		_box(plain,at,axis,half+Vector2(0.2,0.2),base+40.0,base+40.5,greenery)
+		_box(plain,at+Vector2(0,7),axis,Vector2(9,10),base+40.5,base+44.0,concrete_tint)
+	for z in [-16.0,16.0]:
+		_box(plain,center+Vector2(0,z),axis,Vector2(5.0,5.0),base+22.0,base+26.0,concrete_tint)
+		_box(plain,center+Vector2(0,z),axis,Vector2(5.2,5.2),base+26.0,base+26.35,greenery)
 
 func _charging_station(center: Vector2, facing: Vector2, axis: Vector2, width: float, depth: float) -> void:
 	# Open forecourt under a canopy: charge points along the back, office in the corner.
@@ -339,7 +384,10 @@ func _sign(a: Vector2, b: Vector2, normal: Vector2, low: float, tall: float, cel
 		var swap := left
 		left = right
 		right = swap
-	var out := normal*0.12
+	# Real projecting backplate and edge reveal, not a decal on the wall.
+	var along := (b-a).normalized()*0.045
+	_shelf(plain,a-along,b+along,normal,0.16,low-0.045,low+tall+0.045,Color("525653"))
+	var out := normal*0.165
 	signs.quad(Vector3(a.x+out.x-origin.x,low,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low,b.y+out.y-origin.y),
 		Vector3(a.x+out.x-origin.x,low+tall,a.y+out.y-origin.y),Vector3(b.x+out.x-origin.x,low+tall,b.y+out.y-origin.y),
 		Vector3(normal.x,0,normal.y),Vector2(left,v+0.164),Vector2(right,v+0.164),Vector2(left,v+0.003),Vector2(right,v+0.003),Color("#d6d6d6"))
@@ -450,6 +498,12 @@ func _shops(a: Vector2, b: Vector2, base: float, normal: Vector2, code: int, tri
 		shops.quad(wall[0],wall[3],wall[1],wall[4],facing,Vector2(left,bottom),Vector2(right,bottom),Vector2(left,split),Vector2(right,split),Color("#dedede"))
 		var out := facing*(0.0 if cell >= 10 else 0.32)
 		shops.quad(wall[1]+out,wall[4]+out,wall[2]+out,wall[5]+out,facing,Vector2(left,split),Vector2(right,split),Vector2(left,top),Vector2(right,top),Color("#d2d2d2"))
+		# Structural jambs and sill give the ground-floor photo real silhouettes.
+		var jamb := (q-p).normalized()*minf(0.075,p.distance_to(q)*0.08)
+		var frame := trim.darkened(0.25)
+		_shelf(plain,p,p+jamb,normal,0.11,base,base+SHOP-0.74,frame)
+		_shelf(plain,q-jamb,q,normal,0.11,base,base+SHOP-0.74,frame)
+		_shelf(plain,p,q,normal,0.12,base,base+0.10,frame)
 		if cell < 10:
 			var from := base+SHOP-0.74
 			var shade := trim.darkened(0.35)
@@ -460,6 +514,56 @@ func _shops(a: Vector2, b: Vector2, base: float, normal: Vector2, code: int, tri
 			_wall_quad(plain,p,p+normal*0.32,from,base+SHOP,-along,shade,0.1,0.25)
 			_wall_quad(plain,q,q+normal*0.32,from,base+SHOP,along,shade,0.1,0.25)
 
+# Physically model only the most visible structure. Four to eight facade divisions
+# with depth instead of a new repeated picture or an unbounded window-by-window mesh.
+func _civic_front(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, bays: int, levels: int, kind: String, code: int, trim: Color) -> void:
+	var length := a.distance_to(b)
+	var unit := (b-a)/length
+	var count := mini(3,bays)
+	var stone := trim.lerp(Color("#aaa79e"),0.55)
+	var steel := Color("#535d5b")
+	var commercial := kind in ["office","bank","commercial","retail","hotel","hospital","clinic"]
+	# Columns are continuous to the first slab, not false repeated full-front labels.
+	for i in range(count+1):
+		var at := a.lerp(b,float(i)/count)
+		var left := at-unit*0.075 if i > 0 else at
+		var right := at+unit*0.075 if i < count else at
+		_shelf(fine_plain,left,right,normal,0.11,base+0.12,base+minf(height-0.05,3.0),stone,false,Vector2i(0,1))
+	# Break the glazed facade with real slab and sill shadow lines.
+	for i in range(1,mini(levels,3)):
+		var y := base+height*float(i)/levels
+		_shelf(fine_plain,a,b,normal,0.11,y-0.12,y+0.015,stone,false,Vector2i(0,1))
+	if not commercial or height < 2.8:
+		return
+	var center := a.lerp(b,0.5)
+	var half := minf(length*0.27,1.55)
+	var p := center-unit*half
+	var q := center+unit*half
+	var offset := normal*0.025
+	# Neutral entrance glazing and a solid canopy. Actual POI names are rendered separately.
+	_wall_quad(fine_dark,p+offset,q+offset,base+0.12,base+2.35,normal,Color("#b6c3c5"),1,1)
+	for at: Vector2 in [p,center,q]:
+		_shelf(fine_plain,at-unit*0.045,at+unit*0.045,normal,0.085,base+0.12,base+2.38,steel,false)
+	_shelf(fine_plain,p,q,normal,0.10,base+1.05,base+1.10,steel,false)
+	_shelf(fine_plain,p-unit*0.12,q+unit*0.12,normal,0.28,base+2.70,base+2.85,stone,false)
+	_shelf(fine_plain,p-unit*0.10,q+unit*0.10,normal,0.18,base-0.05,base+0.13,stone,false)
+
+func _industrial_front(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, code: int, trim: Color) -> void:
+	var unit := (b-a).normalized()
+	var center := a.lerp(b,0.5)
+	var half := minf(a.distance_to(b)*0.35,2.4)
+	var p := center-unit*half
+	var q := center+unit*half
+	var high := base+minf(height-0.35,3.5)
+	var grey := Color("#777f7d").lerp(trim,0.12)
+	_wall_quad(fine_plain,p+normal*0.025,q+normal*0.025,base+0.10,high,normal,grey,2,1)
+	for i in range(1,9):
+		var y := lerpf(base+0.10,high,float(i)/9)
+		_shelf(fine_plain,p,q,normal,0.045,y,y+0.022,grey.darkened(0.25),false,Vector2i.ZERO)
+	for at: Vector2 in [p,q]:
+		_shelf(fine_plain,at-unit*0.08,at+unit*0.08,normal,0.12,base,high+0.16,trim.darkened(0.16),false)
+	_shelf(fine_plain,p,q,normal,0.18,high,high+0.16,trim.darkened(0.15),false)
+
 func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise: float, bays: int, levels: int, code: int, trim: Color) -> void:
 	var along := (b-a)/float(bays)
 	var unit := along.normalized()
@@ -469,7 +573,9 @@ func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise:
 	var raised: bool = base > terrain.height_at(a)+2.5
 	for bay in mini(bays,14):
 		var middle := a+along*(float(bay)+0.5)
-		for level in mini(levels,7):
+		# The lower five storeys get geometry; high floor reveals remain in the
+		# facade shader, rather than spending near-mesh triangles above eye level.
+		for level in mini(levels,5):
 			var floor_y := base+rise*level
 			var spin := absi(hash(Vector3i(code,bay,level)))
 			if (bay == balcony or bay == twin) and (level > 0 or raised):
@@ -482,6 +588,48 @@ func _street_details(a: Vector2, b: Vector2, normal: Vector2, base: float, rise:
 	# Storey bands.
 	for level in range(1,mini(levels,9)):
 		_shelf(fine_plain,a,b,normal,0.06,base+rise*level-0.10,base+rise*level+0.02,trim.darkened(0.06),false,Vector2i(0,1))
+
+func _ground_floor(a: Vector2, b: Vector2, normal: Vector2, base: float, height: float, bays: int, code: int, trim: Color) -> void:
+	# What a wall on a lane collects at street level: a painted dado, a way in with steps and a grille,
+	# meters, posters pasted between the windows and a waste pipe down the front.
+	const DADO: Array[Color] = [Color("#7a4a3c"),Color("#54666a"),Color("#6f6a5e"),Color("#5d6b52"),Color("#80694a")]
+	var along := (b-a)/float(bays)
+	var unit := along.normalized()
+	var tone: Color = DADO[code/3%DADO.size()]
+	_wall_quad(fine_plain,a+normal*0.02,b+normal*0.02,base-0.05,base+0.72,normal,tone,a.distance_to(b)/3.0,0.25)
+	_shelf(fine_plain,a,b,normal,0.045,base+0.72,base+0.78,tone.lightened(0.12),false,Vector2i(0,1))
+	var door := (code/7)%bays if code%3 != 1 else -1
+	for joint in range(0,mini(bays,14)+1):
+		var at := a+along*float(joint)
+		var spin := absi(hash(Vector3i(code,joint,5)))
+		var inset := unit*(0.35 if joint == 0 else (-0.35 if joint == bays else 0.0))
+		if joint == door and bays > 1 and joint > 0 and joint < bays:
+			# Doorway between two windows: dark hall, folding grille, steps and a small canopy.
+			var p := at-unit*0.52
+			var q := at+unit*0.52
+			_wall_quad(fine_dark,p+normal*0.05,q+normal*0.05,base+0.02,base+2.15,normal,Color.WHITE,1,1)
+			_wall_quad(fine_rail,p+normal*0.09,q+normal*0.09,base+0.02,base+2.12,normal,Color("#58635c"),1.6,0.999)
+			for edge: Vector2 in [p,q]:
+				_shelf(fine_plain,edge-unit*0.07,edge+unit*0.07,normal,0.12,base-0.05,base+2.25,trim.lightened(0.1))
+			_shelf(fine_plain,p-unit*0.25,q+unit*0.25,normal,0.75,base+2.32,base+2.42,trim.darkened(0.1))
+			_shelf(fine_plain,p-unit*0.15,q+unit*0.15,normal,0.62,base-0.45,base-0.06,Color("#8f8b80"))
+			_shelf(fine_plain,p-unit*0.15,q+unit*0.15,normal,0.34,base-0.45,base+0.06,Color("#99958a"))
+			_pasted(at+unit*0.95+normal*0.05,normal,0.6,base+1.35,6)
+			continue
+		if joint == door+1 and door >= 0:
+			continue
+		if spin%7 == 0 and joint > 0 and joint < bays:
+			_shelf(fine_plain,at-unit*0.05,at+unit*0.05,normal,0.12,base,base+height-0.2,Color("#a7a59d"),true,Vector2i.ZERO)
+		elif spin%5 < 3:
+			_pasted(at+inset+normal*0.035,normal,0.62,base+0.92+0.08*float(spin%6),[0,1,2,3,4,5,7][spin/9%7])
+			if spin%4 == 0:
+				_pasted(at+inset+unit*0.18+normal*0.04,normal,0.56,base+1.62,[0,7,2,1][spin/13%4])
+
+func _pasted(at: Vector2, normal: Vector2, size: float, low: float, cell: int) -> void:
+	var right := Vector2(normal.y,-normal.x)*size*0.5
+	var corner := Vector2(float(cell%4)*0.25,float(cell/4)*0.5)
+	fine_posters.quad(Vector3(at.x-right.x-origin.x,low,at.y-right.y-origin.y),Vector3(at.x+right.x-origin.x,low,at.y+right.y-origin.y),Vector3(at.x-right.x-origin.x,low+size,at.y-right.y-origin.y),Vector3(at.x+right.x-origin.x,low+size,at.y+right.y-origin.y),
+		Vector3(normal.x,0,normal.y),corner+Vector2(0.002,0.496),corner+Vector2(0.248,0.496),corner+Vector2(0.002,0.004),corner+Vector2(0.248,0.004))
 
 func _balcony(middle: Vector2, unit: Vector2, normal: Vector2, half: float, deep: float, floor_y: float, railed: bool, tint: Color, spin: int) -> void:
 	var p := middle-unit*half
@@ -668,3 +816,19 @@ func _rooftop(polygon: PackedVector2Array, area: float, top: float, code: int, t
 		var p := spot+Vector2.from_angle(TAU*i/6.0)*radius
 		rim.append(Vector3(p.x-origin.x,high,p.y-origin.y))
 	dark.fan(Vector3(spot.x-origin.x,high+radius*0.35,spot.y-origin.y),rim,1.0,origin)
+
+func reserve_model(ring: PackedVector2Array, level: float, height: float, foundation: bool) -> void:
+	footprints.append(ring)
+	var outward := -1.0 if Geometry2D.is_polygon_clockwise(ring) else 1.0
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i+1)%ring.size()]
+		var low := minf(level,minf(terrain.height_at(a),terrain.height_at(b)))-0.4
+		if foundation:
+			var normal := (b-a).orthogonal().normalized()*outward
+			_wall_quad(plain,a,b,low,level,normal,Color("#95877a"),a.distance_to(b),level-low)
+		var p := Vector3(a.x-origin.x,low,a.y-origin.y)
+		var q := Vector3(b.x-origin.x,low,b.y-origin.y)
+		var up := Vector3.UP*(level+height-low)
+		barrier.append_array([p,q,p+up,p+up,q,q+up])
+

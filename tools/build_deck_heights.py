@@ -34,6 +34,15 @@ def main(region):
         level = max(5.0, math.ceil(way_top[way]/5-.02)*5.0)
         for p in (a, b):
             target[p] = 0.0 if p in surface else min(target.get(p, level), level) if target.get(p) != 0 else 0.0
+    # The Malibagh-Mouchak descending branch merges into the 5 m link
+    # (OSM ways 1098259102 and 507171181). The coarse layer estimate
+    # previously kept the descending lane 1.9 m above its adjacent link
+    # inside the overlapping cross-section. This is a modeled approach,
+    # not a surveyed elevation. Reach the shared grade one station earlier
+    # and propagate through the connected graph, preserving the slope cap.
+    for merge in [(1398.4, -1750.0), (1443.8, -1766.4)]:
+        if merge in target and any(way == "1098259102" and merge in (a,b) for _,_,a,b,way,_ in segments):
+            target[merge] = min(target[merge], 5.0)
     height = dict(target)
     queue = [(h, p) for p, h in height.items()]
     heapq.heapify(queue)

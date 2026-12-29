@@ -1,0 +1,37 @@
+{
+  "description": "Published approximate site points only; align a generic span to the actual road and require safe supports. Not surveyed geometry. Do not infer more sites.",
+  "sites": [
+    {
+      "name": "Farmgate Foot Over-Bridge",
+      "p": [
+        7.13,
+        -2813.06
+      ],
+      "source": "https://mapcarta.com/W1561039838 (OSM way 1561039838)"
+    },
+    {
+      "name": "Middle Badda Foot Over Bridge",
+      "p": [
+        3803.12,
+        -4994.93
+      ],
+      "source": "https://bangladesh.worldplaces.me/view-place/83325762-middle-badda-foot-over-bridge.html (approximate public point)"
+    },
+    {
+      "name": "Shahbag Foot Over Bridge",
+      "p": [
+        539.49,
+        -544.86
+      ],
+      "source": "https://www.distancesfrom.com/Shahbag-Foot-Over-Bridge-latitude-longitude-Shahbag-Foot-Over-Bridge-latitude-longitude-Shahbag-Foot-Over-Brid/LatLongHistory/12145779.aspx (published approximate point; not surveyed)"
+    },
+    {
+      "name": "Kakoli Foot Over Bridge",
+      "p": [
+        1067.79,
+        -6520.48
+      ],
+      "source": "https://bangladesh.worldplaces.me/view-place/66538235-kakoli-foot-over-bridge.html (published approximate point; not surveyed)"
+    }
+  ]
+}

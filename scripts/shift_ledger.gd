@@ -64,17 +64,27 @@ func recharge() -> void:
 
 func charge_at_station(delta: float) -> bool:
 	# Pay for what goes in. Returns true while current is flowing.
-	if not active or remaining_charge() >= 1.0:
+	if not active or not is_finite(delta) or delta <= 0.0 or remaining_charge() >= 1.0:
 		return false
 	var percent := minf(CHARGE_PERCENT_PER_SECOND*delta,(1.0-remaining_charge())*100.0)
 	meters_since_charge = maxf(0.0,meters_since_charge-RANGE_METERS*percent/100.0)
-	if meters_since_charge < 1.0:
+	if meters_since_charge < 0.000001:
 		meters_since_charge = 0.0
 	_charge_due += percent*CHARGE_BDT_PER_PERCENT
-	var whole := floori(_charge_due)
-	_charge_due -= whole
+	var whole := floori(_charge_due+0.0000001)
+	_charge_due = maxf(0.0,_charge_due-whole)
 	wallet_bdt -= whole
 	return true
+
+static func repair_cost(condition: float) -> int:
+	return ceili((100.0-clampf(condition,0.0,100.0))*3.0) if is_finite(condition) else 0
+
+func repair_vehicle(condition: float) -> int:
+	if not active:
+		return 0
+	var cost := repair_cost(condition)
+	wallet_bdt -= cost
+	return cost
 
 static func recovery_fee(distance_m: float) -> int:
 	return 0 if distance_m <= 0.0 else RECOVERY_BASE_BDT+ceili(distance_m/1000.0)*RECOVERY_PER_KM_BDT
@@ -102,7 +112,7 @@ func settle_early(recovery_bdt: int = 0) -> bool:
 
 func snapshot() -> Dictionary:
 	return {"active":active,"rent":rent_bdt,"day":day,"wallet":wallet_bdt,
-		"fares":fares_bdt,"meters":meters_since_charge,"reward_ids":_reward_ids.keys()}
+		"charge_due":_charge_due,"fares":fares_bdt,"meters":meters_since_charge,"reward_ids":_reward_ids.keys()}
 
 func restore(data: Dictionary) -> bool:
 	for key in ["rent","day","wallet","fares","meters"]:
@@ -118,6 +128,10 @@ func restore(data: Dictionary) -> bool:
 		if not id is String or id.is_empty():
 			return false
 		restored_rewards[id] = true
+	var due: Variant = data.get("charge_due",0.0)
+	if not (due is float or due is int) or not is_finite(float(due)) or float(due) < 0.0 or float(due) >= 1.0:
+		return false
+	_charge_due = float(due)
 	_reward_ids = restored_rewards
 	active = data["active"]
 	rent_bdt = int(data["rent"])

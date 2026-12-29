@@ -21,10 +21,10 @@ func _run() -> void:
 	assert(scene.hud._overview.target_name == "GARAGE")
 	var map: CityOverview = scene.hud._overview
 	for i in 10:
-		map.zoom_by(2.0)
-	assert(map.zoom == CityOverview.MAX_ZOOM)
+		map._command("+")
+	assert(map.zoom == 12.0)
 	for i in 10:
-		map.zoom_by(0.5)
+		map._command("−")
 	assert(map.zoom == 1.0)
 	assert(AudioServer.get_bus_index("Voice") >= 0 and AudioServer.get_bus_index("Vehicle") >= 0)
 	scene.sky.set_weather(1)

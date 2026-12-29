@@ -4,16 +4,24 @@ extends CharacterBody3D
 signal impact(severity: float, collider: Object)
 signal jolted(speed: float)
 signal lights_changed(on: bool)
+signal indicated(side: int)
 # Lamps come on by themselves at dusk and go off at sunrise; the switch overrides until the next change.
 var lights_on: bool = false
 var _dark: float = 0.0
 var _headlamp: SpotLight3D
 var _lenses: Array[MeshInstance3D] = []
+# The driver sets the indicators; like a real stalk they cancel once the turn is done and the wheel is straight.
+var indicator: int = 0
+var _turned: float = 0.0
+var _blink_clock: float = 0.0
+var _flashers: Array[MeshInstance3D] = []
+var _lit: Array[MeshInstance3D] = []
 var _bump_lift: float = 0.0
 var _heave: float = 0.0
 var _heave_rate: float = 0.0
 var bump_height: Callable
-var _cab: Node3D
+var sidewalk_height: Callable
+var _last_kerb: float = 0.0
 var _wheels: WheelRig
 var _rolled: float = 0.0
 var condition: float = 100.0
@@ -47,6 +55,8 @@ var _turn_box := BoxShape3D.new()
 var distance_m: float = 0.0
 var ground_height: Callable
 var drive_allowed: Callable
+# (corners, move) -> correction that keeps the body off raised footpaths.
+var kerb_shift: Callable
 var vehicle_id: String = "cng"
 const ROOT_HEIGHT: float = 0.87
 
@@ -68,12 +78,15 @@ func _physics_process(delta: float) -> void:
 	var steering: float = Input.get_axis("steer_left", "steer_right") if not input_locked else 0.0
 	if audio != null:
 		audio.update_speed(speed_mps,forward or reverse,vehicle_id,power_available)
-		if Input.is_action_just_pressed("horn") and not input_locked:
-			audio.effect("horn")
+		audio.sound_horn(Input.is_action_pressed("horn") and not input_locked)
 		if brake and not _braking and absf(speed_mps)>4.0 and not input_locked:
 			audio.effect("brake")
 	if Input.is_action_just_pressed("lights") and not input_locked:
 		set_lights(not lights_on)
+	for side: int in [-1,1]:
+		if Input.is_action_just_pressed("indicate_left" if side < 0 else "indicate_right") and not input_locked:
+			indicate(0 if indicator == side else side)
+	_blink(steering,delta)
 	if brake != _braking:
 		_braking = brake
 		_show_lamps()
@@ -97,6 +110,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		yaw_rate = 0.0
 	_turn(-yaw_rate * delta)
+	_turned += yaw_rate*delta
 	var previous: Vector3 = global_position
 	velocity = -global_transform.basis.z * speed_mps
 	var incoming := velocity
@@ -119,6 +133,17 @@ func _physics_process(delta: float) -> void:
 	if drive_allowed.is_valid() and not bool(drive_allowed.call(xz)):
 		global_position = previous
 		reset_drive()
+	var scraped: bool = false
+	if kerb_shift.is_valid():
+		var body := body_size()
+		var ahead := Vector2(-global_basis.z.x,-global_basis.z.z).normalized()*body.z*0.5
+		var beside := Vector2(global_basis.x.x,global_basis.x.z).normalized()*body.x*0.5
+		xz = Vector2(global_position.x,global_position.z)
+		var shift: Vector2 = kerb_shift.call(PackedVector2Array([xz+ahead-beside,xz+ahead+beside,xz-ahead+beside,xz-ahead-beside]),xz-Vector2(previous.x,previous.z))
+		if shift.length_squared() > 0.000001:
+			# Tyres against the kerb: slide along it.
+			global_position += Vector3(shift.x,0,shift.y).limit_length(0.5)
+			scraped = true
 	if ground_height.is_valid():
 		xz = Vector2(global_position.x,global_position.z)
 		var ground: float = float(ground_height.call(xz))
@@ -133,7 +158,7 @@ func _physics_process(delta: float) -> void:
 		_ride_bumps(xz,delta)
 	var traveled: float = Vector2(global_position.x - previous.x, global_position.z - previous.z).length()
 	distance_m += traveled
-	if is_on_wall():
+	if is_on_wall() or scraped:
 		speed_mps = signf(speed_mps) * minf(absf(speed_mps), traveled / delta)
 	_rolled = fposmod(_rolled+traveled*signf(speed_mps),1000.0)
 	if _wheels != null:
@@ -188,6 +213,16 @@ func _ride_bumps(xz: Vector2, delta: float) -> void:
 			_impact_shake = maxf(_impact_shake,clampf((speed-5.0)*0.018,0.05,0.2))
 			speed_mps *= 0.82
 			jolted.emit(speed)
+	if lift < -0.012 and _bump_lift >= -0.012 and absf(speed_mps) > 0.5:
+		_heave_rate -= clampf(absf(speed_mps)*absf(lift)*3.0,0.0,1.2)
+		_impact_shake = maxf(_impact_shake,clampf(absf(speed_mps)*0.012,0.02,0.15))
+		jolted.emit(absf(speed_mps))
+	var kerb := float(sidewalk_height.call(xz)) if sidewalk_height.is_valid() else 0.0
+	if absf(kerb-_last_kerb) > 0.025 and absf(speed_mps) > 0.5:
+		_heave_rate += clampf((kerb-_last_kerb)*absf(speed_mps)*5.0,-1.6,1.6)
+		_impact_shake = maxf(_impact_shake,clampf(absf(speed_mps)*0.018,0.04,0.19))
+		jolted.emit(absf(speed_mps))
+	_last_kerb = kerb
 	_bump_lift = lift
 	_heave_rate += (-_heave*95.0-_heave_rate*9.0)*delta
 	_heave += _heave_rate*delta
@@ -216,7 +251,7 @@ func configure_vehicle(id: String) -> bool:
 	var profile := VehicleCatalog.get_vehicle(id)
 	if profile.is_empty():
 		return false
-	var scene := load("res://assets/vehicles/%s.glb" % id) as PackedScene
+	var scene := load(String(profile.get("model","res://assets/vehicles/%s.glb" % id))) as PackedScene
 	if scene == null:
 		return false
 	var instance := scene.instantiate() as Node3D
@@ -225,6 +260,15 @@ func configure_vehicle(id: String) -> bool:
 	for child in $Model.get_children():
 		$Model.remove_child(child)
 		child.queue_free()
+	_lit.clear()
+	if profile.has("art"):
+		_lit = VehicleLook.wear(instance,profile["art"])
+		VehicleLook.paint(_lit,Color.WHITE,9)
+		var crowd := instance.find_child("people*",true,false) as Node3D
+		if crowd != null:
+			# Not hide(): the wheel rig shows and hides its parts itself.
+			crowd.get_parent().remove_child(crowd)
+			crowd.free()
 	$Model.add_child(instance)
 	_wheels = WheelRig.of(instance)
 	$Model.position.y = -ROOT_HEIGHT
@@ -288,15 +332,62 @@ func _build_lamps() -> void:
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		$Model.add_sibling(lens)
 		_lenses.append(lens)
+	for i in 4:
+		var flasher := MeshInstance3D.new()
+		var disc := QuadMesh.new()
+		disc.size = Vector2(0.34,0.34)
+		flasher.mesh = disc
+		var shine := ShaderMaterial.new()
+		shine.shader = preload("res://assets/glow.gdshader")
+		shine.set_shader_parameter("least",0.8)
+		shine.set_shader_parameter("strength",1.7)
+		shine.set_shader_parameter("tone",Color(1.0,0.48,0.05))
+		flasher.material_override = shine
+		flasher.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		$Model.add_sibling(flasher)
+		_flashers.append(flasher)
 
 func _place_lamps(profile: Dictionary) -> void:
 	for i in 4:
 		var at: Vector3 = profile["front"] if i < 2 else profile["rear"]
 		_lenses[i].position = Vector3(at.x*(1.0 if i%2 == 0 else -1.0),at.y-ROOT_HEIGHT,at.z+(-0.03 if i < 2 else 0.03))
 		_lenses[i].rotation.y = PI if i < 2 else 0.0
+		_flashers[i].position = _lenses[i].position+Vector3(0.13*signf(_lenses[i].position.x),-0.02,0)
+		_flashers[i].rotation.y = _lenses[i].rotation.y
 	var front: Vector3 = profile["front"]
 	_headlamp.position = Vector3(0,front.y-ROOT_HEIGHT+0.25,front.z-0.55)
 	_show_lamps()
+
+func _input(event: InputEvent) -> void:
+	# The horn answers the touch itself instead of waiting for the next physics step.
+	if event.is_action("horn") and audio != null and not input_locked:
+		audio.sound_horn(event.is_pressed())
+
+func honking() -> bool:
+	return audio != null and audio.honking
+
+func indicate(side: int) -> void:
+	# -1 left, 1 right, 0 off.
+	indicator = side if power_available else 0
+	_turned = 0.0
+	_blink_clock = 0.0
+	_show_lamps()
+	indicated.emit(indicator)
+
+func _blink(steering: float, delta: float) -> void:
+	if indicator == 0:
+		return
+	if not power_available or (_turned*indicator > 0.7 and absf(steering) < 0.2 and absf(_steering) < 0.08):
+		indicate(0)
+		return
+	var before := _flash_on()
+	_blink_clock += delta
+	if before != _flash_on():
+		_show_lamps()
+		indicated.emit(indicator if _flash_on() else 0)
+
+func _flash_on() -> bool:
+	return indicator != 0 and fposmod(_blink_clock,TrafficAI.BLINK) < TrafficAI.BLINK*0.52
 
 func set_dark(value: float) -> void:
 	var was := _dark > 0.16
@@ -317,6 +408,11 @@ func _show_lamps() -> void:
 	if _headlamp == null:
 		return
 	_headlamp.visible = lights_on
+	var flash := _flash_on()
+	for i in 4:
+		_flashers[i].visible = flash and (indicator > 0) == (_flashers[i].position.x > 0.0)
+	VehicleLook.signal_to(_lit,Vector4(float(lights_on),float(_braking and power_available),float(flash and indicator < 0),float(flash and indicator > 0)))
+	VehicleLook.roll(_lit,_rolled)
 	_headlamp.light_energy = lerpf(1.2,13.0,_dark)
 	for i in 4:
 		var lens := _lenses[i]
@@ -345,9 +441,6 @@ func _apply_camera() -> void:
 		arm.spring_length = 7.0+size.z*0.7
 	var camera: Camera3D = $SpringArm3D/Camera3D
 	camera.near = 0.05 if _camera_mode == 2 else 0.15
-	if is_instance_valid(_cab):
-		_cab.queue_free()
-		_cab = null
 	if _camera_mode == 2:
 		# Driver's seat inside the artist's own cab where it has one.
 		var eye: Vector3 = profile["eye"]
@@ -355,34 +448,6 @@ func _apply_camera() -> void:
 		arm.set_meta("eye",arm.position.y)
 		arm.rotation_degrees = Vector3(-5.0,0.0,0.0)
 		arm.spring_length = 0.0
-		if not profile["cab"]:
-			$Model.hide()
-			_cab = _plain_cab()
-			arm.get_parent().add_child(_cab)
-			_cab.position = arm.position
-
-func _plain_cab() -> Node3D:
-	# The bus model is a closed shell, so its view gets a simple dashboard, pillars and wheel.
-	var cab := Node3D.new()
-	var dark := Geometry.material(Color("#1f2224"),0.9)
-	var red := Geometry.material(Color("#8e2a24"),0.6)
-	Geometry.box(cab,Vector3(-0.55,-0.72,-0.95),Vector3(2.4,0.34,0.5),dark)
-	Geometry.box(cab,Vector3(-0.55,-0.95,-1.25),Vector3(2.44,0.5,0.12),red)
-	Geometry.box(cab,Vector3(0.62,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
-	Geometry.box(cab,Vector3(-1.72,0.1,-1.15),Vector3(0.09,1.9,0.12),dark)
-	Geometry.box(cab,Vector3(-0.55,0.78,-1.12),Vector3(2.44,0.34,0.2),dark)
-	var wheel := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.21
-	ring.outer_radius = 0.245
-	ring.rings = 28
-	ring.ring_segments = 8
-	wheel.mesh = ring
-	wheel.material_override = dark
-	wheel.position = Vector3(0,-0.52,-0.62)
-	wheel.rotation_degrees.x = 32.0
-	cab.add_child(wheel)
-	return cab
 
 func play_effect(id: String) -> void:
 	if audio != null:

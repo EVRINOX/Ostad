@@ -8,6 +8,7 @@ var cars: Array[Dictionary] = []
 var _bodies: Array[Node3D] = []
 var _rigs: Array[WheelRig] = []
 var _solids: Array[AnimatableBody3D] = []
+var _revision := -1
 var _known: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -18,7 +19,7 @@ func _ready() -> void:
 		add_child(body)
 		body.hide()
 		_bodies.append(body)
-		_rigs.append(WheelRig.of(body))
+		_rigs.append(TrafficAI.finish_cng(body,false))
 		var solid := AnimatableBody3D.new()
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -32,6 +33,7 @@ func _ready() -> void:
 func reset() -> void:
 	cars.clear()
 	_known.clear()
+	_revision = -1
 
 func _bay_free(station: Dictionary, bay: int) -> bool:
 	for car in cars:
@@ -74,7 +76,9 @@ func consider(car: Dictionary) -> void:
 		return
 
 func tick(delta: float) -> void:
-	_discover()
+	if _revision != traffic.stream.station_revision:
+		_discover()
+		_revision = traffic.stream.station_revision
 	var here := traffic._player_xz()
 	var kept: Array[Dictionary] = []
 	for car in cars:
@@ -140,12 +144,14 @@ func _step(car: Dictionary, delta: float) -> bool:
 	var yaw := lerp_angle(float(car["yaw"]),wanted.angle(),minf(1.0,delta*2.6))
 	var pace: float = (1.3 if car["reverse"] else 2.6)*clampf(1.2-absf(angle_difference(yaw,wanted.angle())),0.25,1.0)
 	var step := at+to.normalized()*minf(pace*delta,to.length())
+	if to.length() <= 1.0 and car.state == "enter":
+		yaw = lerp_angle(yaw,(-car["station"]["facing"]).angle(),minf(1.0,delta*3.0))
 	if _blocked(car,step,Vector2.from_angle(yaw)):
 		car["speed"] = 0.0
 		return true
 	car["position"] = step
 	car["rolled"] = float(car.get("rolled",0.0))+at.distance_to(step)*(-1.0 if car["reverse"] else 1.0)
-	car["yaw"] = yaw if to.length() > 1.0 or car["state"] != "enter" else lerp_angle(yaw,(-car["station"]["facing"]).angle(),minf(1.0,delta*3.0))
+	car["yaw"] = yaw
 	car["speed"] = pace
 	return heading != Vector2.ZERO
 
@@ -153,6 +159,11 @@ func _blocked(car: Dictionary, step: Vector2, forward: Vector2) -> bool:
 	for other: Dictionary in cars+traffic.cars:
 		if is_same(other,car) or step.distance_squared_to(other["position"]) > 90.0:
 			continue
+		var size := TrafficAI._dimensions(other)
+		var way := traffic._heading(other)
+		var box := TrafficAI._penetration(other.position-step,forward,TrafficAI.SIZES.cng,way,size)
+		if box > -0.2 and box >= TrafficAI._penetration(other.position-car.position,traffic._heading(car),TrafficAI.SIZES.cng,way,size):
+			return true
 		var depth := traffic._crowding(step,forward,"cng",other)
 		if depth > 0.0 and depth > traffic._crowding(car["position"],Vector2.from_angle(float(car["yaw"])),"cng",other)-0.0005:
 			return true
@@ -160,7 +171,7 @@ func _blocked(car: Dictionary, step: Vector2, forward: Vector2) -> bool:
 	var body := player.body_size()
 	var offset := step-traffic._player_xz()
 	var ahead := Vector2(-player.global_basis.z.x,-player.global_basis.z.z).normalized()
-	return absf(offset.dot(ahead)) < body.z*0.5+1.7 and absf(offset.dot(ahead.orthogonal())) < body.x*0.5+1.1
+	return TrafficAI._penetration(offset,forward,TrafficAI.SIZES.cng,ahead,body) > -0.34
 
 func _way_out(station: Dictionary) -> Dictionary:
 	var gate: Vector2 = station["gate"]
@@ -192,9 +203,14 @@ func _render() -> void:
 			continue
 		var at: Vector2 = cars[i]["position"]
 		var forward := Vector2.from_angle(float(cars[i]["yaw"]))
-		var ground := traffic.stream.surface_near(at,traffic.stream.terrain.height_at(at))
+		var car := cars[i]
+		if at != car.get("ground_point",Vector2.INF) or car["ground_revision"] != traffic.stream.road_revision:
+			car["ground_point"] = at
+			car["ground_revision"] = traffic.stream.road_revision
+			car["floor_height"] = traffic.stream.surface_near(at)
+		var ground: float = car["floor_height"]
 		var pose := Transform3D(Basis.looking_at(Vector3(forward.x,0,forward.y)),Vector3(at.x,ground,at.y))
 		_bodies[i].transform = pose
-		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < 2000.0)
+		_rigs[i].set_near(at.distance_squared_to(traffic._player_xz()) < TrafficAI.WHEEL_VIEW*TrafficAI.WHEEL_VIEW)
 		_rigs[i].turn(float(cars[i].get("rolled",0.0)),0.0)
 		_solids[i].transform = Transform3D(pose.basis,pose.origin+Vector3.UP*0.9)

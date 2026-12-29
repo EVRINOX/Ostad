@@ -13,11 +13,11 @@ signal early_return_requested
 signal low_graphics_requested(enabled: bool)
 signal region_requested(path: String)
 signal modal_changed(open: bool)
-signal horn_requested
 signal camera_requested
 signal mute_requested(enabled: bool)
 signal next_rider_requested
 signal station_requested
+signal station_selected(station: Dictionary)
 signal service_requested(line: int)
 signal weather_requested(mode: int)
 signal time_requested(part: int, season: int)
@@ -43,6 +43,7 @@ var _returning: bool = false
 var _selected: String = "cng"
 var _inspect: String = "cng"
 var _instrument: PanelContainer
+var _arrows: Array[Polygon2D] = []
 var _charge: ProgressBar
 var _wallet: Label
 var _clock: Label
@@ -73,10 +74,12 @@ var _vehicle_rows: Array[Button] = []
 var _confirm: ConfirmationDialog
 var _horn: TouchScreenButton
 var light_button: TouchScreenButton
+var signal_buttons: Array[TouchScreenButton] = []
 var garage_button: Button
 var recovery_fee: int = 0
 var riders_waiting: int = 0
 var station_wanted: bool = false
+var charging := false
 var low_charge: bool = false
 var rider_button: Button
 var station_button: Button
@@ -112,6 +115,13 @@ func _ready() -> void:
 	_minimap.size = Vector2(245,184)
 	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_minimap)
+	var expand := Button.new()
+	expand.name = "ExpandMap"
+	expand.flat = true
+	expand.tooltip_text = "Open city map"
+	expand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_minimap.add_child(expand)
+	expand.pressed.connect(_map_pressed)
 	_route = _panel(0.82)
 	add_child(_route)
 	var route_box := HBoxContainer.new()
@@ -181,12 +191,16 @@ func _ready() -> void:
 	for i in DRIVE_ACTIONS.size():
 		controls.append(_touch(DRIVE_ACTIONS[i],["left","right","reverse","brake","accelerate"][i]))
 	_horn = _touch(&"horn","horn")
-	_horn.pressed.connect(func(): horn_requested.emit())
 	light_button = _touch(&"lights","lights")
+	signal_buttons = [_touch(&"indicate_left","signal_left"),_touch(&"indicate_right","signal_right")]
 	_build_inventory()
 	_build_settings()
 	_overview = CityOverview.new()
-	_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overview.mouse_filter = Control.MOUSE_FILTER_STOP
+	_overview.station_selected.connect(func(station: Dictionary):
+		station_selected.emit(station)
+		_map_pressed())
+	_overview.closed.connect(_map_pressed)
 	add_child(_overview)
 	_overview.hide()
 	# Keep the existing map button above the overview for dismissal.
@@ -216,8 +230,12 @@ func _label(value: String, font_size: int) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
+var _icons: Dictionary = {}
+
 func _icon(name: String) -> Texture2D:
-	return load("res://assets/ui/%s.png" % name) as Texture2D
+	if not _icons.has(name):
+		_icons[name] = load("res://assets/ui/%s.png" % name)
+	return _icons[name]
 
 func _button(value: String, dimensions: Vector2, primary: bool = false) -> Button:
 	var node := Button.new()
@@ -457,6 +475,21 @@ func show_lights(on: bool) -> void:
 	light_button.texture_normal = _icon("lights_on" if on else "lights")
 	light_button.texture_pressed = _icon("lights_on_pressed" if on else "lights_pressed")
 
+func show_indicator(side: int) -> void:
+	# Amber arrows either side of the speed, in time with the lamps outside. -1 left, 1 right, 0 dark.
+	if _arrows.is_empty():
+		for hand in [-1,1]:
+			var arrow := Polygon2D.new()
+			arrow.polygon = PackedVector2Array([Vector2(-15,0),Vector2(3,-14),Vector2(3,-6),Vector2(15,-6),Vector2(15,6),Vector2(3,6),Vector2(3,14)])
+			arrow.scale.x = -float(hand)
+			arrow.color = Color("#ffb52e")
+			_instrument.get_parent().add_child(arrow)
+			_arrows.append(arrow)
+	for i in 2:
+		signal_buttons[i].texture_normal = _icon(("signal_left" if i == 0 else "signal_right")+("_on" if side == (-1 if i == 0 else 1) else ""))
+		_arrows[i].visible = side == (-1 if i == 0 else 1) and _instrument.is_visible_in_tree()
+		_arrows[i].position = _instrument.position+Vector2(-26.0 if i == 0 else _instrument.size.x+26.0,32.0)
+
 func show_clock(text: String) -> void:
 	_clock.text = text
 
@@ -511,11 +544,14 @@ func _modal_state() -> void:
 		control.visible = not open
 	_horn.visible = not open
 	light_button.visible = not open
+	for control in signal_buttons:
+		control.visible = not open
 	for action in DRIVE_ACTIONS:
 		# Clear driving actions on both open and close.
 		Input.action_release(action)
 	Input.action_release("horn")
-	Input.action_release("lights")
+	for action: StringName in [&"lights",&"indicate_left",&"indicate_right"]:
+		Input.action_release(action)
 	action_button.visible = false
 	garage_button.visible = false
 	rider_button.visible = false
@@ -529,8 +565,11 @@ func _refresh_hud_visibility() -> void:
 	_minimap.visible = clear
 	_route.visible = clear and not _preview
 
-func set_places(areas: Array) -> void:
-	_overview.places = areas
+func set_city(dispatch: Dispatcher) -> void:
+	_overview.name_map(dispatch.areas,dispatch.places)
+	_minimap.places = _overview.labels
+	_overview.stations = dispatch.stations
+	_minimap.stations = dispatch.stations
 
 func set_destination_name(text: String) -> void:
 	_overview.target_name = text
@@ -548,6 +587,8 @@ func _map_pressed() -> void:
 	_garage.hide()
 	_settings.hide()
 	_overview.visible = _overview_open
+	if _overview_open:
+		_overview.zoom = 1.0
 	_modal_state()
 
 func _explore() -> void:
@@ -584,12 +625,17 @@ func _layout_controls() -> void:
 	_horn.scale = Vector2(0.82,0.82)
 	light_button.position = Vector2(size.x-248,size.y-346)
 	light_button.scale = Vector2(0.82,0.82)
+	for i in 2:
+		# Above the steering arrow of the same side, under the same thumb.
+		signal_buttons[i].position = Vector2(34+i*120,size.y-240)
+		signal_buttons[i].scale = Vector2(0.82,0.82)
 	_garage.position = Vector2(18,92)
 	_settings.position = Vector2(size.x-335,92)
 
 func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: String, action_label: String, enabled: bool, message: String, target_m: float, _region_label: String, heading: String, _attribution: String, onboard: bool, returning: bool, target_angle: float = 0.0) -> void:
 	info.text = "%02d   km/h   %s" % [roundi(absf(speed)*3.6),"R" if speed < -0.1 else "D"]
-	info.add_theme_font_size_override("font_size",30)
+	if info.get_theme_font_size("font_size") != 30:
+		info.add_theme_font_size_override("font_size",30)
 	_wallet.text = "Tk %d   ·   %d%% charge" % [shift.wallet_bdt+shift.fares_bdt,roundi(shift.remaining_charge()*100.0)]
 	_charge.value = shift.remaining_charge()*100.0
 	_route_text.text = "%s\n%s  ·  %s" % [task,("%.1f km" % (target_m/1000.0)) if target_m>=1000 else ("%d m" % roundi(target_m)),heading] if shift.active else "Choose a vehicle"
@@ -605,8 +651,8 @@ func update_stats(speed: float, _distance: float, shift: ShiftLedger, task: Stri
 	var free_view: bool = shift.active and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	rider_button.visible = free_view and riders_waiting > 1 and not onboard and not returning and not station_wanted and not _bargain.visible
 	rider_button.text = "Other rider (%d)" % riders_waiting
-	station_button.visible = free_view and (low_charge or station_wanted)
-	station_button.text = "Skip charging" if station_wanted else "Charge battery"
+	station_button.visible = free_view and not charging and not _bargain.visible and (low_charge or station_wanted or not _overview.stations.is_empty())
+	station_button.text = "Cancel route" if station_wanted else "Charge / Repair"
 	garage_button.position.x = get_viewport().get_visible_rect().size.x-16-garage_button.size.x
 	garage_button.visible = shift.active and not returning and shift.can_settle() and not _minimal and not _garage.visible and not _settings.visible and not _overview_open
 	_early_button.disabled = not shift.active
@@ -629,7 +675,8 @@ func _process(delta: float) -> void:
 
 func update_preview(speed: float, _distance: float, source: String, _attribution: String, _count: int) -> void:
 	info.text = "%02d  km/h\n%s" % [roundi(absf(speed)*3.6),source]
-	info.add_theme_font_size_override("font_size",19)
+	if info.get_theme_font_size("font_size") != 19:
+		info.add_theme_font_size_override("font_size",19)
 	_route.hide()
 	action_button.hide()
 

@@ -28,6 +28,8 @@ class Rider:
 
 var router := CityRouter.new()
 var areas: Array[Dictionary] = []
+# Names for the map alone; no rider starts or ends there. See tools/build_places.py.
+var places: Array[Dictionary] = []
 var stations: Array[Dictionary] = []
 var riders: Array[Rider] = []
 # The agreed trip, or null.
@@ -54,6 +56,13 @@ func open(directory: String, jobs: Dictionary) -> bool:
 	for raw: Dictionary in jobs["areas"]:
 		var spot := Vector2(float(raw["p"][0]),float(raw["p"][1]))
 		areas.append({"name":String(raw["name"]),"bn":String(raw["bn"]),"at":spot,"node":router.nearest_stand(spot)})
+	places.clear()
+	var named := directory.path_join("places.json")
+	if FileAccess.file_exists(named):
+		var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(named))
+		if listed is Dictionary:
+			for raw: Dictionary in listed.get("places",[]):
+				places.append({"name":String(raw["name"]),"at":Vector2(float(raw["p"][0]),float(raw["p"][1])),"rank":int(raw["rank"])})
 	stations.clear()
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("stations.json")))
 	if parsed is Dictionary:
@@ -90,16 +99,16 @@ static func fair_fare(distance_m: float, rate: float) -> int:
 func refresh(point: Vector2, forward: Vector2) -> void:
 	# Drop riders left far behind and find new ones ahead of the vehicle.
 	riders = riders.filter(func(rider: Rider): return rider.at.distance_to(point) < 1500.0)
+	var options := router.stands_near(point+forward*330.0,620.0) if riders.size() < MAX_RIDERS else PackedInt32Array()
+	if line >= 0 and riders.size() < MAX_RIDERS:
+		var on_route := func(id: int): return lines.near(line,router.spot(id))
+		var filtered := Array(options).filter(on_route)
+		if filtered.is_empty():
+			filtered = Array(router.stands_near(point,2500.0)).filter(on_route)
+		options = PackedInt32Array(filtered)
 	var attempts: int = 0
 	while riders.size() < MAX_RIDERS and attempts < 14:
 		attempts += 1
-		var options := router.stands_near(point+forward*330.0,620.0)
-		if line >= 0:
-			var on_route := func(id: int): return lines.near(line,router.spot(id))
-			var filtered := Array(options).filter(on_route)
-			if filtered.is_empty():
-				filtered = Array(router.stands_near(point,2500.0)).filter(on_route)
-			options = PackedInt32Array(filtered)
 		if options.is_empty():
 			break
 		var rider := _new_rider(options[_rng.randi_range(0,options.size()-1)],point)

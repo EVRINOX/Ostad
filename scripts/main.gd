@@ -19,7 +19,16 @@ const STOP_SPEED: float = 2.2
 const SAVE_FILE: String = "user://ostad_shift_v1.json"
 var _routes: Array[Dictionary] = []
 var _route_index: int = 0
-var _nav_path := PackedVector2Array()
+var _route_gap := INF
+var _suffix := PackedFloat32Array()
+var _nav_path := PackedVector2Array():
+	set(value):
+		_nav_path = value
+		_suffix.resize(value.size())
+		if not value.is_empty():
+			_suffix[-1] = 0.0
+			for i in range(value.size()-2,-1,-1):
+				_suffix[i] = _suffix[i+1]+value[i].distance_to(value[i+1])
 var _nav_timer: float = 0.0
 var _nav_next := Vector2.ZERO
 var _nav_remaining: float = 0.0
@@ -42,6 +51,7 @@ var _off_route: float = 0.0
 var _refresh_wait: float = 0.0
 var _to_station: bool = false
 var _charging: bool = false
+var _plug_wallet := 0
 var _station: Dictionary = {}
 var _talking: Dispatcher.Rider
 var _refused: Dispatcher.Rider
@@ -49,6 +59,7 @@ var _riders: Array[PassengerVisual] = []
 var _rider_labels: Array[Label3D] = []
 var _loads: Array[Node3D] = []
 var sky: DayCycle
+var pacer: FramePacer
 var calls: StreetCalls
 var police: Police
 var _line: int = 0
@@ -66,6 +77,10 @@ var _marker: MeshInstance3D
 var _message: String = "Choose a vehicle to start your day."
 
 func _ready() -> void:
+	pacer = FramePacer.new()
+	pacer.sun = $Sun
+	add_child(pacer)
+	pacer.begin(false)
 	hud.low_graphics_requested.connect(_apply_graphics_profile)
 	hud.action_requested.connect(_perform_action)
 	hud.vehicle_requested.connect(_select_vehicle)
@@ -75,6 +90,7 @@ func _ready() -> void:
 			dispatch.select_next()
 			_nav_goal = -1)
 	hud.station_requested.connect(_toggle_station)
+	hud.station_selected.connect(_route_to_station)
 	hud.fare_answered.connect(_answer_fare)
 	player.jolted.connect(func(speed: float):
 		_message = "Speed breaker at %d km/h! Slow down for these." % roundi(speed*3.6))
@@ -174,6 +190,8 @@ func _open_real_region() -> bool:
 		if not dispatch.open(region_path,data):
 			_message = "Could not load the city road graph."
 			return false
+		dispatch.stations.append_array(stream.extra_stations)
+		hud.set_city(dispatch)
 		data["pickup"] = data["garage"]
 		data["dropoff"] = data["garage"]
 	pickup = Vector3(float(data["pickup"][0]),DriverVehicle.ROOT_HEIGHT,float(data["pickup"][1]))
@@ -185,9 +203,11 @@ func _open_real_region() -> bool:
 	if not stream.terrain.available():
 		_ground = Geometry.box(self,Vector3.ZERO,Vector3(stream.chunk_size*3.0,0.3,stream.chunk_size*3.0),Geometry.textured_material(preload("res://assets/textures/ground.png"),0.95,60.0))
 	_update_tiles()
-	player.ground_height = func(xz: Vector2): return stream.surface_near(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
+	player.ground_height = func(xz: Vector2): return stream.player_surface(xz,player.position.y-DriverVehicle.ROOT_HEIGHT)
 	player.drive_allowed = stream.can_drive_at
-	player.bump_height = stream.bump_at
+	player.sidewalk_height = func(xz: Vector2): return stream.sidewalk_rise_at(xz) if player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(xz) < 1.0 else 0.0
+	stream.dropped_kerbs.assign([Vector2(garage.x,garage.z)])
+	player.bump_height = func(xz: Vector2): return stream.bump_at(xz)+stream.pothole_at(xz) if player.position.y-DriverVehicle.ROOT_HEIGHT-stream.terrain.height_at(xz) < 1.0 else 0.0
 	if traffic == null:
 		traffic = TrafficAI.new()
 		add_child(traffic)
@@ -233,11 +253,11 @@ func _update_tiles() -> void:
 	var xz := Vector2(player.position.x,player.position.z)
 	var cell := Vector2i(floori(xz.x/stream.chunk_size),floori(xz.y/stream.chunk_size))
 	if cell == _last_cell:
-		stream.refresh_scenery(xz)
+		stream.refresh_scenery(xz,true)
 	if cell != _last_cell:
 		_last_cell = cell
 		stream.update_center(xz,true)
-		if traffic != null:
+		if traffic != null and not stream.busy():
 			traffic.rebuild()
 		if _ground != null:
 			_ground.position = Vector3((cell.x+0.5)*stream.chunk_size,-0.15,(cell.y+0.5)*stream.chunk_size)
@@ -342,9 +362,8 @@ func _update_route_guidance(destination: Vector3) -> void:
 			closest = d
 			nearest = i
 			projection = p
-	_nav_remaining = closest+projection.distance_to(_nav_path[nearest+1])
-	for i in range(nearest+1,_nav_path.size()-1):
-		_nav_remaining += _nav_path[i].distance_to(_nav_path[i+1])
+	_route_gap = closest
+	_nav_remaining = closest+projection.distance_to(_nav_path[nearest+1])+_suffix[nearest+1]
 	if closest > 18.0:
 		_nav_next = projection
 		return
@@ -408,7 +427,6 @@ func _drive_city(delta: float) -> void:
 	_run_charger(delta,here)
 	if traffic != null:
 		traffic.lines = dispatch.lines
-	hud.set_places(dispatch.areas)
 	if shift.active:
 		police.tick(delta,player.position-Vector3.UP*DriverVehicle.ROOT_HEIGHT,player.speed_mps)
 	else:
@@ -429,11 +447,11 @@ func _drive_city(delta: float) -> void:
 	if not shift.active:
 		pass
 	elif _charging:
-		task = "Charging · Tk %d per %%" % roundi(ShiftLedger.CHARGE_BDT_PER_PERCENT)
+		task = "Charging %d%% · Tk %d" % [roundi(shift.remaining_charge()*100.0),_plug_wallet-shift.wallet_bdt]
 		enabled = false
 		goal = _ground_point(_station["center"])
 	elif _to_station and not _station.is_empty():
-		task = "Charging station"
+		task = "Park under canopy" if _distance_to(_ground_point(_station.gate)) < 20.0 else "Charging station"
 		enabled = false
 		goal = _ground_point(_station["gate"])
 		node = dispatch.router.nearest_stand(_station["gate"])
@@ -461,8 +479,14 @@ func _drive_city(delta: float) -> void:
 		task = "%s · %s" % [BusLines.LINES[dispatch.line]["name"],task]
 	dropoff = goal if passenger_onboard else dropoff
 	pickup = goal if target != null and not passenger_onboard else pickup
+	var repair := _repair_station(here)
+	var repair_action := not repair.is_empty() and player.condition < 99.5
+	if repair_action:
+		task = "Workshop · condition %d%%" % roundi(player.condition)
+		action = "REPAIR · Tk %d" % ShiftLedger.repair_cost(player.condition)
+		enabled = true
 	_talk(here)
-	if enabled and passenger_onboard and not player.input_locked:
+	if enabled and not repair_action and passenger_onboard and not player.input_locked:
 		_board_wait += delta
 		if _board_wait >= 0.45:
 			_board_wait = 0.0
@@ -490,6 +514,7 @@ func _drive_city(delta: float) -> void:
 		words = "slow down"
 	hud.riders_waiting = 0 if passenger_onboard or not shift.active else dispatch.riders.size()
 	hud.station_wanted = _to_station
+	hud.charging = _charging
 	hud.low_charge = shift.active and shift.remaining_charge() < 0.45 and not _charging
 	hud.update_stats(player.speed_mps,player.distance_m,shift,task,action,enabled,_message,distance_m,_region_label,words,stream.attribution,passenger_onboard,_returning,atan2(local.x,-local.z))
 	hud.recovery_fee = _recovery_fee()
@@ -554,7 +579,7 @@ func _show_riders(delta: float) -> void:
 
 func _talk(here: Vector2) -> void:
 	# Pull up beside anyone waiting and the haggling starts; drive off and it ends.
-	if not shift.active or passenger_onboard or _charging or needs_repair():
+	if not shift.active or passenger_onboard or _charging or _to_station or hud._overview_open or needs_repair():
 		if _talking != null:
 			_talking = null
 			hud.close_bargain()
@@ -607,24 +632,37 @@ func _answer_fare(answer: int) -> void:
 	_message = "Agreed: Tk %d to %s." % [result,rider.to_name]
 	_save_progress()
 
-func _toggle_station() -> void:
-	if dispatch == null:
+func _route_to_station(station: Dictionary) -> void:
+	if not shift.active or dispatch == null or _charging or station.is_empty():
 		return
-	_to_station = not _to_station
-	_station = dispatch.nearest_station(Vector2(player.position.x,player.position.z)) if _to_station else {}
+	_station = station
+	_to_station = true
 	_nav_goal = -1
-	_message = "Follow the green route to the charging station." if _to_station else "Back on the job."
+	_message = "Park under canopy · Charge Tk 2/% · Repair available"
+
+func _toggle_station() -> void:
+	if dispatch == null or _charging:
+		return
+	if not _to_station:
+		_route_to_station(dispatch.nearest_station(Vector2(player.position.x,player.position.z)))
+		return
+	_to_station = false
+	_station = {}
+	_nav_goal = -1
+	_message = "Back on the job."
 
 func _run_charger(delta: float, here: Vector2) -> void:
 	var was := _charging
 	_charging = false
-	if shift.active and absf(player.speed_mps) < 0.5 and shift.remaining_charge() < (1.0 if was else 0.97):
+	if shift.active and absf(player.speed_mps) < 0.5 and shift.remaining_charge() < (1.0 if was or _to_station else 0.97):
 		var station := dispatch.nearest_station(here)
 		if not station.is_empty():
 			var offset: Vector2 = here-station["center"]
 			var facing: Vector2 = station["facing"]
 			if absf(offset.dot(facing.orthogonal())) < float(station["width"])*0.5 and absf(offset.dot(facing)) < float(station["depth"])*0.5+1.0:
 				_station = station
+				if not was:
+					_plug_wallet = shift.wallet_bdt
 				_charging = shift.charge_at_station(delta)
 	if _charging and not was:
 		_message = "Plugged in. Drive off whenever you have enough."
@@ -632,7 +670,7 @@ func _run_charger(delta: float, here: Vector2) -> void:
 		_to_station = false
 		_nav_goal = -1
 		_warned_charge = shift.remaining_charge()
-		_message = "Battery at %d%%." % roundi(shift.remaining_charge()*100.0)
+		_message = "Battery %d%% · Paid Tk %d" % [roundi(shift.remaining_charge()*100.0),_plug_wallet-shift.wallet_bdt]
 		_save_progress()
 
 func _follow(delta: float, here: Vector2, forward: Vector2, goal: Vector3, node: int) -> void:
@@ -652,10 +690,7 @@ func _follow(delta: float, here: Vector2, forward: Vector2, goal: Vector3, node:
 	if _nav_timer <= 0.0:
 		_nav_timer = 0.25
 		_update_route_guidance(goal)
-		var gap := INF
-		for i in _nav_path.size()-1:
-			gap = minf(gap,Geometry2D.get_closest_point_to_segment(here,_nav_path[i],_nav_path[i+1]).distance_to(here))
-		_off_route = _off_route+0.25 if gap > 22.0 and _nav_path.size() > 1 else 0.0
+		_off_route = _off_route+0.25 if _route_gap > 22.0 and _nav_path.size() > 1 else 0.0
 
 func _finish_trip() -> void:
 	var trip := dispatch.trip
@@ -735,10 +770,29 @@ func _show_boarding() -> void:
 	tween.tween_property(_boarder,"position",_boarder.position+to*maxf(0.0,1.0-1.1/maxf(1.1,to.length())),clampf(to.length()/2.6,0.4,1.8))
 	tween.tween_callback(_boarder.hide)
 
+func _repair_station(here: Vector2) -> Dictionary:
+	if not shift.active or dispatch == null or absf(player.speed_mps) >= 0.5:
+		return {}
+	var station := dispatch.nearest_station(here)
+	if station.is_empty():
+		return {}
+	var offset: Vector2 = here-station.center
+	var facing: Vector2 = station.facing
+	if absf(offset.dot(facing.orthogonal())) < float(station.width)*0.5 and absf(offset.dot(facing)) < float(station.depth)*0.5:
+		return station
+	return {}
+
 func _perform_action() -> void:
 	if not _region_loaded:
 		return
 	_board_wait = 0.0
+	if player.condition < 99.5 and not _repair_station(Vector2(player.position.x,player.position.z)).is_empty():
+		var paid := shift.repair_vehicle(player.condition)
+		if paid > 0:
+			player.condition = 100.0
+			_message = "Vehicle repaired · Paid Tk %d" % paid
+			_save_progress()
+		return
 	if not shift.active:
 		if shift.rent(int(selected["rent"])):
 			player.condition = 100.0
@@ -850,6 +904,7 @@ func _build_sky() -> void:
 	sky = DayCycle.new()
 	add_child(sky)
 	player.lights_changed.connect(hud.show_lights)
+	player.indicated.connect(hud.show_indicator)
 	sky.player = player
 	sky.stream = stream
 	sky.traffic = traffic
@@ -909,7 +964,6 @@ func _restore_state(value: Variant) -> void:
 		player.rotation.y = yaw
 	player.power_available = shift.active
 func _apply_graphics_profile(low: bool) -> void:
-	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	$Sun.shadow_enabled = not low
 	$Sun.shadow_blur = 2.0
 	if sky != null:
@@ -920,5 +974,5 @@ func _apply_graphics_profile(low: bool) -> void:
 	if stream != null:
 		stream._city_details.low_graphics=low
 		stream._scenery.low_graphics = low
-	RenderingServer.global_shader_parameter_set("detail",0.0 if low else 1.0)
 	player.get_node("SpringArm3D/Camera3D").far = 240.0 if low else 350.0
+	pacer.begin(low)

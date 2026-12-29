@@ -1,5 +1,5 @@
 OSTAD — third-party 3D model credits
-The following models were supplied by the project owner and adapted (mesh reduction, texture resizing, scale/orientation, CNG atlas, NPC pose). All are attributed under CC BY 4.0.
+The following models were supplied by the project owner and adapted (mesh reduction, texture resizing, scale/orientation, CNG atlas, NPC pose). The initial set is attributed under CC BY 4.0. Later additions list their own terms.
 
 Model Information:
 * title:	20 NPC Characters Pack - Lowpoly
@@ -12,18 +12,6 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "20 NPC Characters Pack - Lowpoly" (https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4) by ANTISEMITIC (https://sketchfab.com/antisemitic) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-Model Information:
-* title:	Bus
-* source:	https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a
-* author:	businessyuen (https://sketchfab.com/businessyuen)
-
-Model License:
-* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-* requirements:	Author must be credited. Commercial use is allowed.
-
-If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
-This work is based on "Bus" (https://sketchfab.com/3d-models/bus-cc159e95590b49999c6e08793eb0a76a) by businessyuen (https://sketchfab.com/businessyuen) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 Model Information:
 * title:	CNG
@@ -83,7 +71,9 @@ Recorded sound (edited, looped, normalized, Ogg Vorbis):
 - C-V, diesel engine, CC0, https://freesound.org/people/C-V/sounds/565597/
 - Athul_PR, street traffic, CC0, https://freesound.org/people/Athul_PR/sounds/585569/
 - xserra, auto-rickshaw ride (Chennai), CC BY 4.0, https://freesound.org/people/xserra/sounds/161817/
-- Jokerman83, car horn, CC0, https://freesound.org/people/Jokerman83/sounds/732545/
+- genel, honk2, CC0, https://freesound.org/people/genel/sounds/178402/ (horn_small)
+- krissyeliot, car-horn, CC0, https://freesound.org/people/krissyeliot/sounds/125520/ (horn_large)
+  Both trimmed and given a loop by tools/build_horns.py; the source files were read from the ESC-50 collection, whose list states the CC0 licence of each.
 CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 CC0: https://creativecommons.org/publicdomain/zero/1.0/
 These recordings are not claimed to have been captured in Dhaka.
@@ -98,11 +88,14 @@ Collision Foley: CogFireStudios, CC0, https://freesound.org/people/CogFireStudio
 Pedestrian variants: the four existing credited ANTISEMITIC meshes rigged and animated with original keyframes; traffic_officer.glb is an adapted/recolored variant with a fictional uniform, not an exact DMP uniform or a new generated character mesh.
 
 Traffic vehicles and street props (0.10)
-Sedan ("Prius Hybrid", Ian Chen), Hatchback, SUV, Pickup, Bus, Ambulance (Nate Koenig), Dumpster (Cole Biesemeyer, Nate Koenig)
+Dumpster (Cole Biesemeyer, Nate Koenig)
 Source: Gazebo model database, https://github.com/osrf/gazebo_models
 License: Creative Commons Attribution 3.0 Unported, https://creativecommons.org/licenses/by/3.0/
-Changes: rescaled, reoriented, textures resized, glazing darkened, bus paint weathered, body colours varied in game, fictional route boards added.
-Traffic truck: decimated, vertex-coloured version of the Tatra 815 by Randonavt credited above (CC BY 4.0).
+Changes: rescaled, reoriented, textures resized.
+
+Cars, microbus, ambulance, city buses, double-decker, traffic truck and helmet: original geometry made for this
+project (tools/build_vehicles.py), without makers' badges. Bus company names are used only to depict Dhaka's
+streets; the paint is this project's own drawing. No affiliation with or endorsement by any operator.
 Model names describe the artists' work and imply no endorsement by any manufacturer.
 
 Rickshaw, motorcycle and helmet (0.11): original models and painted panels made for OSTAD (tools/build_two_wheelers.py). Generic designs, no manufacturer.
@@ -113,3 +106,297 @@ Blossom, palm frond, balcony rail and facade relief sheets: drawn for OSTAD.
 Street calls (assets/audio/calls): synthetic speech made with the Mimic 3 Bengali voice bn/multi_low, MycroftAI, https://github.com/MycroftAI/mimic3-voices, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 The voice was trained on OpenSLR 37 (Google, CC BY-SA 4.0) and CMU Indic recordings. Changes: sped up, filtered, street reflections added. These clips are shared under CC BY-SA 4.0. They are not recordings of real people calling.
 Vehicle models: wheels moved to separate nodes, geometry unchanged. Pedestrian figures: arm skin weights redone.
+
+Dhaka scenery additions from Sketchfab
+Each of the five works below is licensed under CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+Retrieved via Objaverse, Allen Institute for AI (ODC-By 1.0)
+https://huggingface.co/datasets/allenai/objaverse
+https://opendatacommons.org/licenses/by/1-0/
+Each adaptation was centred, scaled, oriented and re-exported as GLB for OSTAD.
+
+motsho_bhaban.glb — Motsho Bhaban by geniusrahman155 (https://sketchfab.com/geniusrahman155)
+https://sketchfab.com/3d-models/none-b6416670ae8c4b498a1e51c8d69d74ba
+Fitted tower and podium to the mapped footprint, recompressed facade.
+
+moder_gorob.glb — Moder Gorob by talatmahmud (https://sketchfab.com/talatmahmud81)
+https://sketchfab.com/3d-models/none-cea4c4611f684f5c944a779f2bc02fcf
+Reduced geometry and texture resolution.
+
+lalbagh_mosque.glb — Lalbagh Fort Mosque by talatmahmud (https://sketchfab.com/talatmahmud81)
+https://sketchfab.com/3d-models/none-fe0cefe46cb940c580ff2cba0f20aa77
+Removed reference planes and backdrop, reduced geometry, added plaster and trim colours.
+
+parked_rickshaw.glb — Rickshaw by mdtanvirulhaq (https://sketchfab.com/mdtanvirulhaq71)
+https://sketchfab.com/3d-models/rickshaw-8ffe8bae79d645aaaf83e46ce7791e49
+Reduced geometry and added body, hood, wheel and frame colours.
+
+vendor_cart.glb — Street stall by Víctor Hernández (https://sketchfab.com/victorhugohc)
+https://sketchfab.com/3d-models/none-41e6a9883c4b4ac8bc476e167c949ff1
+Reduced geometry and replaced materials including the canopy.
+
+
+Dhaka civic landmarks and auto stands
+Jatiya Sangsad Bhaban and Central Shaheed Minar — original illustrative OSTAD meshes.
+Sites and parliament plinth © OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/way/24448328
+https://www.openstreetmap.org/way/941979151
+Parliament dimensions and architectural reference
+https://www.parliament.gov.bd/uploads/publication/202109071104Parliament_Brochure_10.pdf
+
+The following two adaptations use CC BY 4.0 models from Sketchfab
+https://creativecommons.org/licenses/by/4.0/
+Retrieved via Allen Institute for AI, Objaverse (ODC-By 1.0)
+https://huggingface.co/datasets/allenai/objaverse
+
+dhaka_auto.glb — Autorickshaw1 by IanWhittaker
+https://sketchfab.com/IanWhittaker
+https://sketchfab.com/models/51e82b5a013e4eb182a5ba69cef13b5a
+Adapted South Indian vehicle for parked Dhaka taxis. Replaced textures, added side
+grilles, lamps and Bengali lettering using Noto Sans Bengali. Rescaled and simplified.
+
+bd_flag.glb — National Flag of Bangladesh by Creative Mango
+https://sketchfab.com/creativemango
+https://sketchfab.com/models/cbe4a3c117f540e7a72bcf4b7940db55
+Rescaled, reduced mesh and baked vertex colours. Palette from the public domain SVG
+https://commons.wikimedia.org/wiki/File:Flag_of_Bangladesh.svg
+
+Tea shop — Rusty Old Tropical Shop by Pixel_Monster (ar.jethin)
+https://sketchfab.com/3d-models/rusty-old-tropical-shop-e925b04cdd8e4e51841a20b37bc9c056
+https://sketchfab.com/ar.jethin
+CC BY 4.0 as recorded in the archived GLB, https://creativecommons.org/licenses/by/4.0/
+Allen Institute for AI, Objaverse, ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/
+https://huggingface.co/datasets/allenai/objaverse/blob/main/glbs/000-079/e925b04cdd8e4e51841a20b37bc9c056.glb
+Adapted scale, pivot and material for mobile. Diffuse map reduced to 512 px.
+
+Traffic buses and street scenery from Sketchfab
+Models were scaled and simplified for mobile, with selected textures reduced
+or replaced by vertex colours. No endorsement
+by the manufacturers, model authors or transport operators is implied.
+
+utility_brick.glb — Old Brick Utility Building – Low Poly by navago (https://sketchfab.com/navago)
+https://sketchfab.com/3d-models/old-brick-utility-building-low-poly-0115aadf36ad48aa8566398ca74dc2a9
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+terrace_shop.glb — Stone Atelier — Two-Storey Shop with Terrace by uliana (https://sketchfab.com/uliana-)
+https://sketchfab.com/3d-models/stone-atelier-two-storey-shop-with-terrace-1c17febb34cd4953baf8580a0f842b45
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+vacant_block.glb — Abadoned Building | Lowpoly by Frid.blend (https://sketchfab.com/Fridqeir)
+https://sketchfab.com/3d-models/abadoned-building-lowpoly-3b2e12886d00454e8d93e9a4d9419194
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+courtyard_house.glb — Courtyard House - Stone and Steel by uliana (https://sketchfab.com/uliana-)
+https://sketchfab.com/3d-models/courtyard-house-stone-and-steel-a75eb42d6e774087bb6c938302c7b1b2
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+banyan.glb — Big banyan tree 3d model free by iGauravRajput (https://sketchfab.com/iGauravRajput)
+https://sketchfab.com/3d-models/big-banyan-tree-3d-model-free-730023dc312a45668e0734bf6c66c265
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+water_drum.glb — Indian 200L Plastic Water Drum by speeddroners (https://sketchfab.com/speeddroners)
+https://sketchfab.com/3d-models/indian-200l-plastic-water-drum-1dcc9bd0f44f4e1892c5531ad03ae0d2
+CC Attribution http://creativecommons.org/licenses/by/4.0/
+
+street_bin.glb — Trash Bin DRV by romullus (https://sketchfab.com/romullus)
+https://sketchfab.com/3d-models/trash-bin-drv-493bb192be42437382cf553632505a1e
+CC Attribution-ShareAlike http://creativecommons.org/licenses/by-sa/4.0/
+Adapted from Green 100L Trash Can by 3dlakour under CC BY via romullus.
+https://sketchfab.com/models/828e62a66e4f4112a363c3d3f0a1c43f
+The original was identified as AI-generated. Branding and textures removed.
+The adapted street_bin.glb is also licensed CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+steel_barrel.glb — Barrel 02 by Console Art Cybernetic (https://sketchfab.com/cacybernetic)
+https://sketchfab.com/3d-models/barrel-02-d6747f23d63e4b938d49845844c22a78
+Free Standard https://sketchfab.com/licenses
+For use in the game only. Do not redistribute the standalone asset.
+
+
+Owner-supplied traffic and streetscape models
+Traffic adaptations include reduced geometry, wheel separation, distance meshes,
+material remapping, local plates, lights and bus liveries. The Hiace Passenger
+Vans asset uses the centre van. Buildings and trees use resized textures and
+recentered geometry. Standard-licensed assets are for use in the game only.
+
+2005 Nissan Altima by 5spokehubcap (https://sketchfab.com/5spokehubcap)
+https://sketchfab.com/3d-models/2005-nissan-altima-ae3d38c9e1c249f8adb4dec0b37aa095
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/altima.glb
+
+2005 Nissan March by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2005-nissan-march-962057d976d44332b288f692191eb3c3
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/march.glb
+
+2005 Toyota HiAce by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2005-toyota-hiace-c8a13f7fa53e45a2b151339d402f3392
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/hiace.glb
+
+2006 Hyundai Sonata by DogeAvalon2006 (https://sketchfab.com/amirbuilds2000)
+https://sketchfab.com/3d-models/2006-hyundai-sonata-bc6efe437ef14c89ac5c486863ad9a5b
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/sonata.glb
+
+2007 toyota camry by 5spokehubcap (https://sketchfab.com/5spokehubcap)
+https://sketchfab.com/3d-models/2007-toyota-camry-f615c2f8a8f3478da1e253d8c3d144af
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/camry.glb
+
+2012 Hyundai Azera by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/2012-hyundai-azera-337f73e54cb44e8b9032650383740532
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/azera.glb
+
+2016 Toyota Prius by tonielpro520 (https://sketchfab.com/tonielpro520)
+https://sketchfab.com/3d-models/2016-toyota-prius-90e9f77205014ecc8e3e08dd27dc4d52
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/prius.glb
+
+Hyundai Accent (TaGAZ) 2004 by panderlaike_design (https://sketchfab.com/panderlaike_design)
+https://sketchfab.com/3d-models/hyundai-accent-tagaz-2004-b00b5faebc314e54aef423e46230e963
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/accent.glb
+
+Toyota Land Cruiser 2016 شاص 76 by DR1KING100K (https://sketchfab.com/DR1KING100K)
+https://sketchfab.com/3d-models/toyota-land-cruiser-2016-76-194b33a136f947b8aec574936aa8681e
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/cruiser.glb
+
+Plymouth Voyager by TCPI 1916 (https://sketchfab.com/kotris666)
+https://sketchfab.com/3d-models/plymouth-voyager-72fd0c38cf1245e7bbecff2e71798cad
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/voyager.glb
+
+Renault Master Panel Van 1980 by Nieve5677 (https://sketchfab.com/niev)
+https://sketchfab.com/3d-models/renault-master-panel-van-1980-7cee358ad6d344bc8d35016e3f6fdcde
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/master.glb
+
+Toyota Hiace Passenger Vans by Nieve5677 (https://sketchfab.com/iori308408)
+https://sketchfab.com/3d-models/toyota-hiace-passenger-vans-d22186ee26f04c098b7160a14385f443
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/commuter.glb
+
+KAMAZ-5410 base by Vebis_V_stolb_GT (https://sketchfab.com/Vebis_V_stolb_GT)
+https://sketchfab.com/3d-models/kamaz-5410-base-a7fd087f6ff449119998edc1d1f97fc0
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/kamaz.glb
+
+Car-14 Nissan Quest by zairiq zairiq (https://sketchfab.com/zairiqzairiq)
+https://sketchfab.com/3d-models/car-14-nissan-quest-b8d666d043554a6780a6470c0fd7f57d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/quest.glb
+
+House low-poly v1.02 by Dimon Wolf (https://sketchfab.com/dimonwolf)
+https://sketchfab.com/3d-models/house-low-poly-v102-6df4d68b7fad47f98a52bf643489dc38
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/house_block.glb
+
+Tree low poly lowpoly by 00amza (https://sketchfab.com/00amza)
+https://sketchfab.com/3d-models/tree-low-poly-lowpoly-73201f05280d48dcb10ed4ca362d69f8
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/verge_trees.glb
+
+Traffic bus adaptations (Toyota local and roof rack, Generic Town Bus, both Etalon models)
+Rebuilt tyres and steel hubs with matched axle centres for both distances.
+Adjusted wheel openings and separated end-panel UVs from the side livery.
+The player double-decker retains its original geometry and wheel rig behaviour.
+
+Traffic wheel update
+Owner-supplied cars, vans and KAMAZ use replacement radial tyre and rim meshes
+with model-specific dimensions and matched distant silhouettes. Adaptations
+include axle alignment, wheel arch clearance and separate rear duals on the truck.
+
+Traffic exterior revision
+Rebuilt exterior and glazing meshes from the supplied vehicles, retaining
+panel boundaries and local fleet liveries. Adjusted wheel clearances and
+lens positions. The March and HiAce retain their neutral paint atlases.
+Nissan Quest and KAMAZ use the original 1024px base colour maps at both
+distances. The traffic variants use adapted materials and fittings.
+
+Further changes to the converted traffic models (tools/refine_traffic.py)
+Applies to: accent, altima, azera, camry, commuter, cruiser, hiace,
+kamaz, march, master, prius, quest, sonata, voyager
+in assets/traffic. Authors and licences are listed above and are unchanged.
+Changes made for this project: recalculated normals, new surfaces over torn wheel
+arches, lamp and indicator areas marked on the original lenses, window glass moved
+slightly outwards. camry: replacement grille. accent, altima, azera, camry, commuter, prius,
+sonata: dark gaps over the front wheels painted (tools/glaze_traffic.py). hino500, quest, kamaz: glass and lamps marked. kamaz: added timber goods body.
+
+Owner-supplied models added in 0.17
+Changes: hidden and interior faces removed, geometry reduced, wheels separated, distance
+meshes, textures combined, lamps, glass and plates remapped (tools/import_fleet.py,
+tools/import_building.py). Standard-licensed assets are for use in the game only.
+
+Dhaka Metropolitan Police Pickup Car by Arif | 3D Assets (https://sketchfab.com/arifxten3d)
+https://sketchfab.com/3d-models/dhaka-metropolitan-police-pickup-car-2f3fcba91e77455b94a63207195dd138
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/police.glb
+
+Hino S'elega by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/hino-selega-b09c4130e2764469b6265477b6eedd69
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/selega.glb
+Original operator markings replaced by an invented coach name.
+
+Hino Dutro by ActsOfDoge (https://sketchfab.com/ActsOfDoge)
+https://sketchfab.com/3d-models/hino-dutro-a58fddeea8e44d2baf99fda921a3bdb0
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/dutro.glb
+
+Scania Touring (2026) by geyges (https://sketchfab.com/geyges)
+https://sketchfab.com/3d-models/scania-touring-2026-24153002d63147b08241d5fa0812478d
+SKETCHFAB Standard (https://sketchfab.com/licenses)
+assets/traffic/scania.glb, assets/traffic/dhaka_bus.glb, assets/traffic/buses/scania.jpg, city_victor.jpg, city_raida.jpg,
+city_boishakhi.jpg, city_agradut.jpg, city_prochesta.jpg, city_azmeri.jpg, city_ochim.jpg, city_asmani.jpg, city_turag.jpg,
+city_projapoti.jpg; assets/traffic/highway_bus.glb, assets/traffic/buses/highway_ena.jpg; assets/traffic/buses/shohagh.jpg
+Remade by tools/build_scania.py: a light closed shell measured on the original. dhaka_bus.glb is a shortened copy with one
+rear axle, lower floor, a rounder nose, ventilators and mirrors of our own; highway_bus.glb likewise, longer and higher.
+V6 hardware adaptation (tools/refine_bus_details.py): original low-poly wiper arms, blades and side hatch handles integrated into the existing material and mesh; original attribution and license unchanged.
+Their liveries are this project's own drawing after photographs from the
+owner; operator names are real, no affiliation is implied.
+
+Hino 500 by teenlin3 (https://sketchfab.com/teenlin3)
+https://sketchfab.com/3d-models/hino-500-513eeab8f5d24eee8285590a33ffc2dc
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/hino500.glb
+Timber goods body added for this project.
+
+Xe tải HINO 500 by 3DPLUS.vn (https://sketchfab.com/pattap)
+https://sketchfab.com/3d-models/xe-tai-hino-500-7901c7bfd97d497085fbb51581e61247
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/traffic/hinobox.glb
+
+Nii3 by smivit (https://sketchfab.com/smivit)
+https://sketchfab.com/3d-models/nii3-fc532f91749742fd8caaf93b64c0cb55
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+assets/scenery/institute.glb
+
+City bus in three liveries
+Japanese bus "Nagoya City Bus" (Aichi) by VRC-IW (https://sketchfab.com/VRC-IW)
+https://sketchfab.com/3d-models/japanese-bus-nagoya-city-bus-aichi-37c0a04a7aef4139b6aa037d17e768e5
+CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+assets/traffic/local_bus.glb, assets/traffic/buses/local_number6.jpg, local_taranga.jpg, local_brtc.jpg
+NON-COMMERCIAL ONLY. Replace this model, or get the author's written permission, before the game is sold,
+offered by subscription or earns from advertising.
+Changes (tools/build_local_bus.py): scaled to 10 m, ends and roof rounded, air conditioner and hidden tyres removed, wheels separated, faces laid out on a new
+sheet, panes, lamps and plates marked. V6 hardware adaptation (tools/refine_bus_details.py): wipers and handles; same CC BY-NC constraints. The author's livery is not used; the wheel picture is. The three liveries are
+this project's own drawing after photographs from the owner. Operator names are real; no affiliation is implied.
+Lettering drawn with Atma, Baloo Da 2, Fira Sans, Montserrat and Lora (SIL Open Font License 1.1, https://fonts.google.com), kept in tools/fonts.
+
+OSTAD Bangladesh Realistic Environment Pack, Vol. 02
+assets/scenery/local_environment/
+Original Bangladesh-inspired architectural props made for this project by ChatGPT
+at the owner's request. Original procedural exterior geometry and generated
+photo-style storefront artwork; no third-party game assets, surveyed premises,
+or affiliation with actual businesses. Generic Bangla signs and retail trades
+are illustrative. Visual LODs share one atlas; collision meshes are simplified.
+
+
+gdTree3D demo textures (twig.png, Branches1.png, bark.jpg)
+Copyright (c) 2024 Artyom Bozhko and contributors; MIT.
+https://github.com/JekSun97/gdTree3D/tree/17b98cf679a330888dd4efdf601b65ec87954036
+License notice: assets/scenery/tree3d_source/LICENSE.md. Original blobs verified.
