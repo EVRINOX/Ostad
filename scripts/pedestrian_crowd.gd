@@ -76,6 +76,7 @@ func _ready() -> void:
 		walker.turn = posmod(-i,FAR_TICKS)
 		walker.visual.hide()
 		var body := StaticBody3D.new()
+		body.set_meta("pedestrian",true)
 		walker.solid = CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = BODY

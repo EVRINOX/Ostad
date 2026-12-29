@@ -13,6 +13,8 @@ var _down := Vector2.ZERO
 var _origin := Vector2.ZERO
 var _drag := false
 var map: Texture2D
+var target_name := ""
+var _heading: float = 0.0
 
 func _ready() -> void:
 	clip_contents = true
@@ -96,7 +98,6 @@ var driver := Vector2.ZERO
 var target := Vector2.ZERO
 var route := PackedVector2Array()
 var active: bool = false
-
 func update_map(stream: WorldStream, player: DriverVehicle, destination: Vector3, path: PackedVector2Array, has_target: bool) -> void:
 	if not visible or stream == null:
 		return
@@ -109,6 +110,7 @@ func update_map(stream: WorldStream, player: DriverVehicle, destination: Vector3
 	target = Vector2(destination.x,destination.z)
 	route = path
 	active = has_target
+	_heading = player.global_rotation.y
 	queue_redraw()
 
 func _draw() -> void:
@@ -154,7 +156,13 @@ func _draw() -> void:
 		draw_rect(Rect2(0,size.y-38,size.x,38),Color("#101a1d"))
 		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-13),"You · %s (%d m)     Green · tap to route to charger (Tk 2/%%)     Gold · target" % [nearest,roundi(distance)],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 	if active:
-		draw_circle(rect.position+(target-extent.position)*factor,6.0,Color("#f9d064"))
-	draw_circle(rect.position+(driver-extent.position)*factor,8.0,Color("#f7f7f4"))
-	draw_circle(rect.position+(driver-extent.position)*factor,4.5,Color("#1b7e77"))
-	draw_string(ThemeDB.fallback_font,Vector2(15,26),"DHAKA  ·  NORTH ↑",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+		var mark := _pin(target).clamp(Vector2(20,110),size-Vector2(100,60))
+		draw_circle(mark,8.0,Color("#f9d064"))
+		draw_string_outline(ThemeDB.fallback_font,mark+Vector2(12,22),target_name,HORIZONTAL_ALIGNMENT_LEFT,-1,18,6,Color("#101a1d"))
+		draw_string(ThemeDB.fallback_font,mark+Vector2(12,22),target_name,HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#f9d064"))
+	var here := _pin(driver)
+	var arrow := PackedVector2Array()
+	for p: Vector2 in [Vector2(0,-14),Vector2(9,10),Vector2(0,4),Vector2(-9,10)]:
+		arrow.append(here+p.rotated(-_heading))
+	draw_circle(here,14.0,Color("#1b7e77"))
+	draw_colored_polygon(arrow,Color.WHITE)

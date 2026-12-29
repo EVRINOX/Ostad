@@ -222,6 +222,8 @@ class Body:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 var yard: ChargingYard
+var lines: BusLines
+const BUS_KINDS: Array = ["city_bus","bus"]
 var _colliders: Array[AnimatableBody3D] = []
 var _respawn: float = 0.0
 var _tick: int = 0
@@ -497,8 +499,14 @@ func _refill() -> void:
 		for car in cars:
 			if point.distance_to(car["position"]) < 4.5+(spawn_length+car["size"].z)*0.5:
 				clear = false
+		var line: int = -1
+		if lines != null and kind in BUS_KINDS:
+			line = lines.pick(point,_rng)
+			clear = clear and line >= 0
 		if clear:
 			var car := make_car(kind,edge,distance,lane)
+			if line >= 0:
+				car["company"] = line
 			car["speed"] = float(edge["speed"])*0.5
 			_indicate(car)
 			cars.append(car)
@@ -791,6 +799,8 @@ func _choose(car: Dictionary, edge: Dictionary) -> Dictionary:
 	for id: String in outgoing.get(edge["end"],[]):
 		var next: Dictionary = edges[id]
 		if next["end"] == edge["start"] or not _turn_allowed(car,edge,next):
+			continue
+		if car.has("company") and not lines.near(int(car["company"]),next["b"]):
 			continue
 		var turn := absf(way.angle_to(Vector2(next["b"])-Vector2(next["a"])))
 		var weight: float = 6.0 if turn < 0.5 else (2.0 if turn < 2.0 else (0.4 if turn < 2.6 else 0.02))

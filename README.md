@@ -98,3 +98,6 @@ visual LODs. Footbridges are illustrative, placed only on suitable clear
 two-way roads; the approach clearance check can leave a tile without one.
 See [local environment notes](assets/scenery/local_environment/README.md).
 Physical-device profiling and full-map visual acceptance remain required.
+
+## Bus group boarding
+After the fare is agreed, others at the same stop board the bus (8-seat gameplay limit), each paying a seat share to their own destination; nearest drop-off comes first. No mid-route pickups yet.
